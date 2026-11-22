@@ -47,6 +47,7 @@ class FacebookPage(ctk.CTkFrame):
                  output_dir: Callable[[], str], schedule: Callable[[Callable[[], None]], None]):
         super().__init__(master, fg_color="transparent")
         self._settings = settings
+        self.on_switched: Callable[[], None] = lambda: None   # the app refreshes every tab
         self._get_products = get_products
         self._get_scan_names = get_scan_names
         self._schedule = schedule
@@ -255,8 +256,9 @@ class FacebookPage(ctk.CTkFrame):
     # ------------------------------------------------------------- saved Pages
 
     def _remember(self, page_id: str, name: str, token: str) -> None:
+        old = next((p for p in self._settings.fb_pages if p.get("id") == page_id), {})
         pages = [p for p in self._settings.fb_pages if p.get("id") != page_id]
-        pages.append({"id": page_id, "name": name, "token": token})
+        pages.append({"id": page_id, "name": name, "token": token, "code": old.get("code", "")})
         self._settings.fb_pages = pages
 
     def _menu_label(self, page: dict) -> str:
@@ -283,6 +285,17 @@ class FacebookPage(ctk.CTkFrame):
         self._page_id.insert(0, page["id"])
         self._page_label.configure(text=f"Connected: {page['name']} ✓", text_color=theme.ACCENT_TEXT)
         self._refresh_menu()
+        self.on_switched()
+
+    def page_labels(self) -> tuple[list[str], str]:
+        """Labels for the top switcher, and the active one."""
+        active = next((p for p in self._settings.fb_pages if p["id"] == self._settings.fb_page_id), None)
+        return [self._menu_label(p) for p in self._settings.fb_pages], (self._menu_label(active) if active else "")
+
+    def switch_to(self, label: str) -> bool:
+        """Called by the top switcher. False while posting."""
+        self._pick_page(label)
+        return not self._running
 
     def _pick_page(self, label: str) -> None:
         page = next((p for p in self._settings.fb_pages if self._menu_label(p) == label), None)
@@ -308,6 +321,7 @@ class FacebookPage(ctk.CTkFrame):
             self._page_id.delete(0, "end")
             self._page_label.configure(text="")
             self._refresh_menu()
+            self.on_switched()
         self._say(f"Removed {name}.", theme.TEXT_MUTED)
 
     def connect(self) -> None:

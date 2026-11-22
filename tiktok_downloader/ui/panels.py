@@ -49,6 +49,7 @@ class TopBar(ctk.CTkFrame):
 
         self._stats = ctk.CTkLabel(head, font=theme.font(12), text_color=theme.TEXT_MUTED)
         self._stats.pack(side="right")
+        self._page_menu: ctk.CTkOptionMenu | None = None
         self._tabs: TabStrip | None = None
         self._update: ctk.CTkButton | None = None
         self.set_stats(0, 0, 0)
@@ -57,6 +58,22 @@ class TopBar(ctk.CTkFrame):
         """Browser-style tabs on their own row under the title."""
         self._tabs = TabStrip(self, names, on_change)
         self._tabs.pack(side="top", anchor="w", pady=(14, 0))
+
+    def add_page_switch(self, on_pick: Callable[[str], None]) -> None:
+        """Top-right: which Facebook Page (and sub ID code) every tab uses."""
+        self._page_menu = ctk.CTkOptionMenu(
+            self._head, values=["No Page yet"], command=on_pick, width=220, height=32, corner_radius=16,
+            fg_color=theme.ACCENT, button_color=theme.ACCENT_TEXT, button_hover_color=theme.ACCENT_HOVER,
+            text_color="#FFFFFF", dropdown_fg_color=theme.SURFACE, dropdown_text_color=theme.TEXT,
+            dropdown_hover_color=theme.SURFACE_HOVER, font=theme.font(12, "bold"))
+        self._page_menu.pack(side="right", padx=(0, 16))
+        ctk.CTkLabel(self._head, text="Page", font=theme.font(12, "bold"),
+                     text_color=theme.TEXT_MUTED).pack(side="right", padx=(0, 8))
+
+    def set_pages(self, labels: list[str], active: str) -> None:
+        if self._page_menu:
+            self._page_menu.configure(values=labels or ["No Page yet"])
+            self._page_menu.set(active if active in labels else (labels[0] if labels else "No Page yet"))
 
     def set_tab(self, name: str) -> None:
         if self._tabs:

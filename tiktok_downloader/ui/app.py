@@ -135,6 +135,8 @@ class App(ctk.CTk):
         )
         self.facebook_page.grid(row=1, column=0, sticky="nsew", padx=margin)
         self.facebook_page.grid_remove()
+        self.facebook_page.on_switched = self._page_switched
+        self.topbar.add_page_switch(self._pick_top_page)
 
         # Page 5: post ID checker
         self.checker_page = CheckerPage(self, settings=self.settings, get_posted=self.facebook_page.posted_ids,
@@ -157,6 +159,8 @@ class App(ctk.CTk):
         self.postids_page.grid(row=1, column=0, sticky="nsew", padx=margin)
         self.postids_page.grid_remove()
 
+
+        self._page_switched(first=True)
 
         self.statusbar = StatusBar(self, on_stop=self.stop, on_retry=self.retry_failed,
                                    on_products=self.open_products)
@@ -343,8 +347,41 @@ class App(ctk.CTk):
         on_subids = self.products_window.winfo_ismapped()
         self.show_page(self.PAGE_DOWNLOADER if on_subids else self.PAGE_SUBIDS)
 
+    def _active_page(self) -> dict | None:
+        return next((p for p in self.settings.fb_pages if p.get("id") == self.settings.fb_page_id), None)
+
+    def _pick_top_page(self, label: str) -> None:
+        self.facebook_page.switch_to(label)
+        self._refresh_page_menu()
+
+    def _refresh_page_menu(self) -> None:
+        labels, active = self.facebook_page.page_labels()
+        self.topbar.set_pages(labels, active)
+
+    def _page_switched(self, first: bool = False) -> None:
+        """A different Page was picked: its ID goes into every tab and its own sub ID code comes back."""
+        page = self._active_page()
+        if page and page.get("code") and not first:
+            self.subid_code.set(page["code"])
+            self.settings.subid_code = page["code"]
+            self.settings.save()
+            self._refresh_subids()
+        elif page and not page.get("code"):
+            page["code"] = self.settings.subid_code   # first time: remember the current code for this Page
+            self.settings.save()
+        for tab in (getattr(self, "checker_page", None), getattr(self, "postids_page", None),
+                    getattr(self, "reels_page", None)):
+            entry = getattr(tab, "_page", None)
+            if isinstance(entry, ctk.CTkEntry):
+                entry.delete(0, "end")
+                entry.insert(0, self.settings.fb_page_id)
+        self._refresh_page_menu()
+
     def _code_changed(self) -> None:
         self.settings.subid_code = "".join(ch for ch in self.subid_code.get() if ch.isalnum())
+        page = self._active_page()
+        if page:
+            page["code"] = self.settings.subid_code   # each Page keeps its own code (IC, DT…)
         self.settings.save()
         self._refresh_subids()
 
