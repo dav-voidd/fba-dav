@@ -9,16 +9,16 @@
 **Download clean videos in order → let AI name the products → get ready-to-paste sub IDs → build your Excel sheet → auto-post Reels to your Page.**
 No watermark. No ads. Everything stays on your PC.
 
-[![Release](https://img.shields.io/github/v/release/dav-voidd/tiktok-downloader?color=C8102E&label=release&style=for-the-badge)](https://github.com/dav-voidd/tiktok-downloader/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/dav-voidd/tiktok-downloader/total?color=C8102E&style=for-the-badge)](https://github.com/dav-voidd/tiktok-downloader/releases)
-[![Tests](https://img.shields.io/github/actions/workflow/status/dav-voidd/tiktok-downloader/tests.yml?label=tests&style=for-the-badge)](https://github.com/dav-voidd/tiktok-downloader/actions/workflows/tests.yml)
+[![Release](https://img.shields.io/github/v/release/dav-voidd/fba-dav?color=C8102E&label=release&style=for-the-badge)](https://github.com/dav-voidd/fba-dav/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/dav-voidd/fba-dav/total?color=C8102E&style=for-the-badge)](https://github.com/dav-voidd/fba-dav/releases)
+[![Tests](https://img.shields.io/github/actions/workflow/status/dav-voidd/fba-dav/tests.yml?label=tests&style=for-the-badge)](https://github.com/dav-voidd/fba-dav/actions/workflows/tests.yml)
 
 ![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white)
 ![Gemini](https://img.shields.io/badge/AI-Gemini-8E75B2?logo=googlegemini&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-C8102E)
 
-### [⬇️ Download the app](https://github.com/dav-voidd/tiktok-downloader/releases/latest)
+### [⬇️ Download the app](https://github.com/dav-voidd/fba-dav/releases/latest)
 
 </div>
 
@@ -41,12 +41,12 @@ No watermark. No ads. Everything stays on your PC.
 
 ## 🚀 Quick start
 
-**Just use it:** download the `.exe` from [Releases](https://github.com/dav-voidd/tiktok-downloader/releases/latest) and open it.
+**Just use it:** download the `.exe` from [Releases](https://github.com/dav-voidd/fba-dav/releases/latest) and open it.
 > Windows may say *"protected your PC"*: click **More info → Run anyway**.
 
 **Run from code:**
 ```bash
-git clone https://github.com/dav-voidd/tiktok-downloader.git
+git clone https://github.com/dav-voidd/fba-dav.git
 cd tiktok-downloader
 python main.py        # installs what it needs on first run
 ```

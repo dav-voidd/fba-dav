@@ -23,7 +23,7 @@ from urllib.request import Request, urlopen
 
 from . import __version__
 
-REPO = "dav-voidd/tiktok-downloader"
+REPO = "dav-voidd/fba-dav"
 LATEST_API = f"https://api.github.com/repos/{REPO}/releases/latest"
 RELEASES_PAGE = f"https://github.com/{REPO}/releases/latest"
 FROZEN = getattr(sys, "frozen", False)
