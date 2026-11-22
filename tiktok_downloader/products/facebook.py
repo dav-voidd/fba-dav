@@ -141,7 +141,7 @@ class FacebookClient:
             message = info.get("error_user_msg") or info.get("message") or f"HTTP {error.code}"
             log_line(f"facebook HTTP {error.code}", message[:500])
             if info.get("code") == 190:
-                raise FacebookError("Your Page token expired or is wrong. Paste a new one.") from error
+                raise FacebookError("Your token expired or is wrong. Connect again with an extended user token (see How to get it).") from error
             if info.get("code") in (10, 200) or "permission" in message.lower():
                 raise FacebookError(f"Missing permission: {message}") from error
             raise FacebookError(message, error.code) from error
@@ -157,6 +157,17 @@ class FacebookClient:
             raise FacebookError("That token didn't return a Page.")
         self.page_id = me["id"]
         return Page(me["id"], me.get("name", "your Page"))
+
+    def pages(self) -> list[tuple[str, str, str]]:
+        """With a user token: every Page you manage as (id, name, Page token). [] for a Page token.
+
+        Page tokens taken from a long-lived user token don't expire."""
+        try:
+            data = self._call("GET", f"{GRAPH}/me/accounts", {"fields": "id,name,access_token", "limit": "100"})
+        except FacebookError:
+            return []
+        return [(str(p["id"]), str(p.get("name") or p["id"]), str(p["access_token"]))
+                for p in data.get("data", []) if p.get("id") and p.get("access_token")]
 
     def post_reel(self, video: Path, text: str, comment: str,
                   on_stage: Callable[[str], None] = lambda _s: None) -> Posted:

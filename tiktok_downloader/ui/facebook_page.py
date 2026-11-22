@@ -23,10 +23,11 @@ from . import theme
 from .widgets import Card, Eyebrow, GhostButton, PrimaryButton, Switch, TextButton
 
 EXPLORER_URL = "https://developers.facebook.com/tools/explorer/"
-GUIDE = ("How to get your Page token: 1) developers.facebook.com → My Apps → Create app (type: Business). "
-         "2) Tools → Graph API Explorer → pick your app → add permissions pages_show_list, pages_read_engagement, "
-         "pages_manage_posts, pages_manage_engagement → Generate Access Token. "
-         "3) In 'User or Page', choose your Page → copy the token → paste it here.")
+GUIDE = ("Tokens that don't expire, for all your Pages at once: 1) Graph API Explorer → pick your app → "
+         "'User Token' with pages_show_list, pages_read_engagement, pages_manage_posts, pages_manage_engagement "
+         "→ Generate Access Token. 2) Click the blue (i) next to the token → Open in Access Token Tool → "
+         "Extend Access Token → copy the new long token. 3) Paste it here and click Connect: every Page you "
+         "manage is saved, and you switch with Switch Page.")
 
 
 @dataclass
@@ -95,7 +96,17 @@ class FacebookPage(ctk.CTkFrame):
         for event in ("<KeyRelease>", "<FocusOut>"):
             self._page_id.bind(event, lambda _e: self._save_page_id())
         TextButton(row, "How to get it", self._guide).pack(side="left")
-        self._page_label = ctk.CTkLabel(row, text="", font=theme.font(12, "bold"), text_color=theme.TEXT_MUTED)
+        switch = ctk.CTkFrame(page, fg_color="transparent")
+        switch.pack(fill="x", padx=theme.PAD, pady=(0, 14))
+        Eyebrow(switch, "Switch Page").pack(side="left", padx=(0, 8))
+        self._pages_menu = ctk.CTkOptionMenu(switch, values=["(none saved)"], command=self._pick_page, width=240,
+                                             height=30, fg_color=theme.SURFACE_RAISED, button_color=theme.ACCENT,
+                                             button_hover_color=theme.ACCENT_HOVER, text_color=theme.TEXT,
+                                             dropdown_fg_color=theme.SURFACE, dropdown_text_color=theme.TEXT,
+                                             dropdown_hover_color=theme.SURFACE_HOVER, font=theme.font(12))
+        self._pages_menu.pack(side="left")
+        TextButton(switch, "Remove this Page", self._remove_page).pack(side="left", padx=8)
+        self._page_label = ctk.CTkLabel(switch, text="", font=theme.font(12, "bold"), text_color=theme.TEXT_MUTED)
         self._page_label.pack(side="right")
 
         # --- inputs
@@ -142,6 +153,10 @@ class FacebookPage(ctk.CTkFrame):
             self._token.insert(0, settings.fb_token)
             self._page_label.configure(text=f"Connected: {settings.fb_page_name} ✓" if settings.fb_page_name else "",
                                        text_color=theme.ACCENT_TEXT)
+            if settings.fb_page_id and not any(p["id"] == settings.fb_page_id for p in settings.fb_pages):
+                self._remember(settings.fb_page_id, settings.fb_page_name or settings.fb_page_id, settings.fb_token)
+                settings.save()
+        self._refresh_menu()
         self._refresh_buttons()
         self._say("Connect your Page, pick the videos folder and the Excel file, then Load.", theme.TEXT_MUTED)
 
@@ -237,6 +252,64 @@ class FacebookPage(ctk.CTkFrame):
                 self._settings.fb_page_id = self._settings.fb_page_name = ""
             self._settings.save()
 
+    # ------------------------------------------------------------- saved Pages
+
+    def _remember(self, page_id: str, name: str, token: str) -> None:
+        pages = [p for p in self._settings.fb_pages if p.get("id") != page_id]
+        pages.append({"id": page_id, "name": name, "token": token})
+        self._settings.fb_pages = pages
+
+    def _menu_label(self, page: dict) -> str:
+        same = sum(1 for p in self._settings.fb_pages if p.get("name") == page.get("name"))
+        return page["name"] if same == 1 else f"{page['name']} ({page['id'][-4:]})"
+
+    def _refresh_menu(self) -> None:
+        pages = self._settings.fb_pages
+        labels = [self._menu_label(p) for p in pages] or ["(none saved)"]
+        self._pages_menu.configure(values=labels)
+        active = next((p for p in pages if p["id"] == self._settings.fb_page_id), None)
+        self._pages_menu.set(self._menu_label(active) if active else labels[0])
+
+    def _activate(self, page_id: str) -> None:
+        page = next((p for p in self._settings.fb_pages if p["id"] == page_id), None)
+        if not page:
+            return
+        s = self._settings
+        s.fb_token, s.fb_page_id, s.fb_page_name = page["token"], page["id"], page["name"]
+        s.save()
+        self._token.delete(0, "end")
+        self._token.insert(0, page["token"])
+        self._page_id.delete(0, "end")
+        self._page_id.insert(0, page["id"])
+        self._page_label.configure(text=f"Connected: {page['name']} ✓", text_color=theme.ACCENT_TEXT)
+        self._refresh_menu()
+
+    def _pick_page(self, label: str) -> None:
+        page = next((p for p in self._settings.fb_pages if self._menu_label(p) == label), None)
+        if page and not self._running:
+            self._activate(page["id"])
+            self._say(f"Switched to {page['name']}.", theme.SUCCESS)
+        elif page:
+            self._refresh_menu()
+            self._say("Stop posting before switching Pages.", theme.WARNING)
+
+    def _remove_page(self) -> None:
+        s = self._settings
+        if not s.fb_page_id or self._running:
+            return
+        name = s.fb_page_name or s.fb_page_id
+        s.fb_pages = [p for p in s.fb_pages if p["id"] != s.fb_page_id]
+        if s.fb_pages:
+            self._activate(s.fb_pages[0]["id"])
+        else:
+            s.fb_token = s.fb_page_id = s.fb_page_name = ""
+            s.save()
+            self._token.delete(0, "end")
+            self._page_id.delete(0, "end")
+            self._page_label.configure(text="")
+            self._refresh_menu()
+        self._say(f"Removed {name}.", theme.TEXT_MUTED)
+
     def connect(self) -> None:
         self._save_token()
         token = self._token.get().strip()
@@ -244,7 +317,9 @@ class FacebookPage(ctk.CTkFrame):
 
         def work() -> None:
             try:
-                page = facebook.FacebookClient(token).connect()
+                client = facebook.FacebookClient(token)
+                found = client.pages()   # a user token brings every Page you manage, with tokens that don't expire
+                pages = found or [(lambda p: (p.id, p.name, token))(client.connect())]
             except Exception as exc:
                 message = str(exc) or "Couldn't connect."
                 log_line("facebook connect failed", message[:300])
@@ -252,12 +327,12 @@ class FacebookPage(ctk.CTkFrame):
                 return
 
             def done() -> None:
-                self._settings.fb_token, self._settings.fb_page_id = token, page.id
-                self._settings.fb_page_name = page.name
-                self._settings.save()
-                self._page_label.configure(text=f"Connected: {page.name} ✓", text_color=theme.ACCENT_TEXT)
-                self._page_id.delete(0, "end")
-                self._page_id.insert(0, page.id)   # each person's token fills in their own Page
+                for page_id, name, page_token in pages:
+                    self._remember(page_id, name, page_token)
+                keep = self._settings.fb_page_id if any(p[0] == self._settings.fb_page_id for p in pages) else pages[0][0]
+                self._activate(keep)
+                if len(pages) > 1:
+                    self._say(f"Saved {len(pages)} Pages. Pick one under Switch Page.", theme.SUCCESS)
             self._schedule(done)
 
         threading.Thread(target=work, daemon=True).start()

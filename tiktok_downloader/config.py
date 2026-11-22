@@ -36,6 +36,7 @@ class Settings:
     fb_page_name: str = ""
     fb_template: str = ""      # Reel caption, e.g. "Dito mabibili: {link}\n{product}"
     fb_delay: int = 30         # seconds between posts
+    fb_pages: list = field(default_factory=list)  # saved Pages: {"id", "name", "token"} (tokens encrypted)
 
     @classmethod
     def load(cls) -> "Settings":
@@ -45,6 +46,9 @@ class Settings:
             settings = cls(**known)
             settings.gemini_api_key = unprotect(str(settings.gemini_api_key or ""))
             settings.fb_token = unprotect(str(settings.fb_token or ""))
+            settings.fb_pages = [{"id": str(p.get("id", "")), "name": str(p.get("name", "")),
+                                  "token": unprotect(str(p.get("token", "")))}
+                                 for p in (settings.fb_pages or []) if isinstance(p, dict) and p.get("id")]
             settings.gemini_model = ""  # always start on the newest Flash; old fallbacks were slow
             return settings
         except (OSError, ValueError, TypeError):
@@ -56,6 +60,7 @@ class Settings:
             data = asdict(self)
             data["gemini_api_key"] = protect(self.gemini_api_key)  # never stored in plain text
             data["fb_token"] = protect(self.fb_token)
+            data["fb_pages"] = [{**p, "token": protect(p.get("token", ""))} for p in self.fb_pages]
             temp = CONFIG_PATH.with_suffix(".tmp")
             temp.write_text(json.dumps(data, indent=2), encoding="utf-8")
             if sys.platform != "win32":
