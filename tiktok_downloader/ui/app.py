@@ -31,6 +31,7 @@ from .excel_page import ExcelPage
 from .facebook_page import FacebookPage
 from .checker_page import CheckerPage
 from .postids_page import PostIdsPage
+from .orders_page import OrdersPage
 from .gdrive_page import GDrivePage
 
 _POLL_MS = 50
@@ -70,8 +71,9 @@ class App(ctk.CTk):
 
     # ---------------------------------------------------------------- layout
 
+    PAGE_ORDERS = "🛒  Orders"
     PAGE_DOWNLOADER, PAGE_GDRIVE, PAGE_SUBIDS, PAGE_EXCEL, PAGE_FACEBOOK, PAGE_POSTIDS, PAGE_REELS, PAGE_CHECK = (
-        "⬇  Downloader", "☁  GDrive", "🛍  Sub IDs", "📊  Excel", "📘  Facebook", "📋  Post IDs", "🔗  Reel Links",
+        "⬇  Download", "☁  GDrive", "🛍  Sub IDs", "📊  Excel", "📘  Facebook", "📋  Post IDs", "🔗  Reel Links",
         "✅  Checker")
 
     def _build_layout(self) -> None:
@@ -81,7 +83,7 @@ class App(ctk.CTk):
 
         self.topbar = TopBar(self)
         self.topbar.grid(row=0, column=0, sticky="ew", padx=margin, pady=(16, 12))
-        self.topbar.add_tabs([self.PAGE_DOWNLOADER, self.PAGE_GDRIVE, self.PAGE_SUBIDS, self.PAGE_EXCEL, self.PAGE_FACEBOOK,
+        self.topbar.add_tabs([self.PAGE_DOWNLOADER, self.PAGE_ORDERS, self.PAGE_GDRIVE, self.PAGE_SUBIDS, self.PAGE_EXCEL, self.PAGE_FACEBOOK,
                                 self.PAGE_POSTIDS, self.PAGE_REELS, self.PAGE_CHECK], self.show_page)
 
         # Page 1: downloader (composer on top, preview + queue below)
@@ -149,6 +151,12 @@ class App(ctk.CTk):
         self.reels_page.grid(row=1, column=0, sticky="nsew", padx=margin)
         self.reels_page.grid_remove()
 
+        # Orders: the boss's Shopee list -> names, pictures, shops -> TikTok links in order
+        self._order_info: dict[str, tuple[str, str]] = {}   # TikTok link -> (shop tag, Shopee product name)
+        self.orders_page = OrdersPage(self, schedule=self.call_soon, on_send=self._orders_to_downloader)
+        self.orders_page.grid(row=1, column=0, sticky="nsew", padx=margin)
+        self.orders_page.grid_remove()
+
         # Page 7: Google Drive folder downloader
         self.gdrive_page = GDrivePage(self, output_dir=lambda: self.output_dir.get(), schedule=self.call_soon)
         self.gdrive_page.grid(row=1, column=0, sticky="nsew", padx=margin)
@@ -189,7 +197,8 @@ class App(ctk.CTk):
         pages = {self.PAGE_DOWNLOADER: self.download_page, self.PAGE_SUBIDS: self.products_window,
                  self.PAGE_EXCEL: self.excel_page, self.PAGE_FACEBOOK: self.facebook_page,
                  self.PAGE_CHECK: self.checker_page, self.PAGE_POSTIDS: self.postids_page,
-                 self.PAGE_GDRIVE: self.gdrive_page, self.PAGE_REELS: self.reels_page}
+                 self.PAGE_GDRIVE: self.gdrive_page, self.PAGE_REELS: self.reels_page,
+                 self.PAGE_ORDERS: self.orders_page}
         for page_name, page in pages.items():
             if page_name == name:
                 page.grid()
@@ -394,7 +403,23 @@ class App(ctk.CTk):
                 self.queue.refresh(item)
         self._products_refresh()
 
+    def _orders_to_downloader(self, picked: list[tuple[str, str, str]]) -> None:
+        """Orders tab -> queue, in the list's order. Shop tags go on the sub IDs after the scan."""
+        for link, shop, name in picked:
+            self._order_info[link] = (shop, name)
+        self.composer.clear()
+        self.composer.textbox.insert("1.0", "\n".join(link for link, _shop, _name in picked))
+        self._update_link_count()
+        self.show_page(self.PAGE_DOWNLOADER)
+        self.statusbar.set_status(f"{len(picked)} link(s) from Orders. Click Download.")
+
+    def _apply_order_shop(self, item: QueueItem) -> None:
+        info = self._order_info.get(item.url)
+        if info and item.product and info[0] and not item.product.shop:
+            item.product.shop = info[0]
+
     def handle_scan_item(self, item: QueueItem) -> None:
+        self._apply_order_shop(item)
         self.queue.refresh(item)
         self._products_refresh(item)
         if item.scan_error and ("API key" in item.scan_error or item.scan_error == NO_INTERNET):

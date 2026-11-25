@@ -81,8 +81,8 @@ class TabStrip(ctk.CTkFrame):
         for name in names:
             holder = ctk.CTkFrame(self, fg_color="transparent", width=1, height=1)   # size = the button
             holder.pack(side="left", padx=(0, 4))
-            button = ctk.CTkButton(holder, text=name, width=120, height=36, corner_radius=12, anchor="w",
-                                   border_width=1, font=theme.font(13, "bold"),
+            button = ctk.CTkButton(holder, text=name, width=100, height=36, corner_radius=12, anchor="w",
+                                   border_width=1, font=theme.font(12, "bold"),
                                    command=lambda n=name: self._click(n))
             button.pack()
             bar = ctk.CTkFrame(holder, width=1, height=3, corner_radius=2, fg_color="transparent")
