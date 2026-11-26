@@ -149,12 +149,20 @@ class GDrivePage(ctk.CTkFrame):
         self._rows = []
         videos = self._ordered()
         self._first = gdrive.start_number(Path(self._save_to.get()), videos) if self._save_to.get() else 1
-        for number, file in enumerate(videos, self._first):
-            row = DriveRow(self._list, number, file)
-            row.grid(row=number, column=0, sticky="ew", padx=6, pady=3)
+        folder = Path(self._save_to.get()) if self._save_to.get() else None
+        self._numbers = []
+        number = self._first
+        for position, file in enumerate(videos, 1):
+            have = gdrive.already_have(folder, file) if folder else None
+            shown = int(have.name.split("_", 1)[0]) if have and have.name.split("_", 1)[0].isdigit() else number
+            row = DriveRow(self._list, shown, file)
+            row.grid(row=position, column=0, sticky="ew", padx=6, pady=3)
             self._rows.append(row)
-            if (Path(self._save_to.get()) / gdrive.numbered_name(number, file.name)).exists():
+            self._numbers.append(shown)
+            if have:
                 row.show("✓ Already downloaded", theme.SUCCESS)
+            else:
+                number += 1
         others = len(self._files) - len(videos)
         if self._files:
             self._say(f"{len(videos)} videos in “{self._drive_name or 'the folder'}”, in {self._order.get()} order."
@@ -173,7 +181,7 @@ class GDrivePage(ctk.CTkFrame):
 
     def start(self) -> None:
         folder = Path(self._save_to.get() or self._output_dir())
-        jobs = [(n, f, row) for n, (f, row) in enumerate(zip(self._ordered(), self._rows), getattr(self, "_first", 1))
+        jobs = [(n, f, row) for n, f, row in zip(getattr(self, "_numbers", []), self._ordered(), self._rows)
                 if not row.done]
         if not jobs:
             self._say("Everything is already downloaded ✓", theme.ACCENT_TEXT)

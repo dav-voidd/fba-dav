@@ -8,6 +8,7 @@ of the app (Sub IDs, Excel, Facebook) keeps the same order.
 from __future__ import annotations
 
 import html
+import json
 import re
 from dataclasses import dataclass
 from datetime import datetime
@@ -108,14 +109,41 @@ def safe_name(name: str) -> str:
     return f"{stem}.{ext.lower()}" if dot else f"{stem}.mp4"
 
 
+RECORD = ".fba-drive.json"   # Drive file ID -> saved file name, so same-named videos from other folders aren't mixed up
+
+
+def downloaded(folder: Path) -> dict[str, str]:
+    try:
+        data = json.loads((folder / RECORD).read_text(encoding="utf-8"))
+        return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def mark_downloaded(folder: Path, file_id: str, saved_name: str) -> None:
+    data = downloaded(folder)
+    data[file_id] = saved_name
+    try:
+        (folder / RECORD).write_text(json.dumps(data, indent=1), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def already_have(folder: Path, file: "DriveFile") -> Path | None:
+    """The saved copy of this exact Drive file (matched by its ID, not its name)."""
+    name = downloaded(folder).get(file.id)
+    return folder / name if name and (folder / name).exists() else None
+
+
 def start_number(folder: Path, files: list["DriveFile"]) -> int:
-    """First number to use: after the highest 001_-style file in ``folder`` that isn't from this list."""
-    ours = {safe_name(f.name) for f in files}
+    """First number to use: after the highest 001_-style file in ``folder`` that isn't from this Drive folder."""
+    record = downloaded(folder)
+    ours = {record[f.id] for f in files if f.id in record}
     best = 0
     if folder.is_dir():
         for entry in folder.iterdir():
             match = re.match(r"(\d{1,5})_(.+)$", entry.name)
-            if match and match.group(2) not in ours and not entry.name.endswith(".part"):
+            if match and entry.name not in ours and not entry.name.endswith(".part"):
                 best = max(best, int(match.group(1)))
     return best + 1
 
@@ -145,6 +173,7 @@ def download(file: DriveFile, destination: Path, report: Callable[[float], None]
                     if total:
                         report(done / total)
         partial.replace(destination)
+        mark_downloaded(destination.parent, file.id, destination.name)
         report(1.0)
         return destination
     except DriveError:

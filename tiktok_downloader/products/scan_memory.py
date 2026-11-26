@@ -22,7 +22,7 @@ LIMIT = 5000   # oldest entries are dropped past this
 def _key(path: str | Path) -> str | None:
     try:
         p = Path(path)
-        return f"{p.name.lower()}|{p.stat().st_size}"
+        return f"{p.parent.name.lower()}/{p.name.lower()}|{p.stat().st_size}"
     except OSError:
         return None
 
