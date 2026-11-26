@@ -1,4 +1,4 @@
-"""Remembers every Gemini scan (product name + shop + edited sub ID) per video file,
+"""Remembers every Gemini scan (also written as sub_ids.txt next to the videos, a notepad you can open) (product name + shop + edited sub ID) per video file,
 so a folder can be loaded again later without scanning it again.
 
 A video is recognised by its file name + size, so moving the folder doesn't lose it."""
@@ -13,6 +13,9 @@ from ..config import CONFIG_PATH
 from ..models import Product
 
 PATH = CONFIG_PATH.parent / "scans.json"
+NOTE = "sub_ids.txt"   # in the videos folder
+NOTE_HEAD = ("# fba-dav sub IDs, updated after every scan. Load saved reads this file.\n"
+             "# video | product | short name | shop | your own sub ID edit | sub ID\n")
 LIMIT = 5000   # oldest entries are dropped past this
 
 
@@ -32,8 +35,49 @@ def _load() -> dict:
         return {}
 
 
+def _read_note(folder: Path) -> dict[str, list[str]]:
+    try:
+        lines = (folder / NOTE).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return {}
+    rows = {}
+    for line in lines:
+        if line.startswith("#") or "|" not in line:
+            continue
+        cols = [c.strip() for c in line.split("|")] + [""] * 6
+        if cols[0] and cols[1]:
+            rows[cols[0].lower()] = cols
+    return rows
+
+
+def _write_notes(items) -> None:
+    """sub_ids.txt in each videos folder: one line per scanned video, in order."""
+    folders: dict[Path, list] = {}
+    for item in items:
+        if getattr(item, "product", None) and getattr(item, "saved_path", None):
+            path = Path(item.saved_path)
+            if path.is_file():
+                folders.setdefault(path.parent, []).append(item)
+    for folder, group in folders.items():
+        rows = _read_note(folder)   # keep videos that aren't in the list right now
+        for item in group:
+            p = item.product
+            rows[Path(item.saved_path).name.lower()] = [
+                Path(item.saved_path).name, p.name, p.short_name, p.shop, p.custom_sub_id, p.display_sub_id]
+
+        def order(cols):
+            match = re.match(r"\d+", cols[0])
+            return (0, int(match.group()), cols[0].lower()) if match else (1, 0, cols[0].lower())
+        body = "".join(" | ".join(cols[:6]) + "\n" for cols in sorted(rows.values(), key=order))
+        try:
+            (folder / NOTE).write_text(NOTE_HEAD + body, encoding="utf-8")
+        except OSError:
+            pass
+
+
 def remember(items) -> None:
     """Save the scan of every item that has one (call after scans, shop changes and edits)."""
+    _write_notes(items)
     data, changed = _load(), False
     for item in items:
         product, path = getattr(item, "product", None), getattr(item, "saved_path", None)
@@ -60,7 +104,12 @@ def remember(items) -> None:
 
 
 def restore(item) -> bool:
-    """Give the item its saved product. True when it was found."""
+    """Give the item its saved product (sub_ids.txt first, then the app's memory). True when found."""
+    if item.saved_path:
+        cols = _read_note(Path(item.saved_path).parent).get(Path(item.saved_path).name.lower())
+        if cols:
+            item.product = Product(cols[1], cols[2] or cols[1], 1.0, custom_sub_id=cols[4], shop=cols[3])
+            return True
     key = _key(item.saved_path) if item.saved_path else None
     entry = _load().get(key) if key else None
     if not entry or not entry.get("name"):

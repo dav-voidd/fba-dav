@@ -395,6 +395,8 @@ class App(ctk.CTk):
             if item.product:
                 self.queue.refresh(item)
         self._products_refresh()
+        if not self.scanner.is_running:
+            self._remember_scans()   # keeps sub_ids.txt current
 
     def handle_scan_item(self, item: QueueItem) -> None:
         if item.product and item.shop_hint and not item.product.shop:
