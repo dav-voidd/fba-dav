@@ -18,8 +18,10 @@ ORDERS = {"Name A–Z": "name", "Drive's order": "drive"}
 
 
 class GDrivePage(ctk.CTkFrame):
-    def __init__(self, master, *, output_dir: Callable[[], str], schedule: Callable[[Callable[[], None]], None]):
+    def __init__(self, master, *, output_dir: Callable[[], str], schedule: Callable[[Callable[[], None]], None],
+                 on_done: Callable[[Path], None] = lambda _folder: None):
         super().__init__(master, fg_color="transparent")
+        self._on_done = on_done
         self._output_dir = output_dir
         self._schedule = schedule
         self._drive_name = ""
@@ -204,6 +206,8 @@ class GDrivePage(ctk.CTkFrame):
                 self._say("Done." + (f" {failed} failed: press Download all to retry them." if failed
                                      else " Files are numbered in order in the Save to folder."),
                           theme.DANGER if failed else theme.ACCENT_TEXT)
+                if not self._stop.is_set():
+                    self._on_done(folder)   # the app scans the new videos for sub IDs
             self._schedule(finished)
 
         threading.Thread(target=work, daemon=True).start()

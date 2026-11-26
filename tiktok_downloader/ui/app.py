@@ -152,7 +152,8 @@ class App(ctk.CTk):
         self.reels_page.grid_remove()
 
         # Page 7: Google Drive folder downloader
-        self.gdrive_page = GDrivePage(self, output_dir=lambda: self.output_dir.get(), schedule=self.call_soon)
+        self.gdrive_page = GDrivePage(self, output_dir=lambda: self.output_dir.get(), schedule=self.call_soon,
+                                      on_done=self._gdrive_done)
         self.gdrive_page.grid(row=1, column=0, sticky="nsew", padx=margin)
         self.gdrive_page.grid_remove()
 
@@ -447,6 +448,11 @@ class App(ctk.CTk):
 
     def _remember_scans(self) -> None:
         scan_memory.remember(self.items)
+
+    def _gdrive_done(self, folder: Path) -> None:
+        """Drive download finished: load that folder in Sub IDs (saved ones from sub_ids.txt, the rest scanned)."""
+        if self.auto_scan.get():
+            self.scan_folder(str(folder))
 
     def load_saved(self) -> None:
         """Load the download folder again: saved scans come back instantly, only new videos get scanned."""
