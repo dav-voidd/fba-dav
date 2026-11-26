@@ -78,6 +78,7 @@ class QueueItem:
     scan_error: str | None = None
     scan_stage: str = ""   # "", "uploading", "uploaded", "analyzing", "done", "failed"
     file_number: int = 0   # the 001_ number its file gets; kept on retry so it fills its own gap
+    shop_hint: str = ""    # shop tag waiting for the scan (from "Shops from list")
 
     def reset(self) -> None:
         self.status = Status.WAITING

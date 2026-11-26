@@ -69,12 +69,14 @@ class ProductsWindow(ctk.CTkFrame):
     """The Sub IDs page, shown as a tab inside the main window."""
 
     def __init__(self, master, *, get_items: Callable[[], list[QueueItem]], on_scan: Action,
-                 on_scan_folder: Action | None = None,
+                 on_scan_folder: Action | None = None, on_load_saved: Action | None = None,
+                 on_changed: Action = lambda: None,
                  on_connect: Action, is_connected: Callable[[], bool], is_scanning: Callable[[], bool],
                  code: ctk.StringVar, on_code_changed: Action,
                  date: ctk.StringVar, on_date_changed: Action):
         super().__init__(master, fg_color="transparent")
         self._get_items = get_items
+        self._on_changed = on_changed
         self._is_connected = is_connected
         self._is_scanning = is_scanning
         self._code = code
@@ -95,6 +97,8 @@ class ProductsWindow(ctk.CTkFrame):
         self._scan.pack(side="right")
         if on_scan_folder:
             GhostButton(head, "📁 Scan a folder", on_scan_folder, width=140).pack(side="right", padx=(0, 8))
+        if on_load_saved:
+            GhostButton(head, "🗂 Load saved", on_load_saved, width=130).pack(side="right", padx=(0, 8))
         self._copy_all_btn = GhostButton(head, "Copy all", self._copy_all, width=90)
         self._copy_all_btn.pack(side="right", padx=(0, 8))
         self._connect = TextButton(head, "", on_connect)
@@ -149,9 +153,10 @@ class ProductsWindow(ctk.CTkFrame):
         self._apply_shop = PrimaryButton(shop_row, "Add to selected", self._add_shop, width=170, height=30)
         self._apply_shop.pack(side="left", padx=(8, 4))
         TextButton(shop_row, "Remove", self._remove_shop).pack(side="left")
+        GhostButton(shop_row, "📝 Shops from list", self._shops_from_list, width=150).pack(side="left", padx=(10, 0))
         self._select_all = TextButton(shop_row, "Select all", self._toggle_select_all)
         self._select_all.pack(side="left", padx=(14, 0))
-        ctk.CTkLabel(shop_row, text="Click 01, 02… to pick rows · Shift+click for a range",
+        ctk.CTkLabel(shop_row, text="Click 01, 02… · Shift+click for a range",
                      font=theme.font(11), text_color=theme.TEXT_FAINT).pack(side="left", padx=12)
 
         # --- rows
@@ -326,6 +331,60 @@ class ProductsWindow(ctk.CTkFrame):
         self.refresh()
         self._render_selection()
         self._live.configure(text=note, text_color=theme.ACCENT_TEXT)
+        self._on_changed()
+
+    def _shops_from_list(self) -> None:
+        """Paste 'APPLIANCEFAMILY - 4' lines: the first 4 videos get APPLIANCEFAMILY, the next ones the next shop…"""
+        from ..products.scan_memory import parse_shop_counts
+        items = self._items()
+        start_index = min(self.selected) if self.selected else None
+        start = next((n for n, i in enumerate(items) if i.index == start_index), 0)
+        win = ctk.CTkToplevel(self)
+        win.title("Shops from list")
+        win.geometry("460x520")
+        win.configure(fg_color=theme.BACKGROUND)
+        win.transient(self.winfo_toplevel())
+        first = f"{start + 1:02d}" if items else "01"
+        ctk.CTkLabel(win, text=f"Paste your shop list (SHOP - count, in order). It starts at video {first}"
+                     + (" (the first selected row)." if start_index is not None else "."),
+                     wraplength=420, justify="left", font=theme.font(12), text_color=theme.TEXT).pack(
+            anchor="w", padx=16, pady=(14, 6))
+        box = ctk.CTkTextbox(win, fg_color=theme.SURFACE, border_color=theme.BORDER, border_width=1,
+                             corner_radius=8, font=theme.mono(12), text_color=theme.TEXT)
+        box.pack(fill="both", expand=True, padx=16)
+        info = ctk.CTkLabel(win, text="", font=theme.font(12, "bold"), text_color=theme.TEXT_MUTED,
+                            wraplength=420, justify="left")
+        info.pack(anchor="w", padx=16, pady=6)
+
+        def check(_e=None) -> None:
+            counts = parse_shop_counts(box.get("1.0", "end"))
+            total, have = sum(n for _t, n in counts), len(items) - start
+            color = theme.SUCCESS if counts and total == have else theme.WARNING
+            info.configure(text=f"{len(counts)} shops · {total} videos in the list · {have} videos from {first}",
+                           text_color=color if counts else theme.TEXT_MUTED)
+
+        def apply() -> None:
+            counts = parse_shop_counts(box.get("1.0", "end"))
+            if not counts:
+                info.configure(text="No 'SHOP - number' lines found.", text_color=theme.DANGER)
+                return
+            tags = [tag for tag, n in counts for _ in range(n)]
+            done = 0
+            for item, tag in zip(items[start:], tags):
+                if item.product:
+                    item.product.shop = tag
+                else:
+                    item.shop_hint = tag   # added as soon as this video is scanned
+                done += 1
+            win.destroy()
+            extra = len(tags) - done
+            self._finish_shop(f"Added shops to {done} video(s)."
+                              + (f"  {extra} more in the list than videos." if extra > 0 else ""))
+
+        box.bind("<KeyRelease>", check)
+        box.bind("<<Paste>>", lambda _e: win.after(50, check))
+        PrimaryButton(win, "Add shops", apply, width=140, height=34).pack(pady=(0, 14))
+        win.after(100, lambda: (win.grab_set(), box.focus_set()))
 
     def _copy_all(self) -> None:
         ids = [i.product.display_sub_id for i in self._items() if i.product and i.product.display_sub_id]
@@ -418,6 +477,7 @@ class SubIdRow(ctk.CTkFrame):
             text = text[: -len(product.shop)]   # the shop tag is kept separately
         product.custom_sub_id = "" if not text or text == product.sub_id else text
         self.render(self._item, True)
+        self._window._on_changed()
 
     def _open_shopee(self) -> None:
         if self._item.product:

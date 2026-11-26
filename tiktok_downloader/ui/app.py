@@ -25,6 +25,7 @@ from . import theme
 from .panels import Composer, QueuePanel, StatusBar, TopBar
 from .preview import PreviewCard, open_path
 from ..products.subid import assign_subids, date_prefix
+from ..products import scan_memory
 from .ai_setup import AISetup
 from .products_window import ProductsWindow
 from .excel_page import ExcelPage
@@ -110,6 +111,7 @@ class App(ctk.CTk):
         # Page 2: sub IDs (same window, shown instead of page 1)
         self.products_window = ProductsWindow(
             self, get_items=lambda: self.items, on_scan=self.scan_products, on_scan_folder=self.scan_folder,
+            on_load_saved=self.load_saved, on_changed=self._remember_scans,
             on_connect=lambda: self.set_api_key(), is_connected=lambda: bool(self.settings.gemini_api_key),
             is_scanning=lambda: self.scanner.is_running,
             code=self.subid_code, on_code_changed=self._code_changed,
@@ -395,6 +397,8 @@ class App(ctk.CTk):
         self._products_refresh()
 
     def handle_scan_item(self, item: QueueItem) -> None:
+        if item.product and item.shop_hint and not item.product.shop:
+            item.product.shop = item.shop_hint
         self.queue.refresh(item)
         self._products_refresh(item)
         if item.scan_error and ("API key" in item.scan_error or item.scan_error == NO_INTERNET):
@@ -414,6 +418,7 @@ class App(ctk.CTk):
 
     def handle_scan_finished(self, found: int, failed: int) -> None:
         self._refresh_subids()
+        self._remember_scans()
         if not self.downloader.is_running:
             done = [i for i in self.items if i.status is Status.DONE]
             scanned = sum(1 for i in done if i.product)
@@ -438,14 +443,26 @@ class App(ctk.CTk):
     def clear_finished(self) -> None:
         self._remove(lambda item: item.status is Status.DONE)
 
-    def scan_folder(self) -> None:
+    def _remember_scans(self) -> None:
+        scan_memory.remember(self.items)
+
+    def load_saved(self) -> None:
+        """Load the download folder again: saved scans come back instantly, only new videos get scanned."""
+        folder = self.output_dir.get()
+        if not folder or not Path(folder).is_dir():
+            self.statusbar.set_status("Your download folder doesn't exist yet.", error=True)
+            return
+        self.scan_folder(folder)
+
+    def scan_folder(self, folder: str | None = None) -> None:
         """Scan videos that are already on the PC (e.g. from the GDrive tab), in 001_ number order."""
         from ..products.facebook import video_files
         if self.downloader.is_running or self.scanner.is_running:
             self.statusbar.set_status("Wait for the current download/scan to finish first.", error=True)
             return
-        folder = filedialog.askdirectory(parent=self, title="Folder with your numbered videos",
-                                         initialdir=self.output_dir.get() or None)
+        if folder is None:
+            folder = filedialog.askdirectory(parent=self, title="Folder with your numbered videos",
+                                             initialdir=self.output_dir.get() or None)
         if not folder:
             return
         videos = video_files(Path(folder))
@@ -461,14 +478,20 @@ class App(ctk.CTk):
         for number, path in enumerate(videos, 1):
             item = QueueItem(index=number, url=path.as_uri(), status=Status.DONE, progress=1.0,
                              title=path.stem, saved_path=str(path))
+            scan_memory.restore(item)
             new_items.append(item)
         self._next_index = len(new_items) + 1
         self.items.extend(new_items)
         self.queue.add_many(new_items)
         self._update_stats()
+        self._refresh_subids()
         self.show_page(self.PAGE_SUBIDS)
-        self.statusbar.set_status(f"Loaded {len(new_items)} videos from {Path(folder).name}. Scanning…")
-        self.scan_products()
+        saved = sum(1 for item in new_items if item.product)
+        new = len(new_items) - saved
+        self.statusbar.set_status(f"Loaded {len(new_items)} videos from {Path(folder).name}: {saved} from memory"
+                                  + (f", scanning {new} new…" if new else ", all ready."))
+        if new:
+            self.scan_products()
 
     def clear_all(self) -> None:
         if self.downloader.is_running:
@@ -629,6 +652,7 @@ class App(ctk.CTk):
         self.settings.save()
 
     def _on_close(self) -> None:
+        self._remember_scans()
         self._save_settings()
         self.destroy()
 
