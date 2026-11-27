@@ -9,6 +9,7 @@ REQUIRED = {
     "PIL": "pillow",
     "yt_dlp": "yt-dlp",
     "curl_cffi": "curl_cffi",  # lets yt-dlp look like a real browser to TikTok
+    "imageio_ffmpeg": "imageio-ffmpeg",  # ffmpeg for the Cover tab
 }  # import name -> pip name
 
 

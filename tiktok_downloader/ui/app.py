@@ -32,6 +32,7 @@ from .excel_page import ExcelPage
 from .facebook_page import FacebookPage
 from .checker_page import CheckerPage
 from .postids_page import PostIdsPage
+from .cover_page import CoverPage
 from .gdrive_page import GDrivePage
 
 _POLL_MS = 50
@@ -71,6 +72,7 @@ class App(ctk.CTk):
 
     # ---------------------------------------------------------------- layout
 
+    PAGE_COVER = "✂  Cover"
     PAGE_DOWNLOADER, PAGE_GDRIVE, PAGE_SUBIDS, PAGE_EXCEL, PAGE_FACEBOOK, PAGE_POSTIDS, PAGE_REELS, PAGE_CHECK = (
         "⬇  Downloader", "☁  GDrive", "🛍  Sub IDs", "📊  Excel", "📘  Facebook", "📋  Post IDs", "🔗  Reel Links",
         "✅  Checker")
@@ -83,7 +85,7 @@ class App(ctk.CTk):
         self.topbar = TopBar(self)
         self.topbar.grid(row=0, column=0, sticky="ew", padx=margin, pady=(16, 12))
         self.topbar.add_tabs([self.PAGE_DOWNLOADER, self.PAGE_GDRIVE, self.PAGE_SUBIDS, self.PAGE_EXCEL, self.PAGE_FACEBOOK,
-                                self.PAGE_POSTIDS, self.PAGE_REELS, self.PAGE_CHECK], self.show_page)
+                                self.PAGE_POSTIDS, self.PAGE_REELS, self.PAGE_CHECK, self.PAGE_COVER], self.show_page)
 
         # Page 1: downloader (composer on top, preview + queue below)
         self.download_page = page = ctk.CTkFrame(self, fg_color="transparent")
@@ -151,6 +153,11 @@ class App(ctk.CTk):
         self.reels_page.grid(row=1, column=0, sticky="nsew", padx=margin)
         self.reels_page.grid_remove()
 
+        # Cover: blur / pixelate / block a shop name or logo
+        self.cover_page = CoverPage(self, output_dir=lambda: self.output_dir.get(), schedule=self.call_soon)
+        self.cover_page.grid(row=1, column=0, sticky="nsew", padx=margin)
+        self.cover_page.grid_remove()
+
         # Page 7: Google Drive folder downloader
         self.gdrive_page = GDrivePage(self, output_dir=lambda: self.output_dir.get(), schedule=self.call_soon,
                                       on_done=self._gdrive_done)
@@ -192,7 +199,8 @@ class App(ctk.CTk):
         pages = {self.PAGE_DOWNLOADER: self.download_page, self.PAGE_SUBIDS: self.products_window,
                  self.PAGE_EXCEL: self.excel_page, self.PAGE_FACEBOOK: self.facebook_page,
                  self.PAGE_CHECK: self.checker_page, self.PAGE_POSTIDS: self.postids_page,
-                 self.PAGE_GDRIVE: self.gdrive_page, self.PAGE_REELS: self.reels_page}
+                 self.PAGE_GDRIVE: self.gdrive_page, self.PAGE_REELS: self.reels_page,
+                 self.PAGE_COVER: self.cover_page}
         for page_name, page in pages.items():
             if page_name == name:
                 page.grid()
