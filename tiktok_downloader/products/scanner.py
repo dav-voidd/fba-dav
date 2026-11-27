@@ -18,6 +18,7 @@ from ..models import Product, QueueItem
 from ..network import NO_INTERNET, looks_offline
 from .common import ScanError
 from .gemini import GeminiClient, UploadedVideo
+from .shrink import small_copy
 
 BATCH_SIZE = 10         # videos per Gemini request (the Gemini limit is 10): half the requests, so the free limit lasts twice as long
 PARALLEL_BATCHES = 2    # requests in flight at once
@@ -107,7 +108,16 @@ class Scanner:
                 raise ScanError("The video file isn't in the folder anymore. Download it again.")
             path = matches[0]
             item.saved_path = str(path)
-        return self._client.upload(path)
+        small = small_copy(path)   # big HD videos upload as a small copy (they were timing out)
+        try:
+            return self._client.upload(small or path)
+        finally:
+            if small:
+                small.unlink(missing_ok=True)
+                try:
+                    small.parent.rmdir()
+                except OSError:
+                    pass
 
     def _next_batch(self) -> list[QueueItem] | None:
         with self._cond:
