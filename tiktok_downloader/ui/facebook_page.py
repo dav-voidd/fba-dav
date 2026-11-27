@@ -383,15 +383,43 @@ class FacebookPage(ctk.CTkFrame):
                          on_edit=self.refresh_progress)
             row.grid(row=i, column=0, sticky="ew", padx=6, pady=3)
             self._rows.append(row)
+        matched, wrong, unknown = self._check_order(folder)
         note = "" if len(videos) == len(pairs) else f"  ⚠ {len(videos)} videos but {len(pairs)} links: check the order."
+        if wrong:
+            note += f"  ⚠ {wrong} video(s) don't match their Excel row (red)."
+        elif matched and not unknown:
+            note += f"  ✓ All {matched} videos match their Excel rows."
+        elif matched:
+            note += f"  ✓ {matched} match, {unknown} couldn't be checked (no saved sub ID)."
         missing = sum(1 for j in self._jobs if not j.product)
         hint = f"  {missing} without a product name: type it in the caption." if missing else ""
         self._say(f"{len(self._jobs)} videos loaded. Check the captions, then Start posting.{note}{hint}",
-                  theme.DANGER if note else theme.TEXT_MUTED)
+                  theme.DANGER if "⚠" in note else (theme.SUCCESS if "✓" in note else theme.TEXT_MUTED))
         self._restore_posted()
         self._refresh_buttons()
         self.refresh_progress()
         self._name_missing(template)
+
+    def _check_order(self, folder: Path) -> tuple[int, int, int]:
+        """Compare each video's own sub ID (sub_ids.txt from the scan) with the sub ID on its Excel row."""
+        from ..products.scan_memory import _read_note
+        import re
+        saved = _read_note(folder)
+        def core(sub_id: str) -> str:
+            return re.sub(r"^[A-Za-z]{3}\d{1,2}", "", sub_id or "").lower()
+        matched = wrong = unknown = 0
+        for job, row in zip(self._jobs, self._rows):
+            mine = (saved.get(job.video.name.lower()) or [""] * 6)[5]
+            if not mine or not job.sub_id:
+                unknown += 1
+                row.set_match("? can't check", theme.TEXT_FAINT)
+            elif core(mine) == core(job.sub_id):
+                matched += 1
+                row.set_match(f"✓ {job.sub_id}", theme.SUCCESS)
+            else:
+                wrong += 1
+                row.set_match(f"✕ video is {mine}, row is {job.sub_id}", theme.DANGER)
+        return matched, wrong, unknown
 
     def _restore_posted(self) -> None:
         """Videos posted before (even before the app was closed) show as posted, never post twice."""
@@ -606,8 +634,12 @@ class JobRow(ctk.CTkFrame):
         self.grid_columnconfigure(1, weight=1)
         ctk.CTkLabel(self, text=f"{number:02d}", width=28, font=theme.mono(12),
                      text_color=theme.TEXT_FAINT).grid(row=0, column=0, rowspan=2, padx=(12, 8), pady=10)
-        ctk.CTkLabel(self, text=job.video.name, anchor="w", font=theme.font(12, "bold"),
-                     text_color=theme.TEXT).grid(row=0, column=1, sticky="ew", pady=(8, 2))
+        top = ctk.CTkFrame(self, fg_color="transparent")
+        top.grid(row=0, column=1, sticky="ew", pady=(8, 2))
+        ctk.CTkLabel(top, text=job.video.name, anchor="w", font=theme.font(12, "bold"),
+                     text_color=theme.TEXT).pack(side="left")
+        self._match = ctk.CTkLabel(top, text="", anchor="w", font=theme.font(11, "bold"))
+        self._match.pack(side="left", padx=10)
         self._caption = ctk.CTkTextbox(self, height=60, fg_color=theme.BACKGROUND, border_width=0,
                                        corner_radius=6, font=theme.font(12), text_color=theme.TEXT_MUTED)
         self._caption.grid(row=1, column=1, sticky="ew", pady=(0, 8))
@@ -621,6 +653,9 @@ class JobRow(ctk.CTkFrame):
         self._url = ""
         if not job.link:
             self.show("⚠ no converted link for this video", theme.DANGER)
+
+    def set_match(self, text: str, color: str) -> None:
+        self._match.configure(text=text, text_color=color)
 
     def enable_check(self, url: str) -> None:
         """Show the [Check ↗] button that opens the post on Facebook."""
