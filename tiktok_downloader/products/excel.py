@@ -41,26 +41,45 @@ def _cell(ref: str, text: str, style: int) -> str:
     return f'<c r="{ref}" s="{style}" t="inlineStr"><is><t xml:space="preserve">{value}</t></is></c>'
 
 
+def _col(index: int) -> str:
+    name = ""
+    index += 1
+    while index:
+        index, rest = divmod(index - 1, 26)
+        name = chr(65 + rest) + name
+    return name
+
+
 def build(links: list[str], sub_ids: list[str], path: Path) -> int:
     """Write the sheet; returns how many rows were written (the longer list wins)."""
     count = max(len(links), len(sub_ids))
-    rows = ['<row r="1">' + "".join(_cell(f"{chr(65 + i)}1", h, SMALL) for i, h in enumerate(HEADERS)) + "</row>"]
+    table = [[links[i] if i < len(links) else "", sub_ids[i] if i < len(sub_ids) else ""] for i in range(count)]
+    build_table(HEADERS, table, path)
+    return count
+
+
+def build_table(header: list[str], table: list[list[str]], path: Path) -> int:
+    """Same layout with any columns: header on row 1, entries on rows 3, 6, 9… Links stay clickable."""
+    rows = ['<row r="1">' + "".join(_cell(f"{_col(i)}1", h, SMALL) for i, h in enumerate(header) if h)
+            + "</row>"]
     hyperlinks, relations = [], []
-    for i in range(count):
+    for i, values in enumerate(table):
         r = FIRST_ROW + i * STEP
         cells = []
-        if i < len(links):
-            is_url = links[i].lower().startswith(("http://", "https://"))
-            cells.append(_cell(f"A{r}", links[i], LINK if is_url else LARGE))
+        for c, text in enumerate(values):
+            if not text:
+                continue
+            ref = f"{_col(c)}{r}"
+            is_url = text.lower().startswith(("http://", "https://"))
+            cells.append(_cell(ref, text, LINK if is_url else (LARGE if c == 0 else SMALL)))
             if is_url:
                 rid = f"rId{len(relations) + 1}"
-                hyperlinks.append(f'<hyperlink ref="A{r}" r:id="{rid}"/>')
-                target = escape(_clean(links[i]), {'"': "&quot;"})
+                hyperlinks.append(f'<hyperlink ref="{ref}" r:id="{rid}"/>')
+                target = escape(_clean(text), {'"': "&quot;"})
                 relations.append(f'<Relationship Id="{rid}" Type="http://schemas.openxmlformats.org/officeDocument/'
                                  f'2006/relationships/hyperlink" Target="{target}" TargetMode="External"/>')
-        if i < len(sub_ids):
-            cells.append(_cell(f"B{r}", sub_ids[i], SMALL))
         rows.append(f'<row r="{r}">' + "".join(cells) + "</row>")
+    count = len(table)
 
     cols = "".join(f'<col min="{ord(c) - 64}" max="{ord(c) - 64}" width="{w}" customWidth="1"/>'
                    for c, w in WIDTHS.items())
@@ -189,3 +208,115 @@ def read_rows(path: Path) -> list[tuple[str, str]]:
         pairs.append((link if link.lower().startswith(("http://", "https://")) else "",
                       rows[number].get(sub_col, "")))
     return pairs
+
+
+# ------------------------------------------------------------- fuse / split
+
+CODE = re.compile(r"^[A-Za-z]{3}\d{1,2}([A-Z]+)(?=[a-z0-9])")
+
+
+def code_of(sub_id: str) -> str:
+    """NOV27ICmosquitoincense1SORASHOP -> "IC" ("" when it isn't a sub ID)."""
+    match = CODE.match(sub_id.strip())
+    return match.group(1) if match else ""
+
+
+def _cells(path: Path) -> dict[int, dict[int, str]]:
+    """Every non-empty cell: {row: {column index: text}}."""
+    import xml.etree.ElementTree as ET
+
+    with zipfile.ZipFile(path) as archive:
+        names = archive.namelist()
+        shared: list[str] = []
+        if "xl/sharedStrings.xml" in names:
+            root = ET.fromstring(archive.read("xl/sharedStrings.xml"))
+            shared = ["".join(t.text or "" for t in si.iter(f"{_NS}t")) for si in root.iter(f"{_NS}si")]
+        sheet = "xl/worksheets/sheet1.xml" if "xl/worksheets/sheet1.xml" in names else \
+            sorted(n for n in names if n.startswith("xl/worksheets/sheet"))[0]
+        root = ET.fromstring(archive.read(sheet))
+    out: dict[int, dict[int, str]] = {}
+    for cell in root.iter(f"{_NS}c"):
+        match = re.match(r"([A-Z]+)(\d+)", cell.get("r", ""))
+        if not match:
+            continue
+        kind = cell.get("t")
+        if kind == "s":
+            v = cell.find(f"{_NS}v")
+            value = shared[int(v.text)] if v is not None and v.text and v.text.isdigit() else ""
+        elif kind == "inlineStr":
+            value = "".join(t.text or "" for t in cell.iter(f"{_NS}t"))
+        else:
+            v = cell.find(f"{_NS}v")
+            value = v.text if v is not None and v.text else ""
+        value = value.strip()
+        if value:
+            col = 0
+            for ch in match.group(1):
+                col = col * 26 + ord(ch) - 64
+            out.setdefault(int(match.group(2)), {})[col - 1] = value
+    return out
+
+
+def read_table(path: Path) -> tuple[list[str], list[list[str]]]:
+    """(header, entries) of a sheet in this layout, all columns kept (the boss's Convert Link too)."""
+    cells = _cells(path)
+    if not cells:
+        return [], []
+    numbers = sorted(cells)
+    width = max(max(row) for row in cells.values()) + 1
+    first = numbers[0]
+    header_is_title = not any(v.lower().startswith(("http://", "https://")) or code_of(v)
+                              for v in cells[first].values())
+    header = [cells[first].get(c, "") for c in range(width)] if header_is_title else []
+    entries = [[cells[n].get(c, "") for c in range(width)] for n in numbers[1 if header_is_title else 0:]]
+    return header, entries
+
+
+def _codes(entries: list[list[str]]) -> list[str]:
+    return [next((code_of(v) for v in row if code_of(v)), "") for row in entries]
+
+
+def _date(entries: list[list[str]]) -> str:
+    for row in entries:
+        for value in row:
+            if code_of(value):
+                return re.match(r"[A-Za-z]{3}\d{1,2}", value).group().upper()
+    return ""
+
+
+def fuse(paths: list[Path], out_folder: Path) -> tuple[Path, int]:
+    """Put several sheets (IC, DT…) into one, in the order given. Returns (file, entries)."""
+    header, entries = [], []
+    for path in paths:
+        h, e = read_table(path)
+        if len(h) > len(header):
+            header = h
+        entries += e
+    if not entries:
+        raise ValueError("Those files have no rows.")
+    width = max(len(header), max(len(r) for r in entries))
+    header = header + [""] * (width - len(header))
+    entries = [row + [""] * (width - len(row)) for row in entries]
+    codes = list(dict.fromkeys(c for c in _codes(entries) if c))
+    name = safe_filename(_date(entries) + "+".join(codes or ["fused"]))
+    out = out_folder / name
+    build_table(header or HEADERS, entries, out)
+    return out, len(entries)
+
+
+def split(path: Path, out_folder: Path) -> dict[str, tuple[Path, int]]:
+    """One file per code (IC, DT…) from a fused/converted sheet. Returns {code: (file, entries)}."""
+    header, entries = read_table(path)
+    groups: dict[str, list[list[str]]] = {}
+    for code, row in zip(_codes(entries), entries):
+        groups.setdefault(code or "OTHER", []).append(row)
+    if not groups:
+        raise ValueError("No rows with sub IDs in that file.")
+    converted = any(h.strip().lower() == "convert link" for h in header)
+    date = _date(entries)
+    result = {}
+    for code, rows in groups.items():
+        out = out_folder / safe_filename(f"{date}{code}" + ("_converted" if converted else "_split"))
+        build_table(header or HEADERS, rows, out)
+        result[code] = (out, len(rows))
+    return result

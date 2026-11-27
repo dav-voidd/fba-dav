@@ -46,7 +46,20 @@ class ExcelPage(ctk.CTkFrame):
 
         # --- status
         self._status = ctk.CTkLabel(self, text="", font=theme.font(12), text_color=theme.TEXT_MUTED, anchor="w")
-        self._status.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(8, 12))
+        self._status.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(8, 4))
+
+        # --- fuse / split (one file for the boss, back into IC / DT after he converts it)
+        tools = Card(self)
+        tools.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(4, 12))
+        row = ctk.CTkFrame(tools, fg_color="transparent")
+        row.pack(fill="x", padx=theme.PAD, pady=12)
+        Eyebrow(row, "For the boss").pack(side="left", padx=(0, 10))
+        PrimaryButton(row, "🔗 Fuse files", self.fuse, width=130, height=32).pack(side="left")
+        GhostButton(row, "✂ Split file", self.split, width=110).pack(side="left", padx=8)
+        self._tool_result = ctk.CTkLabel(row, text="Fuse IC + DT into one file · Split his converted file back",
+                                         font=theme.font(12), text_color=theme.TEXT_MUTED, anchor="w")
+        self._tool_result.pack(side="left", padx=8)
+        self._tool_open = TextButton(row, "Open folder", lambda: None)
         self.refresh()
 
     def _box(self, column: int, title: str, hint: str, on_paste, extra=None):
@@ -79,7 +92,13 @@ class ExcelPage(ctk.CTkFrame):
             self._name.insert(0, self._default_name())
         links, subs = excel.lines(self._links.get("1.0", "end")), excel.lines(self._subs.get("1.0", "end"))
         self._links.count_label.configure(text=str(len(links)))
-        self._subs.count_label.configure(text=str(len(subs)))
+        codes: dict[str, int] = {}
+        for sub in subs:
+            code = excel.code_of(sub)
+            if code:
+                codes[code] = codes.get(code, 0) + 1
+        self._subs.count_label.configure(
+            text=f"{len(subs)}  ({' · '.join(f'{c} {n}' for c, n in codes.items())})" if len(codes) > 1 else str(len(subs)))
         if links and subs and len(links) != len(subs):
             self._say(f"⚠ {len(links)} links but {len(subs)} sub IDs. Row 1 pairs with row 1, and so on.", theme.DANGER)
         elif links or subs:
@@ -136,6 +155,47 @@ class ExcelPage(ctk.CTkFrame):
         self._saved = Path(path)
         self._open.configure(state="normal")
         self._say(f"Saved {rows} rows to {self._saved.name} ✓", theme.ACCENT_TEXT)
+
+    @staticmethod
+    def _counts(parts: dict[str, int]) -> str:
+        return "  ·  ".join(f"{code} {n}" for code, n in parts.items()) + f"  ·  total {sum(parts.values())}"
+
+    def _show_result(self, text: str, color: str, folder: Path | None) -> None:
+        self._tool_result.configure(text=text, text_color=color)
+        if folder:
+            self._tool_open.configure(command=lambda: open_path(str(folder)))
+            self._tool_open.pack(side="right")
+
+    def fuse(self) -> None:
+        files = filedialog.askopenfilenames(parent=self, title="Pick the IC and DT files (in the order you want)",
+                                            initialdir=self._output_dir() or None,
+                                            filetypes=[("Excel", "*.xlsx")])
+        if not files:
+            return
+        paths = sorted((Path(f) for f in files), key=lambda p: p.name.upper())
+        try:
+            out, total = excel.fuse(paths, paths[0].parent)
+            header, entries = excel.read_table(out)
+            parts: dict[str, int] = {}
+            for code in excel._codes(entries):
+                parts[code or "?"] = parts.get(code or "?", 0) + 1
+            self._show_result(f"Saved {out.name}:  {self._counts(parts)} links", theme.SUCCESS, out.parent)
+        except Exception as exc:
+            self._show_result(f"Couldn't fuse: {exc}", theme.DANGER, None)
+
+    def split(self) -> None:
+        file = filedialog.askopenfilename(parent=self, title="Pick the fused file (your boss's converted one)",
+                                          initialdir=self._output_dir() or None, filetypes=[("Excel", "*.xlsx")])
+        if not file:
+            return
+        path = Path(file)
+        try:
+            result = excel.split(path, path.parent)
+            names = ", ".join(out.name for out, _n in result.values())
+            parts = {code: n for code, (_out, n) in result.items()}
+            self._show_result(f"Saved {names}:  {self._counts(parts)} links", theme.SUCCESS, path.parent)
+        except Exception as exc:
+            self._show_result(f"Couldn't split: {exc}", theme.DANGER, None)
 
     def _open_file(self) -> None:
         if self._saved and self._saved.exists():
