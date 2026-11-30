@@ -197,6 +197,19 @@ def _download_with_ytdlp(item: QueueItem, output_dir: Path, prefix: str, report:
         "quiet": True, "no_warnings": True, "noprogress": True,
         "progress_hooks": [hook],
     }
+    try:   # look like real Chrome to TikTok (plain requests get "HTTP Error 403: Forbidden")
+        from yt_dlp.networking.impersonate import ImpersonateTarget
+        options["impersonate"] = ImpersonateTarget.from_str("chrome")
+    except Exception:
+        pass
+    try:
+        return _ytdlp_run(yt_dlp, options, item)
+    except Exception as exc:
+        if "403" in str(exc) and options.pop("impersonate", None) is not None:
+            log_line("yt-dlp 403 with chrome impersonation", f"{item.url}; trying without")
+        else:
+            log_line("yt-dlp failed", f"{item.url}: {str(exc)[:300]}")
+            raise
     try:
         return _ytdlp_run(yt_dlp, options, item)
     except Exception as exc:
