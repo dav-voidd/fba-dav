@@ -34,20 +34,33 @@ class TikwmClient:
     MIN_INTERVAL = 1.1
     MAX_ATTEMPTS = 4
 
+    DOWN_AFTER = 2          # videos in a row where the service never answered
+    DOWN_FOR = 10 * 60      # then skip it (straight to yt-dlp) for this many seconds
+
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._last_call = 0.0
+        self._dead_streak = 0
+        self._down_until = 0.0
 
     def get_post(self, url: str) -> Post:
+        if time.monotonic() < self._down_until:
+            raise ApiError("Download service isn't answering right now; using the backup downloader.")
         last: Exception | None = None
+        timeouts = 0
         for attempt in range(self.MAX_ATTEMPTS):
             self._throttle()
             try:
-                payload = get_json(f"{API_URL}?{urlencode({'url': url, 'hd': 1})}")
+                payload = get_json(f"{API_URL}?{urlencode({'url': url, 'hd': 1})}", timeout=10)
             except Exception as exc:          # a slow moment on the service: retry quickly
                 last = exc
+                if "timed out" in str(exc).lower() or isinstance(exc, TimeoutError):
+                    timeouts += 1
+                    if timeouts >= 2:         # not a blip: the service is down, don't wait minutes
+                        break
                 time.sleep(1 + attempt)
                 continue
+            self._dead_streak = 0
             if payload.get("code") == 0 and payload.get("data"):
                 return parse_post(payload["data"])
             message = str(payload.get("msg") or "Unknown API error")
@@ -55,6 +68,9 @@ class TikwmClient:
                 raise ApiError(message)
             time.sleep(1.5)  # rate-limited: back off and retry
         if last is not None:
+            self._dead_streak += 1
+            if self._dead_streak >= self.DOWN_AFTER:
+                self._down_until = time.monotonic() + self.DOWN_FOR
             raise last
         raise ApiError("Download service is busy. Try again in a moment.")
 

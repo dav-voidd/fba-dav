@@ -193,10 +193,18 @@ def _download_with_ytdlp(item: QueueItem, output_dir: Path, prefix: str, report:
         "outtmpl": str(output_dir / f"{prefix}%(uploader)s_%(id)s.%(ext)s"),
         "format": YTDLP_FORMATS[quality],
         "noplaylist": True, "restrictfilenames": True,
-        "retries": 5, "fragment_retries": 5,
+        "retries": 3, "fragment_retries": 3, "socket_timeout": 20,
         "quiet": True, "no_warnings": True, "noprogress": True,
         "progress_hooks": [hook],
     }
+    try:
+        return _ytdlp_run(yt_dlp, options, item)
+    except Exception as exc:
+        log_line("yt-dlp failed", f"{item.url}: {str(exc)[:300]}")   # so the reason is in error.log
+        raise
+
+
+def _ytdlp_run(yt_dlp, options: dict, item: QueueItem) -> Path:
     with yt_dlp.YoutubeDL(options) as ydl:
         # process=False: inspect formats before yt-dlp tries to pick one.
         info = ydl.extract_info(item.url, download=False, process=False) or {}
