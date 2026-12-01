@@ -39,6 +39,9 @@ class Job:
     post_id: str = ""
     state: str = "waiting"   # waiting | working | done | failed
     video_id: str = ""       # the Reel's video ID (to fetch a missing post ID later)
+    page_id: str = ""        # which Page this video goes to (IC rows -> IC Page, DT rows -> DT Page)
+    token: str = ""
+    page_name: str = ""
 
 
 class FacebookPage(ctk.CTkFrame):
@@ -47,6 +50,7 @@ class FacebookPage(ctk.CTkFrame):
                  output_dir: Callable[[], str], schedule: Callable[[Callable[[], None]], None]):
         super().__init__(master, fg_color="transparent")
         self._settings = settings
+        self._routing = ""
         self.on_switched: Callable[[], None] = lambda: None   # the app refreshes every tab
         self._get_products = get_products
         self._get_scan_names = get_scan_names
@@ -229,6 +233,13 @@ class FacebookPage(ctk.CTkFrame):
         folder = filedialog.askdirectory(parent=self, initialdir=self._folder.get() or None)
         if folder:
             self._folder.set(folder)
+            page = self._active_page()
+            if page is not None:
+                page["folder"] = folder   # each Page keeps its own videos folder
+                self._settings.save()
+
+    def _active_page(self) -> dict | None:
+        return next((p for p in self._settings.fb_pages if p["id"] == self._settings.fb_page_id), None)
 
     def _pick_excel(self) -> None:
         path = filedialog.askopenfilename(parent=self, initialdir=self._folder.get() or None,
@@ -284,6 +295,8 @@ class FacebookPage(ctk.CTkFrame):
         self._page_id.delete(0, "end")
         self._page_id.insert(0, page["id"])
         self._page_label.configure(text=f"Connected: {page['name']} ✓", text_color=theme.ACCENT_TEXT)
+        if page.get("folder"):
+            self._folder.set(page["folder"])
         self._refresh_menu()
         self.on_switched()
 
@@ -364,14 +377,50 @@ class FacebookPage(ctk.CTkFrame):
         except Exception as exc:
             self._say(f"Couldn't read the Excel file: {exc}", theme.DANGER)
             return
-        videos = facebook.video_files(folder)
         by_file, by_slug = self._get_products(), self._get_scan_names()
+        active = self._active_page() or {"id": self._settings.fb_page_id, "token": self._settings.fb_token,
+                                         "name": self._settings.fb_page_name, "code": self._settings.subid_code}
+        if self._active_page() is not None and not active.get("folder"):
+            active["folder"] = str(folder)
+            self._settings.save()
+        # group the rows by their code (NOV27IC… / NOV27DT…): each code posts to the Page that has that code
+        groups: dict[str, list[tuple[str, str]]] = {}
+        for link, sub_id in pairs:
+            groups.setdefault(excel.code_of(sub_id), []).append((link, sub_id))
+        own = (active.get("code") or "").upper()
+        auto = len([c for c in groups if c]) > 1 or any(c and c != own for c in groups)
+        plan: list[tuple[dict, Path, list[tuple[str, str]]]] = []
+        if not auto:
+            plan.append((active, folder, pairs))
+        else:
+            for code, rows in groups.items():
+                page = next((p for p in self._settings.fb_pages if (p.get("code") or "").upper() == code), None)
+                if code and code == own:
+                    page = active
+                if page is None:
+                    self._say(f"No Page has the code {code or '(none)'}. Pick that Page at the top and set its "
+                              "code in 🛍 Sub IDs first.", theme.DANGER)
+                    return
+                where = folder if page is active else Path(page.get("folder") or "")
+                if not where.is_dir():
+                    self._say(f"Pick {page['name']} at the top and choose its Videos folder once, then Load again.",
+                              theme.DANGER)
+                    return
+                plan.append((page, where, rows))
         self._jobs = []
-        for i, video in enumerate(videos):
-            link, sub_id = pairs[i] if i < len(pairs) else ("", "")
-            slug = slug_from_subid(sub_id)
-            name = by_slug.get(slug) or (by_file.get(video.name.lower(), "") if not sub_id else "")
-            self._jobs.append(Job(video, link, sub_id, caption_name(sub_id, name)))
+        counts = []
+        videos = []
+        for page, where, rows in plan:
+            page_videos = facebook.video_files(where)
+            videos += page_videos
+            counts.append(f"{page['name']}: {len(page_videos)} videos / {len(rows)} links")
+            for i, video in enumerate(page_videos):
+                link, sub_id = rows[i] if i < len(rows) else ("", "")
+                slug = slug_from_subid(sub_id)
+                name = by_slug.get(slug) or (by_file.get(video.name.lower(), "") if not sub_id else "")
+                self._jobs.append(Job(video, link, sub_id, caption_name(sub_id, name), page_id=page["id"],
+                                      token=page.get("token", ""), page_name=page.get("name", "")))
+        self._routing = "  ·  ".join(counts) if auto else ""
         template = self._template.get("1.0", "end").strip()
         self._settings.fb_template = template
         self._settings.save()
@@ -385,6 +434,8 @@ class FacebookPage(ctk.CTkFrame):
             self._rows.append(row)
         matched, wrong, unknown = self._check_order(folder)
         note = "" if len(videos) == len(pairs) else f"  ⚠ {len(videos)} videos but {len(pairs)} links: check the order."
+        if self._routing:
+            note = f"  Auto Pages → {self._routing}." + note
         if wrong:
             note += f"  ⚠ {wrong} video(s) don't match their Excel row (red)."
         elif matched and not unknown:
@@ -404,21 +455,23 @@ class FacebookPage(ctk.CTkFrame):
         """Compare each video's own sub ID (sub_ids.txt from the scan) with the sub ID on its Excel row."""
         from ..products.scan_memory import _read_note
         import re
-        saved = _read_note(folder)
+        notes: dict[Path, dict] = {}
         def core(sub_id: str) -> str:
             return re.sub(r"^[A-Za-z]{3}\d{1,2}", "", sub_id or "").lower()
         matched = wrong = unknown = 0
         for job, row in zip(self._jobs, self._rows):
+            saved = notes.setdefault(job.video.parent, _read_note(job.video.parent))
             mine = (saved.get(job.video.name.lower()) or [""] * 6)[5]
+            where = f"→ {job.page_name}  " if self._routing else ""
             if not mine or not job.sub_id:
                 unknown += 1
-                row.set_match("? can't check", theme.TEXT_FAINT)
+                row.set_match(f"{where}? can't check", theme.TEXT_FAINT)
             elif core(mine) == core(job.sub_id):
                 matched += 1
-                row.set_match(f"✓ {job.sub_id}", theme.SUCCESS)
+                row.set_match(f"{where}✓ {job.sub_id}", theme.SUCCESS)
             else:
                 wrong += 1
-                row.set_match(f"✕ video is {mine}, row is {job.sub_id}", theme.DANGER)
+                row.set_match(f"{where}✕ video is {mine}, row is {job.sub_id}", theme.DANGER)
         return matched, wrong, unknown
 
     def _restore_posted(self) -> None:
@@ -509,7 +562,14 @@ class FacebookPage(ctk.CTkFrame):
         self._refresh_buttons()
 
         def work() -> None:
-            client = facebook.FacebookClient(token, self._settings.fb_page_id)
+            clients: dict[str, facebook.FacebookClient] = {}
+
+            def client_for(job: Job) -> facebook.FacebookClient:
+                page_id = job.page_id or self._settings.fb_page_id
+                if page_id not in clients:
+                    clients[page_id] = facebook.FacebookClient(job.token or token, page_id)
+                return clients[page_id]
+
             for n, i in enumerate(todo):
                 if self._stop.is_set():
                     break
@@ -517,12 +577,13 @@ class FacebookPage(ctk.CTkFrame):
                 job.state = "working"
                 self._schedule(lambda r=row: r.show("Starting…", theme.ACCENT_TEXT))
                 try:
+                    client = client_for(job)
                     result = client.post_reel(job.video, captions[i], captions[i] if comment else "",
                                               on_stage=lambda s, r=row: self._schedule(
                                                   lambda: r.show(s, theme.ACCENT_TEXT)))
                     job.post_id, job.state, job.video_id = result.post_id, "done", result.video_id
-                    facebook.save_to_log(job.video, result.video_id, result.post_id, self._settings.fb_page_id)
-                    page_id = self._settings.fb_page_id
+                    page_id = job.page_id or self._settings.fb_page_id
+                    facebook.save_to_log(job.video, result.video_id, result.post_id, page_id)
                     post_number = facebook.split_id(result.post_id)[1] if result.post_id else ""
                     if post_number:
                         url = facebook.post_url(page_id, post_number) if page_id else \
@@ -552,7 +613,8 @@ class FacebookPage(ctk.CTkFrame):
                     self._schedule(lambda: self._say(
                         f"Waiting {delay}s before the next post (keeps your Page safe from spam limits)…"))
                     self._stop.wait(delay)
-            self._fix_missing_ids(client)        # one more try for any post ID Facebook was slow to give
+            for client in clients.values():      # one more try for any post ID Facebook was slow to give
+                self._fix_missing_ids(client)
             self._schedule(self._finished)
 
         threading.Thread(target=work, daemon=True).start()
@@ -563,15 +625,18 @@ class FacebookPage(ctk.CTkFrame):
         for job, row in zip(self._jobs, self._rows):
             if job.state != "done" or job.post_id or not job.video_id:
                 continue
+            if job.page_id and client.page_id and job.page_id != client.page_id:
+                continue   # another Page's post: its own client handles it
             try:
                 post_id = client.find_post_id(job.video_id)
             except facebook.FacebookError:
                 post_id = ""
             if post_id:
                 job.post_id, fixed = post_id, fixed + 1
-                facebook.save_to_log(job.video, job.video_id, post_id, self._settings.fb_page_id)
+                page_id = job.page_id or self._settings.fb_page_id
+                facebook.save_to_log(job.video, job.video_id, post_id, page_id)
                 post_number = facebook.split_id(post_id)[1]
-                url = facebook.post_url(self._settings.fb_page_id, post_number)
+                url = facebook.post_url(page_id, post_number)
                 self._schedule(lambda r=row, u=url, n=post_number: (
                     r.enable_check(u), r.show(f"✓ Posted · {n}", theme.SUCCESS), self._refresh_buttons()))
         return fixed
@@ -586,7 +651,8 @@ class FacebookPage(ctk.CTkFrame):
         self._say(f"Getting {len(pending)} missing post ID(s) from Facebook…")
 
         def work() -> None:
-            fixed = self._fix_missing_ids(facebook.FacebookClient(token, self._settings.fb_page_id))
+            pages = {(j.page_id or self._settings.fb_page_id): (j.token or token) for j in pending}
+            fixed = sum(self._fix_missing_ids(facebook.FacebookClient(t, pid)) for pid, t in pages.items())
             left = len(pending) - fixed
             self._schedule(lambda: self._say(
                 f"Fixed {fixed} post ID(s)." + (f" {left} still pending: try again in a few minutes." if left else " ✓"),
@@ -617,7 +683,8 @@ class FacebookPage(ctk.CTkFrame):
             if not job.post_id:
                 ids.append("")          # blank line keeps the order for videos that didn't post
                 continue
-            page_id = "".join(ch for ch in self._page_id.get() if ch.isdigit()) or self._settings.fb_page_id
+            page_id = job.page_id or "".join(ch for ch in self._page_id.get() if ch.isdigit()) \
+                or self._settings.fb_page_id
             _, post = facebook.split_id(job.post_id)
             ids.append(f"{page_id}_{post}" if page_id else post)
         self.clipboard_clear()
