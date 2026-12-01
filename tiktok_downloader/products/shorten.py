@@ -22,6 +22,30 @@ PAUSE = 1.2            # seconds between links (gentle on Shopee)
 LOGIN_WAIT = 5 * 60    # how long to wait for you to log in
 
 
+def alert(words: str = "David! Captcha check!") -> None:
+    """Ring and say it out loud on the PC, so you hear it even when you're not looking."""
+    import subprocess
+    import sys
+    if sys.platform == "win32":
+        try:
+            import winsound
+            for _ in range(3):
+                winsound.Beep(1200, 180)
+        except Exception:
+            pass
+        script = ("Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+                  f"$s.Volume = 100; $s.Rate = 1; $s.Speak('{words}')")
+        try:
+            subprocess.Popen(["powershell", "-NoProfile", "-Command", script], creationflags=0x08000000)
+        except Exception:
+            pass
+    elif sys.platform == "darwin":
+        try:
+            subprocess.Popen(["say", words])
+        except Exception:
+            pass
+
+
 class ShortenError(Exception):
     pass
 
@@ -74,9 +98,11 @@ def _product_title(page, link: str, on_status: Callable[[str], None] = lambda _t
             # Shopee's "are you a person?" check: you do it in the window, the app waits (never solves it itself)
             page.bring_to_front()
             on_status("Shopee wants a quick check in the browser window: complete it and the app continues…")
-            for _ in range(120):
+            for second in range(120):
                 if "verify" not in page.url:
                     break
+                if second % 30 == 0:
+                    alert("David! Captcha check!")   # again every 30 s until it's done
                 page.wait_for_timeout(1000)
             else:
                 return ""
@@ -138,6 +164,7 @@ def shorten(items: list[tuple[str, str]], on_progress: Callable[[int, int, str],
             page.goto(PAGE, wait_until="domcontentloaded", timeout=60_000)
             if "affiliate.shopee.ph/offer/custom_link" not in page.url:
                 on_status("Log into Shopee in the window that opened (first time only)…")
+                alert("David! Log in to Shopee!")
                 deadline = time.time() + LOGIN_WAIT
                 while "affiliate.shopee.ph" not in page.url or "login" in page.url:
                     if should_stop() or time.time() > deadline:
@@ -170,6 +197,18 @@ def shorten(items: list[tuple[str, str]], on_progress: Callable[[int, int, str],
                     page.evaluate(_SET_VALUE, ["textarea.ant-input:not([disabled])", link])
                     page.evaluate(_SET_VALUE, ["#customLink_sub_id1", sub])
                     page.wait_for_timeout(300)
+                    if "verify" in page.url:
+                        on_status("Shopee wants a quick check in the browser window…")
+                        for second in range(120):
+                            if "verify" not in page.url:
+                                break
+                            if second % 30 == 0:
+                                alert("David! Captcha check!")
+                            page.wait_for_timeout(1000)
+                        page.goto(PAGE, wait_until="domcontentloaded", timeout=60_000)
+                        page.wait_for_selector("textarea.ant-input:not([disabled])", timeout=60_000)
+                        page.evaluate(_SET_VALUE, ["textarea.ant-input:not([disabled])", link])
+                        page.evaluate(_SET_VALUE, ["#customLink_sub_id1", sub])
                     page.get_by_role("button", name="Get Link").click()
                     try:
                         page.wait_for_function(
