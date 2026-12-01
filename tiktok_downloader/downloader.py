@@ -152,7 +152,7 @@ def highest_number(folder: Path) -> int:
     best = 0
     if folder.is_dir():
         for entry in folder.iterdir():
-            match = re.match(r"(\d{1,5})_", entry.name)
+            match = re.match(r"(\d{1,5})(?:_|\.|$)", entry.name)   # 001_x.mp4, and also 01.mp4 / folder "07"
             if match and not entry.name.endswith((".part", ".ytdl")):
                 best = max(best, int(match.group(1)))
     return best

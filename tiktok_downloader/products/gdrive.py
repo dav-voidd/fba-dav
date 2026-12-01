@@ -142,7 +142,7 @@ def start_number(folder: Path, files: list["DriveFile"]) -> int:
     best = 0
     if folder.is_dir():
         for entry in folder.iterdir():
-            match = re.match(r"(\d{1,5})_(.+)$", entry.name)
+            match = re.match(r"(\d{1,5})(?:_.+|\.\w+)?$", entry.name)   # 001_x.mp4 and 01.mp4
             if match and entry.name not in ours and not entry.name.endswith(".part"):
                 best = max(best, int(match.group(1)))
     return best + 1
