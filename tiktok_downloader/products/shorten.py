@@ -67,9 +67,19 @@ _TITLE = r"""() => {
 }"""
 
 
-def _product_title(page, link: str) -> str:
+def _product_title(page, link: str, on_status: Callable[[str], None] = lambda _t: None) -> str:
     try:
         page.goto(link, wait_until="domcontentloaded", timeout=45_000)
+        if "verify" in page.url:
+            # Shopee's "are you a person?" check: you do it in the window, the app waits (never solves it itself)
+            page.bring_to_front()
+            on_status("Shopee wants a quick check in the browser window: complete it and the app continues…")
+            for _ in range(120):
+                if "verify" not in page.url:
+                    break
+                page.wait_for_timeout(1000)
+            else:
+                return ""
         for _ in range(20):
             title = page.evaluate(_TITLE)
             if title and not title.lower().startswith(("shopee", "login")):
@@ -143,7 +153,8 @@ def shorten(items: list[tuple[str, str]], on_progress: Callable[[int, int, str],
                     if should_stop():
                         break
                     on_status(f"Checking product names {n}/{len(links)}…")
-                    titles[link] = _product_title(checker, link)
+                    titles[link] = _product_title(checker, link, on_status)
+                    checker.wait_for_timeout(1500)   # gentle: a product page every few seconds
                 checker.close()
                 page.bring_to_front()
 
