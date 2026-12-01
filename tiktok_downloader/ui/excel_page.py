@@ -75,6 +75,7 @@ class ExcelPage(ctk.CTkFrame):
         Eyebrow(srow, "Shopee").pack(side="left", padx=(0, 10))
         self._short_btn = PrimaryButton(srow, "🔗 Shorten links", self.shorten, width=150, height=32)
         self._short_btn.pack(side="left")
+        GhostButton(srow, "📋 Copy Chrome helper", self.copy_helper, width=170).pack(side="left", padx=(8, 0))
         ctk.CTkCheckBox(srow, text="Add the sub IDs", variable=self._with_subs, font=theme.font(12),
                         text_color=theme.TEXT, fg_color=theme.ACCENT, hover_color=theme.ACCENT_HOVER,
                         border_color=theme.BORDER_STRONG).pack(side="left", padx=12)
@@ -280,6 +281,25 @@ class ExcelPage(ctk.CTkFrame):
             self._schedule(done)
 
         threading.Thread(target=work, daemon=True).start()
+
+    def copy_helper(self) -> None:
+        """Script for your own Chrome's Console on the Custom Link page (works where the robot window is blocked)."""
+        from ..products.console_helper import script
+        links = excel.lines(self._links.get("1.0", "end"))
+        subs = excel.lines(self._subs.get("1.0", "end")) if self._with_subs.get() else []
+        if not links:
+            self._short_result.configure(text="Paste the shopee.ph links in the Links box first.", text_color=theme.DANGER)
+            return
+        if subs and len(subs) != len(links):
+            self._short_result.configure(text=f"{len(links)} links but {len(subs)} sub IDs: make them match first.",
+                                         text_color=theme.DANGER)
+            return
+        self.clipboard_clear()
+        self.clipboard_append(script([(link, subs[i] if subs else "") for i, link in enumerate(links)]))
+        self._short_result.configure(
+            text="Copied ✓  In your normal Chrome: open affiliate.shopee.ph → Custom Link → press F12 → Console → "
+                 "paste (Ctrl+V) → Enter. A box shows the short links in order; click Copy all.",
+            text_color=theme.SUCCESS)
 
     def _short_done(self) -> None:
         self._shortening = False
