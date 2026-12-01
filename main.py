@@ -10,6 +10,7 @@ REQUIRED = {
     "yt_dlp": "yt-dlp",
     "curl_cffi": "curl_cffi",  # lets yt-dlp look like a real browser to TikTok
     "imageio_ffmpeg": "imageio-ffmpeg",  # ffmpeg for the Cover tab
+    "playwright": "playwright",  # drives your Chrome for Shopee link shortening
 }  # import name -> pip name
 
 

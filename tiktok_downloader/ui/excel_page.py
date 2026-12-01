@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 from tkinter import filedialog
 from typing import Callable
@@ -16,12 +17,17 @@ from .widgets import Card, Eyebrow, GhostButton, PrimaryButton, TextButton
 
 class ExcelPage(ctk.CTkFrame):
     def __init__(self, master, *, get_sub_ids: Callable[[], list[str]],
-                 default_name: Callable[[], str], output_dir: Callable[[], str]):
+                 default_name: Callable[[], str], output_dir: Callable[[], str],
+                 schedule: Callable[[Callable[[], None]], None] | None = None):
         super().__init__(master, fg_color="transparent")
         self._get_sub_ids = get_sub_ids
         self._default_name = default_name
         self._output_dir = output_dir
         self._saved: Path | None = None
+        self._schedule = schedule or (lambda task: self.after(0, task))
+        self._shortening = False
+        self._stop_short = threading.Event()
+        self._with_subs = ctk.BooleanVar(value=True)
         self.grid_columnconfigure((0, 1), weight=1, uniform="col")
         self.grid_rowconfigure(1, weight=1)
 
@@ -60,6 +66,22 @@ class ExcelPage(ctk.CTkFrame):
                                          font=theme.font(12), text_color=theme.TEXT_MUTED, anchor="w")
         self._tool_result.pack(side="left", padx=8)
         self._tool_open = TextButton(row, "Open folder", lambda: None)
+
+        # --- shorten with your own Shopee Affiliate account
+        short = Card(self)
+        short.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(0, 12))
+        srow = ctk.CTkFrame(short, fg_color="transparent")
+        srow.pack(fill="x", padx=theme.PAD, pady=12)
+        Eyebrow(srow, "Shopee").pack(side="left", padx=(0, 10))
+        self._short_btn = PrimaryButton(srow, "🔗 Shorten links", self.shorten, width=150, height=32)
+        self._short_btn.pack(side="left")
+        ctk.CTkCheckBox(srow, text="Add the sub IDs", variable=self._with_subs, font=theme.font(12),
+                        text_color=theme.TEXT, fg_color=theme.ACCENT, hover_color=theme.ACCENT_HOVER,
+                        border_color=theme.BORDER_STRONG).pack(side="left", padx=12)
+        self._short_result = ctk.CTkLabel(srow, text="Opens Chrome, checks each product name, puts the "
+                                          "s.shopee.ph links in the Links box", font=theme.font(12),
+                                          text_color=theme.TEXT_MUTED, anchor="w", justify="left", wraplength=900)
+        self._short_result.pack(side="left", padx=8, fill="x", expand=True)
         self.refresh()
 
     def _box(self, column: int, title: str, hint: str, on_paste, extra=None):
@@ -196,6 +218,72 @@ class ExcelPage(ctk.CTkFrame):
             self._show_result(f"Saved {names}:  {self._counts(parts)} links", theme.SUCCESS, path.parent)
         except Exception as exc:
             self._show_result(f"Couldn't split: {exc}", theme.DANGER, None)
+
+    def shorten(self) -> None:
+        if self._shortening:
+            self._stop_short.set()
+            self._short_btn.configure(text="Stopping…")
+            return
+        links = excel.lines(self._links.get("1.0", "end"))
+        subs = excel.lines(self._subs.get("1.0", "end")) if self._with_subs.get() else []
+        if not links:
+            self._short_result.configure(text="Paste the shopee.ph links in the Links box first.",
+                                         text_color=theme.DANGER)
+            return
+        if subs and len(subs) != len(links):
+            self._short_result.configure(text=f"{len(links)} links but {len(subs)} sub IDs: make them match first.",
+                                         text_color=theme.DANGER)
+            return
+        items = [(link, subs[i] if subs else "") for i, link in enumerate(links)]
+        self._shortening = True
+        self._stop_short.clear()
+        self._short_btn.configure(text="Stop")
+
+        def status(text: str, color: str = theme.ACCENT_TEXT) -> None:
+            self._schedule(lambda: self._short_result.configure(text=text, text_color=color))
+
+        def work() -> None:
+            from ..products import shorten as shopee
+            try:
+                results = shopee.shorten(
+                    items, on_progress=lambda n, total, _l: status(f"Shortening {n}/{total}…"),
+                    on_status=status, should_stop=self._stop_short.is_set, verify=bool(subs))
+            except Exception as exc:
+                message = str(exc)
+                status(f"Couldn't shorten: {message}", theme.DANGER)
+                self._schedule(self._short_done)
+                return
+
+            def done() -> None:
+                shorts = [r.short for r in results]
+                self._links.delete("1.0", "end")
+                self._links.insert("1.0", "\n".join(s or f"FAILED {items[i][0]}" for i, s in enumerate(shorts)))
+                self.refresh()
+                self.clipboard_clear()
+                self.clipboard_append("\n".join(shorts))
+                failed = sum(1 for s in shorts if not s)
+                bad = [(i + 1, items[i][1], r.title) for i, r in enumerate(results) if r.check == "bad"]
+                ok = sum(1 for r in results if r.check == "ok")
+                text = f"Shortened {len(shorts) - failed}/{len(shorts)} (copied, and in the Links box)."
+                if failed:
+                    text += f"  ✕ {failed} failed (marked FAILED)."
+                if subs:
+                    text += f"  Name check: ✓ {ok}"
+                    if bad:
+                        text += f" · ✕ {len(bad)} don't fit: " + "; ".join(
+                            f"row {n} {sub} is “{title[:40]}”" for n, sub, title in bad[:5])
+                    unchecked = len(results) - ok - len(bad)
+                    if unchecked:
+                        text += f" · ? {unchecked} couldn't be checked"
+                self._short_result.configure(text=text, text_color=theme.DANGER if (failed or bad) else theme.SUCCESS)
+                self._short_done()
+            self._schedule(done)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _short_done(self) -> None:
+        self._shortening = False
+        self._short_btn.configure(text="🔗 Shorten links")
 
     def _open_file(self) -> None:
         if self._saved and self._saved.exists():

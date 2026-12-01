@@ -126,7 +126,7 @@ class App(ctk.CTk):
         self.excel_page = ExcelPage(
             self, get_sub_ids=lambda: [i.product.display_sub_id for i in self.items
                                        if i.product and i.product.display_sub_id],
-            default_name=self._excel_name, output_dir=lambda: self.output_dir.get(),
+            default_name=self._excel_name, output_dir=lambda: self.output_dir.get(), schedule=self.call_soon,
         )
         self.excel_page.grid(row=1, column=0, sticky="nsew", padx=margin)
         self.excel_page.grid_remove()
