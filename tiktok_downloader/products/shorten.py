@@ -132,7 +132,8 @@ def _launch(playwright):
     last = None
     for channel in ("chrome", "msedge", None):
         try:
-            kwargs = {"headless": False, "viewport": None, "args": ["--start-maximized"]}
+            kwargs = {"headless": False, "viewport": None, "args": ["--start-maximized"],
+                      "ignore_default_args": ["--no-sandbox"]}   # keep Chrome's safety sandbox on
             if channel:
                 kwargs["channel"] = channel
             return playwright.chromium.launch_persistent_context(str(PROFILE), **kwargs)
