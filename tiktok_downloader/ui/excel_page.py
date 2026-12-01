@@ -75,7 +75,7 @@ class ExcelPage(ctk.CTkFrame):
         Eyebrow(srow, "Shopee").pack(side="left", padx=(0, 10))
         self._short_btn = PrimaryButton(srow, "🔗 Shorten links", self.shorten, width=150, height=32)
         self._short_btn.pack(side="left")
-        GhostButton(srow, "📋 Copy Chrome helper", self.copy_helper, width=170).pack(side="left", padx=(8, 0))
+        GhostButton(srow, "⭐ Chrome button setup", self.bookmark_setup, width=170).pack(side="left", padx=(8, 0))
         ctk.CTkCheckBox(srow, text="Add the sub IDs", variable=self._with_subs, font=theme.font(12),
                         text_color=theme.TEXT, fg_color=theme.ACCENT, hover_color=theme.ACCENT_HOVER,
                         border_color=theme.BORDER_STRONG).pack(side="left", padx=12)
@@ -281,6 +281,15 @@ class ExcelPage(ctk.CTkFrame):
             self._schedule(done)
 
         threading.Thread(target=work, daemon=True).start()
+
+    def bookmark_setup(self) -> None:
+        """Opens a page with the 🔗 fba-dav shortener button to drag onto Chrome's bookmarks bar (once)."""
+        from ..products.console_helper import setup_page
+        page = setup_page(Path(self._output_dir() or Path.home()) / "fba-dav shortener setup.html")
+        open_path(str(page))
+        self._short_result.configure(
+            text="Drag the red button onto Chrome's bookmarks bar (once). Then on Custom Link: click it → paste "
+                 "links (+ sub IDs) → Shorten → Copy result.", text_color=theme.SUCCESS)
 
     def copy_helper(self) -> None:
         """Script for your own Chrome's Console on the Custom Link page (works where the robot window is blocked)."""

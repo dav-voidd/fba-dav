@@ -52,3 +52,69 @@ def script(items: list[tuple[str, str]]) -> str:
     """items = [(link, sub_id or "")] in order."""
     clean = [[link.split("#")[0].strip(), (sub or "").strip()] for link, sub in items if link.strip()]
     return _JS.replace("__ITEMS__", json.dumps(clean))
+
+
+_PANEL = r"""(()=>{
+if(!location.href.includes('affiliate.shopee.ph/offer/custom_link')){alert('Open affiliate.shopee.ph → Offer → Custom Link first, then click the bookmark again.');return;}
+if(document.getElementById('fbaP')){document.getElementById('fbaP').remove();}
+const P=document.createElement('div');P.id='fbaP';
+P.style.cssText='position:fixed;right:16px;top:80px;z-index:99999;background:#fff;border:2px solid #C8102E;border-radius:12px;padding:12px;width:460px;font:13px sans-serif;box-shadow:0 8px 30px #0003';
+P.innerHTML='<b style="color:#C8102E">fba-dav shortener</b> <span id="fbaS" style="color:#6E5A61"></span><span id="fbaX" style="float:right;cursor:pointer">✕</span>'
++'<div style="display:flex;gap:6px;margin-top:8px"><textarea id="fbaL" placeholder="Links, one per line" style="flex:1;height:150px;font:11px monospace"></textarea>'
++'<textarea id="fbaU" placeholder="Sub IDs (optional), same order" style="flex:1;height:150px;font:11px monospace"></textarea></div>'
++'<button id="fbaGo" style="margin-top:6px;background:#C8102E;color:#fff;border:0;border-radius:8px;padding:6px 14px">Shorten</button> '
++'<button id="fbaC" style="margin-top:6px;border:1px solid #C8102E;color:#C8102E;background:#fff;border-radius:8px;padding:6px 14px">Copy result</button>'
++'<textarea id="fbaO" placeholder="Short links appear here, in order" style="width:100%;height:150px;margin-top:6px;font:11px monospace"></textarea>';
+document.body.appendChild(P);
+const $=id=>document.getElementById(id);const st=t=>$('fbaS').textContent=t;
+$('fbaX').onclick=()=>P.remove();
+$('fbaC').onclick=()=>{$('fbaO').select();document.execCommand('copy');st('copied ✓');};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const setVal=(el,v)=>{const p=el.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(p,'value').set.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));};
+$('fbaGo').onclick=async()=>{
+ const L=$('fbaL').value.split('\n').map(x=>x.trim().split('#')[0]).filter(Boolean);
+ const U=$('fbaU').value.split('\n').map(x=>x.trim()).filter(Boolean);
+ if(!L.length){st('paste links first');return;}
+ if(U.length&&U.length!==L.length){st(L.length+' links but '+U.length+' sub IDs');return;}
+ const done={},out=[];
+ for(let i=0;i<L.length;i++){
+  const link=L[i],sub=U[i]||'',key=link+'|'+sub;st((i+1)+' / '+L.length+'…');
+  if(!done[key]){let s='';
+   for(let a=0;a<2&&!s;a++){
+    document.querySelector('.ant-modal-close')?.click();await sleep(400);
+    setVal(document.querySelector('textarea.ant-input:not([disabled])'),link);
+    setVal(document.getElementById('customLink_sub_id1'),sub);await sleep(300);
+    const before=(document.querySelector('.success-modal-content textarea')||{}).value||'';
+    [...document.querySelectorAll('button')].find(b=>b.innerText.trim()==='Get Link').click();
+    for(let k=0;k<60;k++){await sleep(250);const o=document.querySelector('.success-modal-content textarea');if(o&&o.value.trim()&&o.value!==before){s=o.value.trim();break;}}
+    document.querySelector('.ant-modal-close')?.click();await sleep(1200);}
+   done[key]=s||('FAILED '+link);}
+  out.push(done[key]);$('fbaO').value=out.join('\n');}
+ const f=out.filter(x=>x.startsWith('FAILED')).length;st('done: '+(out.length-f)+' / '+out.length+(f?' ('+f+' failed)':' ✓'));};
+})();"""
+
+
+def bookmarklet() -> str:
+    """One-time Chrome bookmark: click it on the Custom Link page to get a paste-and-shorten panel."""
+    from urllib.parse import quote
+    code = " ".join(line.strip() for line in _PANEL.splitlines())
+    return "javascript:" + quote(code, safe="(){}[]=>;,.'+!&|?:*/\\-_~@$")
+
+
+def setup_page(path) -> "Path":
+    """A small page with the button to drag onto Chrome's bookmarks bar (one-time setup)."""
+    from html import escape
+    from pathlib import Path
+    path = Path(path)
+    path.write_text(f"""<!doctype html><meta charset="utf-8"><title>fba-dav shortener setup</title>
+<body style="font:16px Segoe UI,sans-serif;max-width:640px;margin:60px auto;color:#22161A">
+<h2 style="color:#C8102E">fba-dav shortener · one-time setup</h2>
+<p>1. Show the bookmarks bar: press <b>Ctrl+Shift+B</b>.</p>
+<p>2. <b>Drag this red button</b> up onto the bookmarks bar:</p>
+<p><a href="{escape(bookmarklet(), quote=True)}" style="display:inline-block;background:#C8102E;color:#fff;
+padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:bold">🔗 fba-dav shortener</a></p>
+<p>3. Every time: open <b>affiliate.shopee.ph → Offer → Custom Link</b>, click <b>🔗 fba-dav shortener</b>
+on the bookmarks bar, paste the links (and sub IDs), press <b>Shorten</b>, then <b>Copy result</b>.</p>
+<p style="color:#6E5A61">It only fills the Custom Link form on that page, one link at a time, in your own logged-in Chrome.</p>
+</body>""", encoding="utf-8")
+    return path
