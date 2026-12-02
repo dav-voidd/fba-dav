@@ -372,6 +372,13 @@ class App(ctk.CTk):
     def _page_switched(self, first: bool = False) -> None:
         """A different Page was picked: its ID goes into every tab and its own sub ID code comes back."""
         page = self._active_page()
+        if page and not first:
+            if page.get("folder"):
+                self.output_dir.set(page["folder"])   # downloads go to this Page's folder (TikTok / Tiktok_DT)
+                self._save_settings()
+            elif self.output_dir.get():
+                page["folder"] = self.output_dir.get()
+                self.settings.save()
         if page and page.get("code") and not first:
             self.subid_code.set(page["code"])
             self.settings.subid_code = page["code"]
@@ -532,6 +539,10 @@ class App(ctk.CTk):
         folder = filedialog.askdirectory(initialdir=self.output_dir.get() or str(DEFAULT_OUTPUT_DIR))
         if folder:
             self.output_dir.set(folder)
+            page = self._active_page()
+            if page is not None:
+                page["folder"] = folder          # this Page downloads and posts from here from now on
+                self.facebook_page._folder.set(folder)
             self._save_settings()
 
     def open_folder(self) -> None:
