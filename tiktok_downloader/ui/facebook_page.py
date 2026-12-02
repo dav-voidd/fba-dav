@@ -78,10 +78,13 @@ class FacebookPage(ctk.CTkFrame):
         self._copy_ids = GhostButton(head, "Copy post IDs", self._copy_post_ids, width=120)
         self._copy_ids.pack(side="right", padx=(0, 8))
         GhostButton(head, "Fix post IDs", self.fix_post_ids, width=110).pack(side="right", padx=(0, 8))
+        self._setup_btn = GhostButton(head, "⚙ Page setup", self._toggle_setup, width=120)
+        self._setup_btn.pack(side="right", padx=(0, 8))
 
         # --- page connection
         page = Card(self)
-        page.grid(row=1, column=0, sticky="ew")
+        page.grid(row=1, column=0, sticky="ew", pady=(0, 8))
+        self._page_card = page
         row = ctk.CTkFrame(page, fg_color="transparent")
         row.pack(fill="x", padx=theme.PAD, pady=14)
         Eyebrow(row, "Page token").pack(side="left", padx=(0, 8))
@@ -117,7 +120,7 @@ class FacebookPage(ctk.CTkFrame):
 
         # --- inputs
         inputs = Card(self)
-        inputs.grid(row=2, column=0, sticky="ew", pady=12)
+        inputs.grid(row=2, column=0, sticky="ew", pady=(0, 8))
         inputs.grid_columnconfigure(1, weight=1)
         self._path_row(inputs, 0, "Videos", self._folder, self._pick_folder)
         self._path_row(inputs, 1, "Links file", self._excel, self._pick_excel)
@@ -163,6 +166,8 @@ class FacebookPage(ctk.CTkFrame):
                 self._remember(settings.fb_page_id, settings.fb_page_name or settings.fb_page_id, settings.fb_token)
                 settings.save()
         self._refresh_menu()
+        if settings.fb_token and settings.fb_page_id:
+            page.grid_remove()          # connected already: more room for the videos list
         self._refresh_buttons()
         self._say("Connect your Page, pick the videos folder and the Excel file, then Load.", theme.TEXT_MUTED)
 
@@ -238,6 +243,12 @@ class FacebookPage(ctk.CTkFrame):
             if page is not None:
                 page["folder"] = folder   # each Page keeps its own videos folder
                 self._settings.save()
+
+    def _toggle_setup(self) -> None:
+        if self._page_card.winfo_ismapped():
+            self._page_card.grid_remove()
+        else:
+            self._page_card.grid()
 
     def _active_page(self) -> dict | None:
         return next((p for p in self._settings.fb_pages if p["id"] == self._settings.fb_page_id), None)
@@ -449,7 +460,7 @@ class FacebookPage(ctk.CTkFrame):
                 grid_row += 1
             row = JobRow(self._list, i + 1, job, facebook.caption(template, job.link, job.product),
                          on_edit=self.refresh_progress)
-            row.grid(row=grid_row, column=0, sticky="ew", padx=6, pady=3)
+            row.grid(row=grid_row, column=0, sticky="ew", padx=6, pady=2)
             grid_row += 1
             self._rows.append(row)
         matched, wrong, unknown = self._check_order(folder)
@@ -749,16 +760,18 @@ class JobRow(ctk.CTkFrame):
         super().__init__(master, fg_color=theme.SURFACE_RAISED, corner_radius=10)
         self.grid_columnconfigure(1, weight=1)
         ctk.CTkLabel(self, text=f"{number:02d}", width=28, font=theme.mono(12),
-                     text_color=theme.TEXT_FAINT).grid(row=0, column=0, rowspan=2, padx=(12, 8), pady=10)
-        top = ctk.CTkFrame(self, fg_color="transparent")
-        top.grid(row=0, column=1, sticky="ew", pady=(8, 2))
-        ctk.CTkLabel(top, text=job.video.name, anchor="w", font=theme.font(12, "bold"),
+                     text_color=theme.TEXT_FAINT).grid(row=0, column=0, rowspan=2, padx=(10, 6), pady=4)
+        top = ctk.CTkFrame(self, fg_color="transparent", height=20)
+        top.grid(row=0, column=1, sticky="ew", pady=(4, 0))
+        name = job.video.name if len(job.video.name) <= 44 else job.video.name[:41] + "…"
+        ctk.CTkLabel(top, text=name, anchor="w", height=18, font=theme.font(11, "bold"),
                      text_color=theme.TEXT).pack(side="left")
-        self._match = ctk.CTkLabel(top, text="", anchor="w", font=theme.font(11, "bold"))
+        self._match = ctk.CTkLabel(top, text="", anchor="w", height=18, font=theme.font(11, "bold"))
         self._match.pack(side="left", padx=10)
-        self._caption = ctk.CTkTextbox(self, height=60, fg_color=theme.BACKGROUND, border_width=0,
-                                       corner_radius=6, font=theme.font(12), text_color=theme.TEXT_MUTED)
-        self._caption.grid(row=1, column=1, sticky="ew", pady=(0, 8))
+        self._caption = ctk.CTkTextbox(self, height=40, fg_color=theme.BACKGROUND, border_width=0,
+                                       corner_radius=6, font=theme.font(11), text_color=theme.TEXT_MUTED,
+                                       activate_scrollbars=False)
+        self._caption.grid(row=1, column=1, sticky="ew", pady=(0, 4))
         self._caption.insert("1.0", text)
         if on_edit:
             self._caption.bind("<KeyRelease>", lambda _e: on_edit())
