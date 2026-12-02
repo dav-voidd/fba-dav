@@ -417,8 +417,9 @@ class FacebookPage(ctk.CTkFrame):
                     self._say(f"No Page has the code {code or '(none)'}. Pick that Page at the top and set its "
                               "code in 🛍 Sub IDs first.", theme.DANGER)
                     return
-                where = folder if page is active else Path(page.get("folder") or "")
-                if not where.is_dir():
+                saved = (page.get("folder") or "").strip()
+                where = folder if page is active else (Path(saved) if saved else None)
+                if where is None or not where.is_dir():   # (Path("") would silently mean "the app's folder")
                     self._say(f"Pick {page['name']} at the top and choose its Videos folder once, then Load again.",
                               theme.DANGER)
                     return
@@ -428,6 +429,10 @@ class FacebookPage(ctk.CTkFrame):
         videos = []
         for page, where, rows in plan:
             page_videos = facebook.video_files(where)
+            if auto and not page_videos:
+                self._say(f"No videos found for {page['name']} in {where}. Pick {page['name']} at the top, choose "
+                          "its Videos folder, then Load again.", theme.DANGER)
+                return
             videos += page_videos
             counts.append(f"{page['name']}: {len(page_videos)} videos / {len(rows)} links")
             for i, video in enumerate(page_videos):
