@@ -452,26 +452,48 @@ class FacebookPage(ctk.CTkFrame):
         self._name_missing(template)
 
     def _check_order(self, folder: Path) -> tuple[int, int, int]:
-        """Compare each video's own sub ID (sub_ids.txt from the scan) with the sub ID on its Excel row."""
-        from ..products.scan_memory import _read_note
+        """Does each video belong to its Excel row? Compares what the scan saw with the row's sub ID.
+
+        Names often differ ("dog leash" vs "petleash", "cleaning cloth" vs "cleaningwool"), so it looks at
+        the scan's full product name ("anti bite steel wire dog leash") for any word of the row's sub ID.
+        A row that doesn't match but sits between matching rows of the same product is marked "≈ probably"."""
         import re
+        from ..products.scan_memory import _read_note
+        from ..products.shorten import name_fits
+        from ..products.subid import slug_from_subid
         notes: dict[Path, dict] = {}
-        def core(sub_id: str) -> str:
-            return re.sub(r"^[A-Za-z]{3}\d{1,2}", "", sub_id or "").lower()
-        matched = wrong = unknown = 0
-        for job, row in zip(self._jobs, self._rows):
+        info = []   # (row slug, scan name, scan slug, verdict)
+        for job in self._jobs:
             saved = notes.setdefault(job.video.parent, _read_note(job.video.parent))
-            mine = (saved.get(job.video.name.lower()) or [""] * 6)[5]
+            cols = saved.get(job.video.name.lower())
+            slug = slug_from_subid(job.sub_id)
+            if not cols or not slug:
+                info.append((slug, "", "", "?"))
+                continue
+            name, scan_slug = cols[1], slug_from_subid(cols[5])
+            words = [w for w in re.findall(r"[a-z]+", f"{name} {cols[2]}".lower()) if len(w) >= 4]
+            fits = (name_fits(slug, name) or name_fits(slug, scan_slug) or name_fits(scan_slug, slug)
+                    or any(w in slug for w in words))
+            info.append((slug, name, scan_slug, "ok" if fits else "no"))
+        matched = wrong = unknown = 0
+        for i, (job, row) in enumerate(zip(self._jobs, self._rows)):
+            slug, name, _scan_slug, verdict = info[i]
             where = f"→ {job.page_name}  " if self._routing else ""
-            if not mine or not job.sub_id:
+            if verdict == "?":
                 unknown += 1
                 row.set_match(f"{where}? can't check", theme.TEXT_FAINT)
-            elif core(mine) == core(job.sub_id):
+            elif verdict == "ok":
                 matched += 1
                 row.set_match(f"{where}✓ {job.sub_id}", theme.SUCCESS)
             else:
-                wrong += 1
-                row.set_match(f"{where}✕ video is {mine}, row is {job.sub_id}", theme.DANGER)
+                same_group = [info[j][3] for j in (i - 1, i + 1)
+                              if 0 <= j < len(info) and info[j][0] == slug and info[j][3] != "?"]
+                if same_group and all(v == "ok" for v in same_group):
+                    matched += 1
+                    row.set_match(f"{where}≈ probably {job.sub_id} (scan saw “{name[:40]}”)", theme.WARNING)
+                else:
+                    wrong += 1
+                    row.set_match(f"{where}✕ video looks like “{name[:40]}”, row is {slug}: check it", theme.DANGER)
         return matched, wrong, unknown
 
     def _restore_posted(self) -> None:
