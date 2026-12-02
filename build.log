@@ -5,6 +5,8 @@ Requirement already satisfied: yt-dlp>=2024.1.0 in C:\Users\acerp\AppData\Local\
 Requirement already satisfied: curl_cffi>=0.7 in C:\Users\acerp\AppData\Local\Programs\Python\Python311\Lib\site-packages (from -r requirements.txt (line 4)) (0.17.0)
 Requirement already satisfied: imageio-ffmpeg>=0.5 in C:\Users\acerp\AppData\Local\Programs\Python\Python311\Lib\site-packages (from -r requirements.txt (line 5)) (0.8.2)
 Requirement already satisfied: playwright>=1.40 in C:\Users\acerp\AppData\Local\Programs\Python\Python311\Lib\site-packages (from -r requirements.txt (line 6)) (1.65.2)
+Collecting playwright>=1.40 (from -r requirements.txt (line 6))
+  Downloading playwright-1.65.3-py3-none-win_amd64.whl.metadata (3.3 kB)
 Requirement already satisfied: altgraph in C:\Users\acerp\AppData\Local\Programs\Python\Python311\Lib\site-packages (from pyinstaller) (0.17.5)
 Requirement already satisfied: packaging>=22.0 in C:\Users\acerp\AppData\Local\Programs\Python\Python311\Lib\site-packages (from pyinstaller) (26.2)
 Requirement already satisfied: pefile>=2022.5.30 in C:\Users\acerp\AppData\Local\Programs\Python\Python311\Lib\site-packages (from pyinstaller) (2024.8.26)
@@ -16,13 +18,21 @@ Requirement already satisfied: cffi>=2.1.1 in C:\Users\acerp\AppData\Local\Progr
 Requirement already satisfied: certifi>=2026.10.19 in C:\Users\acerp\AppData\Local\Programs\Python\Python311\Lib\site-packages (from curl_cffi>=0.7->-r requirements.txt (line 4)) (2026.10.23)
 Requirement already satisfied: greenlet<4.0.0,>=3.1.1 in C:\Users\acerp\AppData\Local\Programs\Python\Python311\Lib\site-packages (from playwright>=1.40->-r requirements.txt (line 6)) (3.5.6)
 Requirement already satisfied: pycparser in C:\Users\acerp\AppData\Local\Programs\Python\Python311\Lib\site-packages (from cffi>=2.1.1->curl_cffi>=0.7->-r requirements.txt (line 4)) (3.0)
-177 INFO: PyInstaller: 6.22.3, contrib hooks: 2026.10
-177 INFO: Python: 3.11.9
-187 INFO: Platform: Windows-10-10.0.26200-SP0
-187 INFO: Python environment: C:\Users\acerp\AppData\Local\Programs\Python\Python311
-187 INFO: wrote C:\Users\acerp\Documents\tiktok-downloader-v4.10.0\TikTok Downloader.spec
-190 INFO: Removing temporary files and cleaning cache in C:\Users\acerp\AppData\Local\pyinstaller
-3463 INFO: Module search paths (PYTHONPATH):
+Downloading playwright-1.65.3-py3-none-win_amd64.whl (42.6 MB)
+   ---------------------------------------- 42.6/42.6 MB 7.7 MB/s  0:00:05
+Installing collected packages: playwright
+  Attempting uninstall: playwright
+    Found existing installation: playwright 1.65.2
+    Uninstalling playwright-1.65.2:
+      Successfully uninstalled playwright-1.65.2
+Successfully installed playwright-1.65.3
+717 INFO: PyInstaller: 6.22.3, contrib hooks: 2026.10
+717 INFO: Python: 3.11.9
+748 INFO: Platform: Windows-10-10.0.26200-SP0
+748 INFO: Python environment: C:\Users\acerp\AppData\Local\Programs\Python\Python311
+748 INFO: wrote C:\Users\acerp\Documents\tiktok-downloader-v4.10.0\TikTok Downloader.spec
+755 INFO: Removing temporary files and cleaning cache in C:\Users\acerp\AppData\Local\pyinstaller
+7854 INFO: Module search paths (PYTHONPATH):
 ['C:\\Users\\acerp\\Documents\\tiktok-downloader-v4.10.0',
  'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\python311.zip',
  'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\DLLs',
@@ -30,116 +40,23 @@ Requirement already satisfied: pycparser in C:\Users\acerp\AppData\Local\Program
  'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311',
  'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages',
  'C:\\Users\\acerp\\Documents\\tiktok-downloader-v4.10.0']
-5065 INFO: Appending 'datas' from .spec
-5105 INFO: checking Analysis
-5105 INFO: Building Analysis because Analysis-00.toc is non existent
-5106 INFO: Looking for Python shared library...
-5109 INFO: Using Python shared library: C:\Users\acerp\AppData\Local\Programs\Python\Python311\python311.dll
-5109 INFO: Running Analysis Analysis-00.toc
-5109 INFO: Target bytecode optimization level: 0
-5109 INFO: Initializing module dependency graph...
-5112 INFO: Initializing module graph hook caches...
-5147 INFO: Analyzing modules for base_library.zip ...
-7393 INFO: Processing standard module hook 'hook-heapq.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-7527 INFO: Processing standard module hook 'hook-encodings.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-9841 INFO: Processing standard module hook 'hook-math.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-10091 INFO: Processing standard module hook 'hook-pickle.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-12468 INFO: Caching module dependency graph...
-12532 INFO: Analyzing C:\Users\acerp\Documents\tiktok-downloader-v4.10.0\main.py
-12614 INFO: Processing standard module hook 'hook-_ctypes.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-12724 INFO: Processing standard module hook 'hook-webbrowser.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-12758 INFO: Processing pre-find-module-path hook 'hook-tkinter.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks\\pre_find_module_path'
-12764 INFO: TclTkInfo: initializing cached Tcl/Tk info...
-13340 INFO: Processing standard module hook 'hook-_tkinter.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-13431 INFO: Processing standard module hook 'hook-customtkinter.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
-13608 INFO: Processing standard module hook 'hook-platform.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-13614 INFO: Processing pre-safe-import-module hook 'hook-packaging.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
-13619 INFO: SetuptoolsInfo: initializing cached setuptools info...
-15028 INFO: Processing pre-safe-import-module hook 'hook-typing_extensions.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
-15445 INFO: Processing standard module hook 'hook-PIL.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-15577 INFO: Processing standard module hook 'hook-PIL.Image.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-16294 INFO: Processing standard module hook 'hook-numpy.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-17059 INFO: Processing standard module hook 'hook-difflib.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-17397 INFO: Processing standard module hook 'hook-multiprocessing.util.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-17590 INFO: Processing standard module hook 'hook-xml.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-19120 INFO: Processing standard module hook 'hook-sysconfig.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-21790 INFO: Processing standard module hook 'hook-charset_normalizer.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
-22447 INFO: Processing standard module hook 'hook-xml.etree.cElementTree.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-22785 INFO: Processing standard module hook 'hook-PIL.ImageFilter.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-23543 INFO: Processing standard module hook 'hook-certifi.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
-24066 INFO: Processing standard module hook 'hook-yt_dlp.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\yt_dlp\\__pyinstaller'
-304 WARNING: Failed to collect submodules for 'urllib3.contrib.emscripten' because importing 'urllib3.contrib.emscripten' raised: ModuleNotFoundError: No module named 'js'
-25861 WARNING: collect_data_files - skipping data collection for module 'yt_dlp_ejs' as it is not a package.
-26440 INFO: Processing standard module hook 'hook-sqlite3.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-27131 INFO: Processing standard module hook 'hook-urllib3.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
-27362 INFO: Processing pre-safe-import-module hook 'hook-backports.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
-37995 INFO: Processing standard module hook 'hook-imageio_ffmpeg.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
-38337 INFO: Processing standard module hook 'hook-playwright.sync_api.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\playwright\\_impl\\__pyinstaller'
-41104 INFO: Analyzing hidden import 'yt_dlp.__main__'
-41106 INFO: Analyzing hidden import 'yt_dlp.__pyinstaller'
-41108 INFO: Analyzing hidden import 'yt_dlp.__pyinstaller.hook-yt_dlp'
-41140 INFO: Processing pre-safe-import-module hook 'hook-importlib_metadata.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
-41159 INFO: Processing standard module hook 'hook-win32ctypes.core.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-43564 INFO: Processing standard module hook 'hook-pycparser.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
-43794 INFO: Processing standard module hook 'hook-setuptools.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-43807 INFO: Processing pre-safe-import-module hook 'hook-distutils.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
-43810 INFO: Processing pre-find-module-path hook 'hook-distutils.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks\\pre_find_module_path'
-45365 INFO: Processing standard module hook 'hook-distutils.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-45468 INFO: Processing standard module hook 'hook-distutils.util.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-45529 INFO: Processing standard module hook 'hook-_osx_support.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-45892 INFO: Processing standard module hook 'hook-pkg_resources.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-50144 INFO: Analyzing hidden import 'yt_dlp.compat._deprecated'
-50146 INFO: Analyzing hidden import 'yt_dlp.compat._legacy'
-50159 INFO: Analyzing hidden import 'yt_dlp.utils._deprecated'
-50164 INFO: Analyzing hidden import 'yt_dlp.utils._legacy'
-50180 INFO: Analyzing hidden import 'imageio_ffmpeg.binaries'
-50181 INFO: Analyzing hidden import 'playwright.__main__'
-50184 INFO: Analyzing hidden import 'playwright._impl.__pyinstaller'
-50185 INFO: Analyzing hidden import 'playwright._impl._async_base'
-50193 INFO: Analyzing hidden import 'playwright.async_api'
-50203 INFO: Processing standard module hook 'hook-playwright.async_api.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\playwright\\_impl\\__pyinstaller'
-50956 INFO: Processing module hooks (post-graph stage)...
-50971 WARNING: Hidden import "pycparser.lextab" not found!
-50972 WARNING: Hidden import "pycparser.yacctab" not found!
-51433 INFO: Processing standard module hook 'hook-PIL.SpiderImagePlugin.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-51513 INFO: Processing pre-safe-import-module hook 'hook-win32com.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\pre_safe_import_module'
-53207 INFO: Processing standard module hook 'hook-setuptools._vendor.importlib_metadata.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-53426 INFO: Processing standard module hook 'hook-setuptools._vendor.jaraco.text.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-54852 INFO: Processing standard module hook 'hook-_tkinter.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
-54879 INFO: Performing binary vs. data reclassification (1187 entries)
-55295 INFO: Looking for ctypes DLLs
-55317 WARNING: Ignoring AppKit.framework/AppKit imported from C:\Users\acerp\AppData\Local\Programs\Python\Python311\Lib\site-packages\darkdetect\_mac_detect.py - only basenames are supported with ctypes imports!
-55708 INFO: Analyzing run-time hooks ...
-55719 INFO: Including run-time hook 'pyi_rth_inspect.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
-55722 INFO: Including run-time hook 'pyi_rth_pkgutil.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
-55725 INFO: Including run-time hook 'pyi_rth_multiprocessing.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
-55727 INFO: Including run-time hook 'pyi_rth_setuptools.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
-55729 INFO: Including run-time hook 'pyi_rth_pkgres.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
-55734 INFO: Including run-time hook 'pyi_rth__tkinter.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
-55797 INFO: Creating base_library.zip...
-55819 INFO: Looking for dynamic libraries
-58895 INFO: Extra DLL search directories (AddDllDirectory): ['C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\curl_cffi.libs', 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\numpy.libs']
-58896 INFO: Extra DLL search directories (PATH): []
-60240 INFO: Warnings written to C:\Users\acerp\Documents\tiktok-downloader-v4.10.0\build\TikTok Downloader\warn-TikTok Downloader.txt
-60560 INFO: Graph cross-reference written to C:\Users\acerp\Documents\tiktok-downloader-v4.10.0\build\TikTok Downloader\xref-TikTok Downloader.html
-60716 INFO: checking PYZ
-60716 INFO: Building PYZ because PYZ-00.toc is non existent
-60716 INFO: Building PYZ (ZlibArchive) C:\Users\acerp\Documents\tiktok-downloader-v4.10.0\build\TikTok Downloader\PYZ-00.pyz
-63056 INFO: Building PYZ (ZlibArchive) C:\Users\acerp\Documents\tiktok-downloader-v4.10.0\build\TikTok Downloader\PYZ-00.pyz completed successfully.
-63120 INFO: checking PKG
-63120 INFO: Building PKG because PKG-00.toc is non existent
-63120 INFO: Building PKG (CArchive) TikTok Downloader.pkg
-114244 INFO: Building PKG (CArchive) TikTok Downloader.pkg completed successfully.
-114290 INFO: Bootloader C:\Users\acerp\AppData\Local\Programs\Python\Python311\Lib\site-packages\PyInstaller\bootloader\Windows-64bit-intel\runw.exe
-114290 INFO: checking EXE
-114290 INFO: Building EXE because EXE-00.toc is non existent
-114290 INFO: Building EXE from EXE-00.toc
-114316 INFO: Copying bootloader EXE to C:\Users\acerp\Documents\tiktok-downloader-v4.10.0\dist\TikTok Downloader.exe
-114557 INFO: Copying icon to EXE
-114669 INFO: Copying 0 resources to EXE
-114669 INFO: Embedding manifest in EXE
-114779 INFO: Appending PKG archive to EXE
-114996 INFO: Fixing EXE headers
-116411 INFO: Building EXE from EXE-00.toc completed successfully.
-116456 INFO: Build complete! The results are available in: C:\Users\acerp\Documents\tiktok-downloader-v4.10.0\dist
-Adding imports: ['yt_dlp.compat._legacy', 'yt_dlp.compat._deprecated', 'yt_dlp.utils._legacy', 'yt_dlp.utils._deprecated', 'Cryptodome', 'requests', 'requests.__version__', 'requests._internal_utils', 'requests._types', 'requests.adapters', 'requests.api', 'requests.auth', 'requests.certs', 'requests.compat', 'requests.cookies', 'requests.exceptions', 'requests.help', 'requests.hooks', 'requests.models', 'requests.packages', 'requests.sessions', 'requests.status_codes', 'requests.structures', 'requests.utils', 'urllib3', 'urllib3._base_connection', 'urllib3._collections', 'urllib3._request_methods', 'urllib3._version', 'urllib3.connection', 'urllib3.connectionpool', 'urllib3.contrib', 'urllib3.contrib.pyopenssl', 'urllib3.contrib.socks', 'urllib3.exceptions', 'urllib3.fields', 'urllib3.filepost', 'urllib3.http2', 'urllib3.http2.connection', 'urllib3.http2.probe', 'urllib3.poolmanager', 'urllib3.response', 'urllib3.util', 'urllib3.util.connection', 'urllib3.util.proxy', 'urllib3.util.request', 'urllib3.util.response', 'urllib3.util.retry', 'urllib3.util.ssl_', 'urllib3.util.ssl_match_hostname', 'urllib3.util.ssltransport', 'urllib3.util.timeout', 'urllib3.util.url', 'urllib3.util.util', 'urllib3.util.wait', 'mutagen', 'brotli', 'certifi', 'secretstorage', 'curl_cffi']
+12287 INFO: Appending 'datas' from .spec
+12359 INFO: checking Analysis
+12359 INFO: Building Analysis because Analysis-00.toc is non existent
+12359 INFO: Looking for Python shared library...
+12359 INFO: Using Python shared library: C:\Users\acerp\AppData\Local\Programs\Python\Python311\python311.dll
+12361 INFO: Running Analysis Analysis-00.toc
+12361 INFO: Target bytecode optimization level: 0
+12361 INFO: Initializing module dependency graph...
+12367 INFO: Initializing module graph hook caches...
+12751 INFO: Analyzing modules for base_library.zip ...
+15396 INFO: Processing standard module hook 'hook-encodings.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
+16894 INFO: Processing standard module hook 'hook-heapq.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
+21807 INFO: Processing standard module hook 'hook-math.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
+22453 INFO: Processing standard module hook 'hook-pickle.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
+32504 INFO: Caching module dependency graph...
+32627 INFO: Analyzing C:\Users\acerp\Documents\tiktok-downloader-v4.10.0\main.py
+33039 INFO: Processing standard module hook 'hook-_ctypes.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
+33407 INFO: Processing standard module hook 'hook-webbrowser.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks'
+33527 INFO: Processing pre-find-module-path hook 'hook-tkinter.py' from 'C:\\Users\\acerp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\PyInstaller\\hooks\\pre_find_module_path'
+33535 INFO: TclTkInfo: initializing cached Tcl/Tk info...

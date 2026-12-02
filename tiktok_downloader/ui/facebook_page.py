@@ -52,6 +52,7 @@ class FacebookPage(ctk.CTkFrame):
         self._settings = settings
         self._routing = ""
         self.on_switched: Callable[[], None] = lambda: None   # the app refreshes every tab
+        self.on_posting_page: Callable[[str], None] = lambda _page_id: None   # top switcher shows the Page in use
         self._get_products = get_products
         self._get_scan_names = get_scan_names
         self._schedule = schedule
@@ -300,6 +301,10 @@ class FacebookPage(ctk.CTkFrame):
         self._refresh_menu()
         self.on_switched()
 
+    def label_for(self, page_id: str) -> str:
+        page = next((p for p in self._settings.fb_pages if p["id"] == page_id), None)
+        return self._menu_label(page) if page else ""
+
     def page_labels(self) -> tuple[list[str], str]:
         """Labels for the top switcher, and the active one."""
         active = next((p for p in self._settings.fb_pages if p["id"] == self._settings.fb_page_id), None)
@@ -427,10 +432,25 @@ class FacebookPage(ctk.CTkFrame):
         for row in self._rows:
             row.destroy()
         self._rows = []
+        for header in getattr(self, "_headers", []):
+            header.destroy()
+        self._headers = []
+        grid_row, last_page = 0, None
         for i, job in enumerate(self._jobs):
+            if self._routing and job.page_id != last_page:
+                last_page = job.page_id
+                code = excel.code_of(job.sub_id) or "?"
+                count = sum(1 for j in self._jobs if j.page_id == job.page_id)
+                header = ctk.CTkLabel(self._list, text=f"  {code} rows → {job.page_name}   ({count} videos from "
+                                      f"{job.video.parent.name})", anchor="w", height=30, corner_radius=8,
+                                      fg_color=theme.ACCENT, text_color="#FFFFFF", font=theme.font(13, "bold"))
+                header.grid(row=grid_row, column=0, sticky="ew", padx=6, pady=(10, 3))
+                self._headers.append(header)
+                grid_row += 1
             row = JobRow(self._list, i + 1, job, facebook.caption(template, job.link, job.product),
                          on_edit=self.refresh_progress)
-            row.grid(row=i, column=0, sticky="ew", padx=6, pady=3)
+            row.grid(row=grid_row, column=0, sticky="ew", padx=6, pady=3)
+            grid_row += 1
             self._rows.append(row)
         matched, wrong, unknown = self._check_order(folder)
         note = "" if len(videos) == len(pairs) else f"  ⚠ {len(videos)} videos but {len(pairs)} links: check the order."
@@ -579,6 +599,7 @@ class FacebookPage(ctk.CTkFrame):
         comment = self._comment.get()
         todo = [i for i, job in enumerate(self._jobs) if job.state != "done"]
         self._running = True
+        self._posting_page = None
         self.refresh_progress()
         self._stop.clear()
         self._refresh_buttons()
@@ -596,6 +617,11 @@ class FacebookPage(ctk.CTkFrame):
                 if self._stop.is_set():
                     break
                 job, row = self._jobs[i], self._rows[i]
+                if job.page_id and job.page_id != getattr(self, "_posting_page", None):
+                    self._posting_page = job.page_id
+                    self._schedule(lambda j=job: (self.on_posting_page(j.page_id),
+                                                  self._say(f"Now posting {excel.code_of(j.sub_id) or ''} rows to "
+                                                            f"{j.page_name}…", theme.ACCENT_TEXT)))
                 job.state = "working"
                 self._schedule(lambda r=row: r.show("Starting…", theme.ACCENT_TEXT))
                 try:
@@ -684,6 +710,7 @@ class FacebookPage(ctk.CTkFrame):
 
     def _finished(self) -> None:
         self._running = False
+        self.on_posting_page(self._settings.fb_page_id)   # top switcher back to the Page you picked
         self.refresh_progress()
         done = sum(1 for j in self._jobs if j.state == "done")
         failed = sum(1 for j in self._jobs if j.state == "failed")

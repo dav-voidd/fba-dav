@@ -140,6 +140,7 @@ class App(ctk.CTk):
         self.facebook_page.grid(row=1, column=0, sticky="nsew", padx=margin)
         self.facebook_page.grid_remove()
         self.facebook_page.on_switched = self._page_switched
+        self.facebook_page.on_posting_page = self._show_posting_page
         self.topbar.add_page_switch(self._pick_top_page)
 
         # Page 5: post ID checker
@@ -360,6 +361,11 @@ class App(ctk.CTk):
 
     def _active_page(self) -> dict | None:
         return next((p for p in self.settings.fb_pages if p.get("id") == self.settings.fb_page_id), None)
+
+    def _show_posting_page(self, page_id: str) -> None:
+        """While posting a fused IC + DT file, the top switcher shows the Page being posted to."""
+        labels, _active = self.facebook_page.page_labels()
+        self.topbar.set_pages(labels, self.facebook_page.label_for(page_id))
 
     def _pick_top_page(self, label: str) -> None:
         self.facebook_page.switch_to(label)
