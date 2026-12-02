@@ -521,7 +521,7 @@ class FacebookPage(ctk.CTkFrame):
         log = facebook.load_log()
         earlier = 0
         for job, row in zip(self._jobs, self._rows):
-            entry = log.get(str(job.video.resolve()).lower())
+            entry = facebook.posted_entry(log, job.video)
             if not entry:
                 continue
             earlier += 1

@@ -74,13 +74,38 @@ def load_log() -> dict[str, dict]:
 
 def save_to_log(video: Path, video_id: str, post_id: str, page_id: str) -> None:
     log = load_log()
+    try:
+        size = video.stat().st_size
+    except OSError:
+        size = 0
     log[str(video.resolve()).lower()] = {"video_id": video_id, "post_id": post_id, "page_id": page_id,
-                                         "posted_at": time.strftime("%Y-%m-%d %H:%M")}
+                                         "posted_at": time.strftime("%Y-%m-%d %H:%M"), "size": size}
     path = _log_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(".tmp")
     temp.write_text(json.dumps(log, indent=1), encoding="utf-8")
     temp.replace(path)
+
+
+def posted_entry(log: dict, video: Path) -> dict | None:
+    """The log entry for THIS video file, or None. Same file name isn't enough: a new video saved later
+    under an old name (01.mp4 again) must not count as already posted."""
+    entry = log.get(str(video.resolve()).lower())
+    if not entry:
+        return None
+    try:
+        stat = video.stat()
+    except OSError:
+        return None
+    if entry.get("size") and int(entry["size"]) != stat.st_size:
+        return None
+    try:
+        posted = time.mktime(time.strptime(entry.get("posted_at", ""), "%Y-%m-%d %H:%M"))
+        if stat.st_mtime > posted + 120:      # file is newer than the post: it's a different video
+            return None
+    except (ValueError, OverflowError):
+        pass
+    return entry
 
 
 def split_id(full: str, page_id: str = "") -> tuple[str, str]:
