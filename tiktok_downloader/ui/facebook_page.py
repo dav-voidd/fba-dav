@@ -81,6 +81,7 @@ class FacebookPage(ctk.CTkFrame):
         GhostButton(head, "Fix post IDs", self.fix_post_ids, width=110).pack(side="right", padx=(0, 8))
         GhostButton(head, "✎ Update links", self.update_links, width=120).pack(side="right", padx=(0, 8))
         GhostButton(head, "🗑 Delete posts", self.delete_posts, width=120).pack(side="right", padx=(0, 8))
+        GhostButton(head, "📈 Posted count", self.show_counts, width=130).pack(side="right", padx=(0, 8))
         self._setup_btn = GhostButton(head, "⚙ Page setup", self._toggle_setup, width=120)
         self._setup_btn.pack(side="right", padx=(0, 8))
 
@@ -771,6 +772,52 @@ class FacebookPage(ctk.CTkFrame):
             self._schedule(finished)
 
         threading.Thread(target=work, daemon=True).start()
+
+    def show_counts(self) -> None:
+        """How many Reels this app posted, per day and per Page (from the posting log), for a date range."""
+        from tkinter import simpledialog
+        import datetime as dt
+        today = dt.date.today()
+        text = simpledialog.askstring("Posted count", "From which day to which day? (YYYY-MM-DD to YYYY-MM-DD)",
+                                      initialvalue=f"{today - dt.timedelta(days=6)} to {today}", parent=self)
+        if not text:
+            return
+        parts = [x.strip() for x in text.replace("—", "to").replace("-to-", "to").split("to")]
+        try:
+            start, end = dt.date.fromisoformat(parts[0]), dt.date.fromisoformat(parts[-1])
+        except ValueError:
+            self._say("Write it like 2026-11-30 to 2026-12-05.", theme.DANGER)
+            return
+        names = {p["id"]: p["name"] for p in self._settings.fb_pages}
+        counts: dict[str, dict[str, int]] = {}
+        for entry in facebook.load_log().values():
+            day = entry.get("posted_at", "")[:10]
+            if str(start) <= day <= str(end):
+                page = names.get(entry.get("page_id", ""), entry.get("page_id", "?"))
+                counts.setdefault(day, {}).setdefault(page, 0)
+                counts[day][page] += 1
+        pages = sorted({p for d in counts.values() for p in d})
+        lines = [f"{'Day':<12}" + "".join(f"{p[:16]:>18}" for p in pages) + f"{'Total':>8}"]
+        totals = {p: 0 for p in pages}
+        day = start
+        while day <= end:
+            row = counts.get(str(day), {})
+            for p in pages:
+                totals[p] += row.get(p, 0)
+            lines.append(f"{day.strftime('%a %b %d'):<12}" + "".join(f"{row.get(p, 0):>18}" for p in pages)
+                         + f"{sum(row.values()):>8}")
+            day += dt.timedelta(days=1)
+        lines.append(f"{'TOTAL':<12}" + "".join(f"{totals[p]:>18}" for p in pages) + f"{sum(totals.values()):>8}")
+        win = ctk.CTkToplevel(self)
+        win.title("Posted count")
+        win.configure(fg_color=theme.BACKGROUND)
+        win.transient(self.winfo_toplevel())
+        box = ctk.CTkTextbox(win, width=120 + 150 * max(1, len(pages)), height=60 + 22 * len(lines),
+                             font=theme.mono(13), fg_color=theme.SURFACE, text_color=theme.TEXT)
+        box.pack(padx=16, pady=(16, 6), fill="both", expand=True)
+        box.insert("1.0", "\n".join(lines))
+        ctk.CTkLabel(win, text="Counts what this app posted on this PC (not posts made by hand or on another PC).",
+                     font=theme.font(11), text_color=theme.TEXT_MUTED).pack(padx=16, pady=(0, 12))
 
     def delete_posts(self) -> None:
         """Delete the posts of a wrong batch: pick that Excel + the day; posts whose caption has one of its links
