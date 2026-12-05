@@ -7,6 +7,7 @@ Caption and first comment: "Dito mabibili: <link>" + the product name (editable 
 from __future__ import annotations
 
 import threading
+import time
 import webbrowser
 from dataclasses import dataclass
 from pathlib import Path
@@ -78,6 +79,7 @@ class FacebookPage(ctk.CTkFrame):
         self._copy_ids = GhostButton(head, "Copy post IDs", self._copy_post_ids, width=120)
         self._copy_ids.pack(side="right", padx=(0, 8))
         GhostButton(head, "Fix post IDs", self.fix_post_ids, width=110).pack(side="right", padx=(0, 8))
+        GhostButton(head, "✎ Update links", self.update_links, width=120).pack(side="right", padx=(0, 8))
         self._setup_btn = GhostButton(head, "⚙ Page setup", self._toggle_setup, width=120)
         self._setup_btn.pack(side="right", padx=(0, 8))
 
@@ -704,6 +706,53 @@ class FacebookPage(ctk.CTkFrame):
                 self._schedule(lambda r=row, u=url, n=post_number: (
                     r.enable_check(u), r.show(f"✓ Posted · {n}", theme.SUCCESS), self._refresh_buttons()))
         return fixed
+
+    def update_links(self) -> None:
+        """Already posted with the wrong links? Load the RIGHT Excel, then this edits each posted Reel's caption
+        and the Page's own link comment to the caption shown in its row (no re-upload, views and likes stay)."""
+        if self._running:
+            return
+        jobs = [(i, j) for i, j in enumerate(self._jobs) if j.state == "done" and j.video_id and j.link]
+        if not jobs:
+            self._say("Load the videos with the CORRECT converted Excel first: posted rows show “Posted earlier”, "
+                      "then press Update links.", theme.DANGER)
+            return
+        captions = {i: self._rows[i].caption() for i, _j in jobs}
+        token = self._token.get().strip() or self._settings.fb_token
+        self._running = True
+        self._refresh_buttons()
+
+        def work() -> None:
+            clients: dict[str, facebook.FacebookClient] = {}
+            done = partial = 0
+            for n, (i, job) in enumerate(jobs, 1):
+                row = self._rows[i]
+                self._schedule(lambda n=n: self._say(f"Updating links {n}/{len(jobs)}…", theme.ACCENT_TEXT))
+                page_id = job.page_id or self._settings.fb_page_id
+                if page_id not in clients:
+                    clients[page_id] = facebook.FacebookClient(job.token or token, page_id)
+                try:
+                    caption_ok, comments = clients[page_id].update_links(job.video_id, job.post_id, captions[i])
+                except Exception as exc:
+                    caption_ok, comments = False, 0
+                    log_line("update links failed", f"{job.video.name}: {exc}")
+                if caption_ok and comments:
+                    done += 1
+                    self._schedule(lambda r=row: r.show("✓ Links updated (caption + comment)", theme.SUCCESS))
+                else:
+                    partial += 1
+                    what = ("caption ✓" if caption_ok else "caption ✕") + (" · comment ✓" if comments else " · comment ✕")
+                    self._schedule(lambda r=row, w=what: r.show(f"⚠ {w}: fix it on Facebook", theme.WARNING))
+                time.sleep(2)
+
+            def finished() -> None:
+                self._running = False
+                self._refresh_buttons()
+                self._say(f"Links updated on {done} post(s)." + (f" {partial} need a manual check (orange)."
+                          if partial else " ✓"), theme.WARNING if partial else theme.SUCCESS)
+            self._schedule(finished)
+
+        threading.Thread(target=work, daemon=True).start()
 
     def fix_post_ids(self) -> None:
         """Button: fetch post IDs that are still pending (e.g. Facebook was slow)."""

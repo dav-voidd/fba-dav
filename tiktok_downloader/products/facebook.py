@@ -301,6 +301,40 @@ class FacebookClient:
             time.sleep(10)          # checking more often only earns "429 too many calls"
         return self.find_post_id(video_id)
 
+    def update_links(self, video_id: str, post_id: str, text: str) -> tuple[bool, int]:
+        """Fix an already posted Reel: new caption + the Page's own comment(s) changed to ``text``.
+
+        Returns (caption updated, comments updated). Nothing is deleted or re-uploaded."""
+        caption_ok = False
+        try:
+            self._call("POST", f"{GRAPH}/{video_id}", {"description": text})
+            caption_ok = True
+        except FacebookError as exc:
+            log_line("facebook caption edit failed", f"{video_id}: {str(exc)[:200]}")
+        full_post = post_id if "_" in post_id else (f"{self.page_id}_{post_id}" if post_id else "")
+        fixed = 0
+        for target in [t for t in dict.fromkeys([video_id, full_post]) if t]:
+            try:
+                data = self._call("GET", f"{GRAPH}/{target}/comments",
+                                  {"fields": "id,message,from", "filter": "stream", "limit": "50"})
+            except FacebookError as exc:
+                log_line("facebook comment list failed", f"{target}: {str(exc)[:200]}")
+                continue
+            for c in data.get("data", []):
+                author = (c.get("from") or {}).get("id", "")
+                if author and self.page_id and author != self.page_id:
+                    continue           # only the Page's own comments, never other people's
+                if "shopee" not in (c.get("message") or "").lower() or c.get("message") == text:
+                    continue
+                try:
+                    self._call("POST", f"{GRAPH}/{c['id']}", {"message": text})
+                    fixed += 1
+                except FacebookError as exc:
+                    log_line("facebook comment edit failed", f"{c.get('id')}: {str(exc)[:200]}")
+            if fixed:
+                break
+        return caption_ok, fixed
+
     def find_post_id(self, video_id: str, attempts: int = 6) -> str:
         """The Page post ID for a Reel (what Business Suite shows). "" if Facebook won't say yet."""
         last: Exception | None = None
