@@ -774,7 +774,8 @@ class FacebookPage(ctk.CTkFrame):
         threading.Thread(target=work, daemon=True).start()
 
     def show_counts(self) -> None:
-        """How many Reels this app posted, per day and per Page (from the posting log), for a date range."""
+        """How many posts each Page has per day, read from Facebook itself (so posts made by hand or on
+        another PC count too). Falls back to this PC's posting log if Facebook can't be reached."""
         from tkinter import simpledialog
         import datetime as dt
         today = dt.date.today()
@@ -782,42 +783,67 @@ class FacebookPage(ctk.CTkFrame):
                                       initialvalue=f"{today - dt.timedelta(days=6)} to {today}", parent=self)
         if not text:
             return
-        parts = [x.strip() for x in text.replace("—", "to").replace("-to-", "to").split("to")]
+        parts = [x.strip() for x in text.split("to")]
         try:
             start, end = dt.date.fromisoformat(parts[0]), dt.date.fromisoformat(parts[-1])
         except ValueError:
             self._say("Write it like 2026-11-30 to 2026-12-05.", theme.DANGER)
             return
-        names = {p["id"]: p["name"] for p in self._settings.fb_pages}
-        counts: dict[str, dict[str, int]] = {}
-        for entry in facebook.load_log().values():
-            day = entry.get("posted_at", "")[:10]
-            if str(start) <= day <= str(end):
-                page = names.get(entry.get("page_id", ""), entry.get("page_id", "?"))
-                counts.setdefault(day, {}).setdefault(page, 0)
-                counts[day][page] += 1
-        pages = sorted({p for d in counts.values() for p in d})
-        lines = [f"{'Day':<12}" + "".join(f"{p[:16]:>18}" for p in pages) + f"{'Total':>8}"]
-        totals = {p: 0 for p in pages}
-        day = start
-        while day <= end:
-            row = counts.get(str(day), {})
-            for p in pages:
-                totals[p] += row.get(p, 0)
-            lines.append(f"{day.strftime('%a %b %d'):<12}" + "".join(f"{row.get(p, 0):>18}" for p in pages)
-                         + f"{sum(row.values()):>8}")
-            day += dt.timedelta(days=1)
-        lines.append(f"{'TOTAL':<12}" + "".join(f"{totals[p]:>18}" for p in pages) + f"{sum(totals.values()):>8}")
-        win = ctk.CTkToplevel(self)
-        win.title("Posted count")
-        win.configure(fg_color=theme.BACKGROUND)
-        win.transient(self.winfo_toplevel())
-        box = ctk.CTkTextbox(win, width=120 + 150 * max(1, len(pages)), height=60 + 22 * len(lines),
-                             font=theme.mono(13), fg_color=theme.SURFACE, text_color=theme.TEXT)
-        box.pack(padx=16, pady=(16, 6), fill="both", expand=True)
-        box.insert("1.0", "\n".join(lines))
-        ctk.CTkLabel(win, text="Counts what this app posted on this PC (not posts made by hand or on another PC).",
-                     font=theme.font(11), text_color=theme.TEXT_MUTED).pack(padx=16, pady=(0, 12))
+        if (end - start).days > 62 or end < start:
+            self._say("Pick a range of up to 2 months.", theme.DANGER)
+            return
+        pages = [p for p in self._settings.fb_pages if p.get("token")] or \
+            [{"id": self._settings.fb_page_id, "name": self._settings.fb_page_name, "token": self._settings.fb_token}]
+        days = [start + dt.timedelta(days=i) for i in range((end - start).days + 1)]
+        self._say("Counting posts on Facebook…", theme.ACCENT_TEXT)
+
+        def work() -> None:
+            counts: dict[str, dict[str, int]] = {}
+            source = "Facebook (every post on the Page, by hand or by the app)"
+            try:
+                for page in pages:
+                    client = facebook.FacebookClient(page["token"], page["id"])
+                    for day in days:
+                        self._schedule(lambda d=day, n=page["name"]: self._say(f"Counting {n}: {d}…",
+                                                                                theme.ACCENT_TEXT))
+                        counts.setdefault(str(day), {})[page["name"]] = len(client.posts_on_day(page["id"], day))
+            except Exception as exc:
+                log_line("posted count from Facebook failed", str(exc)[:200])
+                source = "this PC's posting log only (Facebook couldn't be reached)"
+                names = {p["id"]: p["name"] for p in pages}
+                counts = {}
+                for entry in facebook.load_log().values():
+                    day = entry.get("posted_at", "")[:10]
+                    if str(start) <= day <= str(end):
+                        name = names.get(entry.get("page_id", ""), "?")
+                        counts.setdefault(day, {}).setdefault(name, 0)
+                        counts[day][name] += 1
+            self._schedule(lambda: show(counts, source))
+
+        def show(counts: dict[str, dict[str, int]], source: str) -> None:
+            names = [p["name"] for p in pages]
+            lines = [f"{'Day':<12}" + "".join(f"{n[:16]:>18}" for n in names) + f"{'Total':>8}"]
+            totals = {n: 0 for n in names}
+            for day in days:
+                row = counts.get(str(day), {})
+                for n in names:
+                    totals[n] += row.get(n, 0)
+                lines.append(f"{day.strftime('%a %b %d'):<12}" + "".join(f"{row.get(n, 0):>18}" for n in names)
+                             + f"{sum(row.get(n, 0) for n in names):>8}")
+            lines.append(f"{'TOTAL':<12}" + "".join(f"{totals[n]:>18}" for n in names) + f"{sum(totals.values()):>8}")
+            win = ctk.CTkToplevel(self)
+            win.title("Posted count")
+            win.configure(fg_color=theme.BACKGROUND)
+            win.transient(self.winfo_toplevel())
+            box = ctk.CTkTextbox(win, width=120 + 150 * max(1, len(names)), height=60 + 22 * len(lines),
+                                 font=theme.mono(13), fg_color=theme.SURFACE, text_color=theme.TEXT)
+            box.pack(padx=16, pady=(16, 6), fill="both", expand=True)
+            box.insert("1.0", "\n".join(lines))
+            ctk.CTkLabel(win, text=f"Counted from {source}.", font=theme.font(11),
+                         text_color=theme.TEXT_MUTED).pack(padx=16, pady=(0, 12))
+            self._say("Posted count ready.", theme.SUCCESS)
+
+        threading.Thread(target=work, daemon=True).start()
 
     def delete_posts(self) -> None:
         """Delete the posts of a wrong batch: pick that Excel + the day; posts whose caption has one of its links
