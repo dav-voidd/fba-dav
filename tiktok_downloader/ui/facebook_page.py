@@ -80,6 +80,7 @@ class FacebookPage(ctk.CTkFrame):
         self._copy_ids.pack(side="right", padx=(0, 8))
         GhostButton(head, "Fix post IDs", self.fix_post_ids, width=110).pack(side="right", padx=(0, 8))
         GhostButton(head, "✎ Update links", self.update_links, width=120).pack(side="right", padx=(0, 8))
+        GhostButton(head, "🗑 Delete posts", self.delete_posts, width=120).pack(side="right", padx=(0, 8))
         self._setup_btn = GhostButton(head, "⚙ Page setup", self._toggle_setup, width=120)
         self._setup_btn.pack(side="right", padx=(0, 8))
 
@@ -770,6 +771,83 @@ class FacebookPage(ctk.CTkFrame):
             self._schedule(finished)
 
         threading.Thread(target=work, daemon=True).start()
+
+    def delete_posts(self) -> None:
+        """Delete the posts of a wrong batch: pick that Excel + the day; posts whose caption has one of its links
+        are listed, and only deleted after you say yes. Deleted posts leave the posting log (so they can be re-posted)."""
+        from tkinter import filedialog, messagebox, simpledialog
+        import datetime as dt
+        if self._running:
+            return
+        sheet = filedialog.askopenfilename(parent=self, title="The Excel of the WRONG posts (e.g. DEC02IC.xlsx)",
+                                           initialdir=str(Path(self._excel.get()).parent) if self._excel.get() else None,
+                                           filetypes=[("Excel file", "*.xlsx")])
+        if not sheet:
+            return
+        day_text = simpledialog.askstring("Delete posts", "Which day were they posted? (YYYY-MM-DD)",
+                                          initialvalue=time.strftime("%Y-%m-%d"), parent=self)
+        if not day_text:
+            return
+        try:
+            day = dt.date.fromisoformat(day_text.strip())
+            h, entries = excel.read_table(Path(sheet))
+        except Exception as exc:
+            self._say(f"Couldn't use that: {exc}", theme.DANGER)
+            return
+        links = {v.strip().rstrip("/") for row in entries for v in row if v.lower().startswith("http")}
+        page_id, token, name = self._settings.fb_page_id, self._settings.fb_token, self._settings.fb_page_name
+        self._say(f"Looking for those posts on {name} on {day}…", theme.ACCENT_TEXT)
+
+        def find() -> None:
+            try:
+                posts = facebook.FacebookClient(token, page_id).posts_on_day(page_id, day)
+            except Exception as exc:
+                message = str(exc)
+                self._schedule(lambda: self._say(f"Couldn't read the Page's posts: {message}", theme.DANGER))
+                return
+            hits = [p for p in posts if any(link in p["message"] for link in links)]
+            self._schedule(lambda: confirm(hits, len(posts)))
+
+        def confirm(hits: list[dict], total: int) -> None:
+            if not hits:
+                self._say(f"None of the {total} posts on {name} on {day} have links from {Path(sheet).name}.",
+                          theme.WARNING)
+                return
+            sample = "\n".join(f"{p['time']}  {p['message'].splitlines()[-1][:40]}" for p in hits[:12])
+            more = f"\n… and {len(hits) - 12} more" if len(hits) > 12 else ""
+            if not messagebox.askyesno(
+                    "Delete posts", f"PERMANENTLY delete {len(hits)} of the {total} posts on {name} on {day}?\n"
+                    f"(their captions have links from {Path(sheet).name})\n\n{sample}{more}\n\n"
+                    "This can't be undone.", icon="warning", parent=self):
+                self._say("Nothing deleted.", theme.TEXT_MUTED)
+                return
+            self._running = True
+            self._refresh_buttons()
+            threading.Thread(target=delete, args=(hits,), daemon=True).start()
+
+        def delete(hits: list[dict]) -> None:
+            client = facebook.FacebookClient(token, page_id)
+            gone, failed = set(), 0
+            for n, post in enumerate(hits, 1):
+                self._schedule(lambda n=n: self._say(f"Deleting {n}/{len(hits)}…", theme.ACCENT_TEXT))
+                try:
+                    client.delete_post(post["id"])
+                    gone.add(facebook.split_id(post["id"])[1])
+                except Exception as exc:
+                    failed += 1
+                    log_line("delete post failed", f"{post['id']}: {str(exc)[:200]}")
+                time.sleep(1.5)
+            facebook.forget_posts(gone)
+
+            def finished() -> None:
+                self._running = False
+                self._refresh_buttons()
+                self._say(f"Deleted {len(gone)} post(s)." + (f" {failed} couldn't be deleted (see error log)."
+                          if failed else " ✓ Those videos can be posted again."),
+                          theme.WARNING if failed else theme.SUCCESS)
+            self._schedule(finished)
+
+        threading.Thread(target=find, daemon=True).start()
 
     def _plan_from_log(self):
         """Posts of one day on the Page picked at the top, oldest first, paired with the Excel rows in order."""

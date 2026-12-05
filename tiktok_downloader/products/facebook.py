@@ -87,6 +87,19 @@ def save_to_log(video: Path, video_id: str, post_id: str, page_id: str) -> None:
     temp.replace(path)
 
 
+def forget_posts(post_numbers: set[str]) -> int:
+    """Remove deleted posts from the posting log, so those videos can be posted again."""
+    log = load_log()
+    keep = {k: v for k, v in log.items() if split_id(v.get("post_id", ""))[1] not in post_numbers}
+    removed = len(log) - len(keep)
+    if removed:
+        path = _log_path()
+        temp = path.with_suffix(".tmp")
+        temp.write_text(json.dumps(keep, indent=1), encoding="utf-8")
+        temp.replace(path)
+    return removed
+
+
 def posted_entry(log: dict, video: Path) -> dict | None:
     """The log entry for THIS video file, or None. Same file name isn't enough: a new video saved later
     under an old name (01.mp4 again) must not count as already posted."""
@@ -150,7 +163,7 @@ class FacebookClient:
         params = dict(params or {})
         if data is None:
             params["access_token"] = self._token
-        if method == "GET":
+        if method in ("GET", "DELETE"):
             url, body = f"{url}?{urlencode(params)}", None
         else:
             body = data if data is not None else urlencode(params).encode()
@@ -272,6 +285,12 @@ class FacebookClient:
             params = {**params, "after": after}
         posts.sort(key=lambda p: p["created"])
         return posts
+
+    def delete_post(self, full_post_id: str) -> None:
+        """Permanently delete one of the Page's posts (pageid_postid). Raises FacebookError if Facebook refuses."""
+        result = self._call("DELETE", f"{GRAPH}/{full_post_id}")
+        if result and result.get("success") is False:
+            raise FacebookError("Facebook didn't delete it.")
 
     def check_post(self, page_id: str, post_id: str) -> str:
         """Returns the post's link if it exists on Facebook; raises FacebookError if not."""
