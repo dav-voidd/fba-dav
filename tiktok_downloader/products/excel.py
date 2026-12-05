@@ -159,6 +159,16 @@ def build_table(header: list[str], table: list[list[str]], path: Path) -> int:
 _NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 
 
+def has_converted_links(path: Path) -> bool:
+    """True only for the boss's converted file (it has a "Convert Link" column with s.shopee.ph links)."""
+    cells = _cells(path)
+    for number in sorted(cells)[:5]:
+        for col, text in cells[number].items():
+            if text.strip().lower() == "convert link":
+                return any(row.get(col, "").lower().startswith("http") for n, row in cells.items() if n > number)
+    return False
+
+
 def read_rows(path: Path) -> list[tuple[str, str]]:
     """(link, sub ID) pairs from a sheet in this layout: column A links, column B sub IDs.
 

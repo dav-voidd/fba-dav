@@ -391,7 +391,13 @@ class FacebookPage(ctk.CTkFrame):
             self._say("Choose the converted links Excel file from your boss.", theme.DANGER)
             return
         try:
-            pairs = excel.read_rows(sheet)
+            if not excel.has_converted_links(sheet):
+                self._say(f"⛔ {sheet.name} is NOT a converted file (no “Convert Link” column with links). "
+                          "Nothing will be posted. Choose the converted file from your boss.", theme.DANGER)
+                self._jobs, self._rows = [], [r.destroy() for r in self._rows] and []
+                self._refresh_buttons()
+                return
+            pairs = excel.read_rows(sheet)   # only the Convert Link column is used; rows without one stay empty
         except Exception as exc:
             self._say(f"Couldn't read the Excel file: {exc}", theme.DANGER)
             return
@@ -615,7 +621,11 @@ class FacebookPage(ctk.CTkFrame):
                 return
         self._warned = False
         comment = self._comment.get()
-        todo = [i for i, job in enumerate(self._jobs) if job.state != "done"]
+        todo = [i for i, job in enumerate(self._jobs)
+                if job.state != "done" and job.link.lower().startswith("http")]   # never post without a converted link
+        skipped = sum(1 for job in self._jobs if job.state != "done" and not job.link.lower().startswith("http"))
+        if skipped:
+            self._say(f"⚠ {skipped} video(s) have no converted link and will NOT be posted.", theme.WARNING)
         self._running = True
         self._posting_page = None
         self.refresh_progress()
