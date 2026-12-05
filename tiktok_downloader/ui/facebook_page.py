@@ -713,12 +713,16 @@ class FacebookPage(ctk.CTkFrame):
         if self._running:
             return
         jobs = [(i, j) for i, j in enumerate(self._jobs) if j.state == "done" and j.video_id and j.link]
-        if not jobs:
-            self._say("Load the videos with the CORRECT converted Excel first: posted rows show “Posted earlier”, "
-                      "then press Update links.", theme.DANGER)
-            return
-        captions = {i: self._rows[i].caption() for i, _j in jobs}
         token = self._token.get().strip() or self._settings.fb_token
+        if jobs:
+            captions = {i: self._rows[i].caption() for i, _j in jobs}
+            rows = {i: self._rows[i] for i, _j in jobs}
+        else:
+            # the videos aren't in the folder anymore: use the posting log of a day + the correct Excel, in order
+            plan = self._plan_from_log()
+            if not plan:
+                return
+            jobs, captions, rows = plan
         self._running = True
         self._refresh_buttons()
 
@@ -726,7 +730,7 @@ class FacebookPage(ctk.CTkFrame):
             clients: dict[str, facebook.FacebookClient] = {}
             done = partial = 0
             for n, (i, job) in enumerate(jobs, 1):
-                row = self._rows[i]
+                row = rows.get(i)
                 self._schedule(lambda n=n: self._say(f"Updating links {n}/{len(jobs)}…", theme.ACCENT_TEXT))
                 page_id = job.page_id or self._settings.fb_page_id
                 if page_id not in clients:
@@ -738,21 +742,67 @@ class FacebookPage(ctk.CTkFrame):
                     log_line("update links failed", f"{job.video.name}: {exc}")
                 if caption_ok and comments:
                     done += 1
-                    self._schedule(lambda r=row: r.show("✓ Links updated (caption + comment)", theme.SUCCESS))
+                    if row is not None:
+                        self._schedule(lambda r=row: r.show("✓ Links updated (caption + comment)", theme.SUCCESS))
                 else:
                     partial += 1
                     what = ("caption ✓" if caption_ok else "caption ✕") + (" · comment ✓" if comments else " · comment ✕")
-                    self._schedule(lambda r=row, w=what: r.show(f"⚠ {w}: fix it on Facebook", theme.WARNING))
+                    log_line("update links partial", f"{job.video.name}: {what}")
+                    if row is not None:
+                        self._schedule(lambda r=row, w=what: r.show(f"⚠ {w}: fix it on Facebook", theme.WARNING))
                 time.sleep(2)
 
             def finished() -> None:
                 self._running = False
                 self._refresh_buttons()
-                self._say(f"Links updated on {done} post(s)." + (f" {partial} need a manual check (orange)."
+                self._say(f"Links updated on {done} post(s)." + (f" {partial} need a manual check."
                           if partial else " ✓"), theme.WARNING if partial else theme.SUCCESS)
             self._schedule(finished)
 
         threading.Thread(target=work, daemon=True).start()
+
+    def _plan_from_log(self):
+        """Posts of one day on the Page picked at the top, oldest first, paired with the Excel rows in order."""
+        from tkinter import messagebox, simpledialog
+        sheet = Path(self._excel.get())
+        if not sheet.is_file():
+            self._say("Choose the CORRECT converted Excel in Links file first, then press Update links.", theme.DANGER)
+            return None
+        day = simpledialog.askstring("Update links", "Which day were they posted? (YYYY-MM-DD)",
+                                     initialvalue=time.strftime("%Y-%m-%d"), parent=self)
+        if not day:
+            return None
+        page_id = self._settings.fb_page_id
+        log = facebook.load_log()
+        posts = sorted(((v.get("posted_at", ""), k, v) for k, v in log.items()
+                        if v.get("page_id") == page_id and v.get("posted_at", "").startswith(day.strip())
+                        and v.get("video_id")), key=lambda t: t[0])
+        try:
+            pairs = [(l, sid) for l, sid in excel.read_rows(sheet) if l]
+        except Exception as exc:
+            self._say(f"Couldn't read the Excel file: {exc}", theme.DANGER)
+            return None
+        code = (self._active_page() or {}).get("code", "").upper()
+        mine = [p for p in pairs if excel.code_of(p[1]) == code] or pairs
+        if not posts or not mine:
+            self._say(f"No posts on {self._settings.fb_page_name} on {day}, or no rows in the Excel.", theme.DANGER)
+            return None
+        n = min(len(posts), len(mine))
+        if not messagebox.askyesno("Update links", f"{len(posts)} posts on {self._settings.fb_page_name} on {day}, "
+                                   f"{len(mine)} rows in the Excel.\n\nUpdate the first {n} posts, in posting order, "
+                                   f"with rows 1–{n}?\n(First: {Path(posts[0][1]).name} → {mine[0][1]})", parent=self):
+            return None
+        template = self._template.get("1.0", "end").strip()
+        jobs, captions = [], {}
+        for i in range(n):
+            _when, path, entry = posts[i]
+            link, sub_id = mine[i]
+            job = Job(Path(path), link, sub_id, caption_name(sub_id, ""), post_id=entry.get("post_id", ""),
+                      state="done", video_id=entry.get("video_id", ""), page_id=page_id,
+                      token=self._settings.fb_token, page_name=self._settings.fb_page_name)
+            jobs.append((i, job))
+            captions[i] = facebook.caption(template, link, job.product)
+        return jobs, captions, {}
 
     def fix_post_ids(self) -> None:
         """Button: fetch post IDs that are still pending (e.g. Facebook was slow)."""
