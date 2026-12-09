@@ -122,9 +122,17 @@ class CheckerPage(ctk.CTkFrame):
         self._check.configure(state="disabled", text="Checking…")
         rows = list(self._rows)
 
+        tokens = {p["id"]: p.get("token", "") for p in self._settings.fb_pages if p.get("token")}
+
         def work() -> None:
-            client, ok = facebook.FacebookClient(token), 0
+            clients: dict[str, facebook.FacebookClient] = {}
+            ok = 0
             for row in rows:
+                # each post is checked with ITS Page's token (Inday Cart IDs with Inday Cart, DT with Digital Tindahan)
+                page_token = tokens.get(row.page_id, token)
+                if page_token not in clients:
+                    clients[page_token] = facebook.FacebookClient(page_token, row.page_id)
+                client = clients[page_token]
                 try:
                     link = client.check_post(row.page_id, row.post_id)
                     ok += 1

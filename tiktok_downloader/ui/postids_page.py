@@ -126,7 +126,8 @@ class PostIdsPage(ctk.CTkFrame):
         if not self._page.get().strip() and self._settings.fb_page_id:
             self._page.insert(0, self._settings.fb_page_id)
         page = "".join(ch for ch in self._page.get() if ch.isdigit())
-        token = self._settings.fb_token
+        token = next((p.get("token") for p in self._settings.fb_pages
+                      if p.get("id") == page and p.get("token")), None) or self._settings.fb_token
         if not token or not page:
             self._say("Connect your Page in the Facebook tab first.", theme.DANGER)
             return
