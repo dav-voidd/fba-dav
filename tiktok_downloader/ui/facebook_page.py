@@ -780,8 +780,9 @@ class FacebookPage(ctk.CTkFrame):
         from tkinter import simpledialog
         import datetime as dt
         today = dt.date.today()
+        sunday = today - dt.timedelta(days=(today.weekday() + 1) % 7)    # this week, Sunday to Saturday
         text = simpledialog.askstring("Posted count", "From which day to which day? (YYYY-MM-DD to YYYY-MM-DD)",
-                                      initialvalue=f"{today - dt.timedelta(days=6)} to {today}", parent=self)
+                                      initialvalue=f"{sunday} to {sunday + dt.timedelta(days=6)}", parent=self)
         if not text:
             return
         parts = [x.strip() for x in text.split("to")]
@@ -841,7 +842,47 @@ class FacebookPage(ctk.CTkFrame):
             box.pack(padx=16, pady=(16, 6), fill="both", expand=True)
             box.insert("1.0", "\n".join(lines))
             ctk.CTkLabel(win, text=f"Counted from {source}.", font=theme.font(11),
-                         text_color=theme.TEXT_MUTED).pack(padx=16, pady=(0, 12))
+                         text_color=theme.TEXT_MUTED).pack(padx=16, pady=(0, 8))
+
+            # copyable pay summary: OCT26 - 20 … Total: 94 x 30 = 2820 (both Pages together)
+            bar = ctk.CTkFrame(win, fg_color="transparent")
+            bar.pack(fill="x", padx=16)
+            ctk.CTkLabel(bar, text="₱ per post", font=theme.font(12), text_color=theme.TEXT).pack(side="left")
+            rate = ctk.StringVar(value=str(self._settings.pay_rate or 30))
+            ctk.CTkEntry(bar, textvariable=rate, width=60, height=28, font=theme.mono(12)).pack(side="left", padx=8)
+            summary = ctk.CTkTextbox(win, height=40 + 20 * len(days), font=theme.mono(13), fg_color=theme.SURFACE,
+                                     text_color=theme.TEXT)
+            summary.pack(fill="x", padx=16, pady=8)
+
+            def build_summary(*_a) -> str:
+                try:
+                    each = int(rate.get().strip() or 0)
+                except ValueError:
+                    each = 0
+                per_day = [(day, sum(counts.get(str(day), {}).get(n, 0) for n in names)) for day in days]
+                total = sum(n for _d, n in per_day)
+                text = "\n".join(f"{day.strftime('%b%d').upper()} - {n}" for day, n in per_day)
+                text += f"\n\nTotal: {total} x {each} = {total * each:,}"
+                summary.delete("1.0", "end")
+                summary.insert("1.0", text)
+                return text
+
+            def copy_summary() -> None:
+                text = build_summary()
+                try:
+                    self._settings.pay_rate = int(rate.get().strip())
+                    self._settings.save()
+                except ValueError:
+                    pass
+                self.clipboard_clear()
+                self.clipboard_append(text)
+                copy_btn.configure(text="Copied ✓")
+
+            rate.trace_add("write", build_summary)
+            copy_btn = PrimaryButton(bar, "Copy summary", copy_summary, width=130, height=28)
+            copy_btn.pack(side="right")
+            build_summary()
+            ctk.CTkLabel(win, text="", height=6).pack()
             self._say("Posted count ready.", theme.SUCCESS)
 
         threading.Thread(target=work, daemon=True).start()
