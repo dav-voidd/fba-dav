@@ -76,6 +76,7 @@ class FacebookPage(ctk.CTkFrame):
         self._start.pack(side="right")
         self._stop_btn = GhostButton(head, "Stop", self.stop, width=70)
         self._stop_btn.pack(side="right", padx=(0, 8))
+        GhostButton(head, "📋 Copy for ads sheet", self._copy_ads_rows, width=160).pack(side="right", padx=(0, 8))
         self._copy_ids = GhostButton(head, "Copy post IDs", self._copy_post_ids, width=120)
         self._copy_ids.pack(side="right", padx=(0, 8))
         GhostButton(head, "Fix post IDs", self.fix_post_ids, width=110).pack(side="right", padx=(0, 8))
@@ -1000,6 +1001,34 @@ class FacebookPage(ctk.CTkFrame):
 
     def posted_ids(self) -> list[str]:
         return [facebook.split_id(j.post_id)[1] for j in self._jobs if j.post_id]
+
+    def _copy_ads_rows(self) -> None:
+        """Rows for the ads sheet, ready to paste into column A: ad account | Page | sub ID | pageid_postid.
+        Every posted video in order (both Pages when the file had IC and DT)."""
+        from tkinter import simpledialog
+        posted = [j for j in self._jobs if j.state == "done"]
+        if not posted:
+            self._say("Nothing posted in this list yet. Load the videos + links you posted first.", theme.DANGER)
+            return
+        account = simpledialog.askstring("Copy for ads sheet", "Ad account label:",
+                                         initialvalue=self._settings.ad_account or "ad account 4", parent=self)
+        if account is None:
+            return
+        self._settings.ad_account = account.strip()
+        self._settings.save()
+        lines, missing = [], 0
+        for job in posted:
+            page_id = job.page_id or self._settings.fb_page_id
+            page_name = job.page_name or self._settings.fb_page_name
+            post = facebook.split_id(job.post_id)[1] if job.post_id else ""
+            if not post:
+                missing += 1
+            lines.append("\t".join([account.strip(), page_name, job.sub_id, f"{page_id}_{post}" if post else ""]))
+        self.clipboard_clear()
+        self.clipboard_append("\n".join(lines))
+        self._say(f"Copied {len(lines)} rows (ad account · Page · sub ID · post ID). Click cell A of the first empty "
+                  "row in the ads sheet and paste." + (f"  ⚠ {missing} post ID(s) still missing: press Fix post IDs "
+                  "first." if missing else ""), theme.WARNING if missing else theme.SUCCESS)
 
     def _copy_post_ids(self) -> None:
         """Full IDs for your boss: 584817111379300_122219645510763039, one per line in video order."""
