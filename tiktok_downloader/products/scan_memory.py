@@ -62,8 +62,11 @@ def _write_notes(items) -> None:
         rows = _read_note(folder)   # keep videos that aren't in the list right now
         for item in group:
             p = item.product
-            rows[Path(item.saved_path).name.lower()] = [
-                Path(item.saved_path).name, p.name, p.short_name, p.shop, p.custom_sub_id, p.display_sub_id]
+            key = Path(item.saved_path).name.lower()
+            old = rows.get(key)
+            if old and not p.shop and len(old) > 3 and old[3]:
+                p.shop = old[3]   # never wipe a shop name the file already has (e.g. added outside the app)
+            rows[key] = [Path(item.saved_path).name, p.name, p.short_name, p.shop, p.custom_sub_id, p.display_sub_id]
 
         def order(cols):
             match = re.match(r"\d+", cols[0])
