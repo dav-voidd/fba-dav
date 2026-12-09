@@ -6,3 +6,6 @@ build/
 dist/
 *.spec
 .pytest_cache/
+
+push to github.bat
+build.log
