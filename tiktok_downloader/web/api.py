@@ -59,6 +59,8 @@ class Api:
     def __init__(self) -> None:
         self.settings = Settings.load()
         self._window = None          # set by run(), for the folder picker
+        self._release = None
+        self._update = {"state": "", "pct": 0}
 
     def attach(self, window) -> None:
         self._window = window
@@ -262,6 +264,55 @@ class Api:
             return True
         except Exception:
             return False
+
+    # ----------------------------------------------------------------- updates
+
+    def check_update(self) -> dict | None:
+        """A newer GitHub release, if there is one (same check the app always had)."""
+        from .. import updates
+        try:
+            release = self._release = updates.newer_release()
+        except Exception:
+            return None
+        if not release:
+            return None
+        return {"version": release.version, "label": "Update now" if updates.can_self_update(release) else "Download"}
+
+    def start_update(self) -> dict:
+        from .. import updates
+        release = self._release
+        if not release:
+            return {"state": "none"}
+        if not updates.can_self_update(release):
+            import webbrowser
+            webbrowser.open(release.page_url)     # running from source: get it from GitHub
+            return {"state": "opened"}
+        if self._update["state"] == "downloading":
+            return self._update
+        self._update = {"state": "downloading", "pct": 0}
+
+        def progress(fraction: float) -> None:
+            self._update["pct"] = int(fraction * 100)
+
+        def work() -> None:
+            from ..errors import log_exception
+            try:
+                new_exe = updates.download_update(release, progress)
+            except Exception as exc:
+                log_exception(exc, "self-update")
+                self._update = {"state": "failed", "pct": 0}
+                return
+            self._update = {"state": "restarting", "pct": 100}
+            updates.install_and_restart(new_exe)
+            import threading as _t
+            _t.Timer(0.5, lambda: os._exit(0)).start()
+
+        import threading
+        threading.Thread(target=work, daemon=True).start()
+        return self._update
+
+    def update_status(self) -> dict:
+        return self._update
 
     def log(self, message: str) -> bool:
         """JavaScript errors from the new look go to error.log too."""

@@ -119,6 +119,7 @@ input.t:focus,textarea.t:focus{outline:2px solid var(--soft2);border-color:var(-
 <div class="app">
 <nav class="side" aria-label="Main">
   <div class="brand"><img id="logo" alt="" src=""><div><div class="n">fba-dav</div><div class="v" id="ver">…</div></div></div>
+  <button class="btn primary" id="update" hidden style="height:34px;font-size:12px"></button>
   <div class="pagebox">
     <div class="lbl">PAGE</div>
     <div class="seg" id="pages"></div>
@@ -458,6 +459,25 @@ async function refreshInfo() {
   $('foot').textContent = `Gemini ${info.gemini ? '✓' : '✕'} · ${info.pages.length} Page${info.pages.length === 1 ? '' : 's'} connected`;
 }
 
+/* ---------------- updates */
+async function checkUpdate() {
+  const u = await api.check_update();
+  if (!u) return;
+  const b = $('update');
+  b.hidden = false; b.textContent = `⬆ ${u.version} available · ${u.label}`;
+  b.onclick = async () => {
+    const r = await api.start_update();
+    if (r.state !== 'downloading') return;
+    b.disabled = true;
+    const poll = setInterval(async () => {
+      const st = await api.update_status();
+      if (st.state === 'downloading') b.textContent = `Downloading update ${st.pct}%`;
+      else if (st.state === 'restarting') { b.textContent = 'Restarting…'; clearInterval(poll); }
+      else if (st.state === 'failed') { b.textContent = `⬆ ${u.version} · Retry update`; b.disabled = false; clearInterval(poll); toast('Update failed. Check your internet and try again.'); }
+    }, 500);
+  };
+}
+
 /* ---------------- start */
 async function start() {
   api = window.pywebview.api;
@@ -465,6 +485,7 @@ async function start() {
   $('logo').src = info.logo; $('ver').textContent = `v${info.version}`;
   await refreshInfo();
   stickers();
+  checkUpdate();
   await loadToday();
   loadWeek(0);
 }

@@ -207,7 +207,6 @@ class App(ctk.CTk):
         self.statusbar.grid(row=1, column=1, sticky="ew", padx=margin, pady=(12, 20))
         self.show_page(self.PAGE_TODAY)
         self.after(1200, self.load_week)
-        self.topbar.add_footer_button("✨ Try the new look (beta)", self._open_new_look)
 
     def _set_icon(self) -> None:
         """Window/taskbar icon = the fba-dav logo (CustomTkinter sets its own icon first, so apply after)."""
@@ -407,13 +406,6 @@ class App(ctk.CTk):
     def _pick_top_page(self, label: str) -> None:
         self.facebook_page.switch_to(label)
         self._refresh_page_menu()
-
-    def _open_new_look(self) -> None:
-        import subprocess
-        import sys
-        main_py = Path(__file__).resolve().parents[2] / "main.py"
-        cmd = [sys.executable, "--web"] if getattr(sys, "frozen", False) else [sys.executable, str(main_py), "--web"]
-        subprocess.Popen(cmd)
 
     def _page_shorts(self) -> dict[str, str]:
         """Sidebar button text per Page label: its sub ID code (IC, DT) when it has one."""

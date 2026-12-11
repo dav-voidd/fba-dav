@@ -33,10 +33,13 @@ def main() -> None:
     args = sys.argv[1:]
     screen = args[args.index("--screen") + 1] if "--screen" in args and args.index("--screen") + 1 < len(args) else ""
     try:
-        if "--web" in args:
-            from tiktok_downloader.web import run as run_web   # new look (beta)
-            run_web()
-            return
+        if "--classic" not in args:
+            try:
+                from tiktok_downloader.web import run as run_web   # the app's window (web screens)
+                run_web()
+                return
+            except Exception as exc:   # e.g. WebView2 missing: fall back to the classic window
+                log_exception(exc, "new look failed to open, using the classic window")
         from tiktok_downloader.ui.app import run
         run(screen)
     except Exception as exc:  # last line of defence: explain instead of vanishing
