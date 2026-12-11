@@ -275,6 +275,102 @@ class Api:
         self.engine.reload_settings()
         return self.engine.state()
 
+    # -------------------------------------------------------------- boss file
+
+    def x_info(self) -> dict:
+        e = self.engine
+        e.reload_settings()
+        return {"name": f"{e.date}{e.settings.subid_code}", "subids": e.all_subids(), "folder": e.settings.output_dir}
+
+    def x_create(self, links_text: str, subs_text: str, name: str) -> dict:
+        import webview
+        from ..products import excel
+        links, subs = excel.lines(links_text), excel.lines(subs_text)
+        if not links and not subs:
+            return {"ok": False, "msg": "Nothing to save yet: paste links and sub IDs first."}
+        picked = self._window.create_file_dialog(webview.SAVE_DIALOG, directory=self.engine.settings.output_dir or "",
+                                                 save_filename=excel.safe_filename(name),
+                                                 file_types=("Excel file (*.xlsx)",)) if self._window else None
+        path = picked if isinstance(picked, str) else (picked[0] if picked else "")
+        if not path:
+            return {"ok": False, "msg": ""}
+        if not path.lower().endswith(".xlsx"):
+            path += ".xlsx"
+        try:
+            rows = excel.build(links, subs, Path(path))
+        except PermissionError:
+            return {"ok": False, "msg": "Can't save: that file is open in Excel. Close it and try again."}
+        except Exception as exc:
+            return {"ok": False, "msg": f"Couldn't save: {exc}"}
+        return {"ok": True, "msg": f"Saved {rows} rows to {Path(path).name} ✓", "path": path}
+
+    def _pick_xlsx(self, multiple: bool) -> list[str]:
+        import webview
+        if not self._window:
+            return []
+        picked = self._window.create_file_dialog(webview.OPEN_DIALOG, directory=self.engine.settings.output_dir or "",
+                                                 allow_multiple=multiple, file_types=("Excel (*.xlsx)",))
+        return list(picked or [])
+
+    @staticmethod
+    def _parts(parts: dict) -> str:
+        return " · ".join(f"{code} {n}" for code, n in parts.items()) + f" · total {sum(parts.values())}"
+
+    def x_fuse(self) -> dict:
+        from ..products import excel
+        files = self._pick_xlsx(True)
+        if not files:
+            return {"ok": False, "msg": ""}
+        paths = sorted((Path(f) for f in files), key=lambda p: p.name.upper())
+        try:
+            out, _total = excel.fuse(paths, paths[0].parent)
+            _header, entries = excel.read_table(out)
+            parts: dict[str, int] = {}
+            for code in excel._codes(entries):
+                parts[code or "?"] = parts.get(code or "?", 0) + 1
+            return {"ok": True, "msg": f"Saved {out.name}: {self._parts(parts)} links", "folder": str(out.parent)}
+        except Exception as exc:
+            return {"ok": False, "msg": f"Couldn't fuse: {exc}"}
+
+    def x_split(self) -> dict:
+        from ..products import excel
+        files = self._pick_xlsx(False)
+        if not files:
+            return {"ok": False, "msg": ""}
+        path = Path(files[0])
+        try:
+            result = excel.split(path, path.parent)
+            names = ", ".join(out.name for out, _n in result.values())
+            return {"ok": True, "msg": f"Saved {names}: {self._parts({c: n for c, (_o, n) in result.items()})} links",
+                    "folder": str(path.parent)}
+        except Exception as exc:
+            return {"ok": False, "msg": f"Couldn't split: {exc}"}
+
+    def x_shortener(self) -> str:
+        from ..products.console_helper import setup_page
+        page = setup_page(Path(self.engine.settings.output_dir or Path.home()) / "fba-dav shortener setup.html")
+        self.open_path(str(page))
+        return "Drag the red button onto Chrome's bookmarks bar (once). Then on Custom Link: click it → paste links " \
+               "(+ sub IDs) → Shorten → Copy result."
+
+    def open_path(self, path: str) -> bool:
+        if path and os.path.exists(path):
+            if sys.platform == "win32":
+                os.startfile(path)   # noqa: S606 — the user's own file or folder
+            return True
+        return False
+
+    def read_clipboard(self) -> str:
+        """For the Paste buttons (Windows clipboard)."""
+        if sys.platform != "win32":
+            return ""
+        try:
+            out = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"], capture_output=True,
+                                 text=True, encoding="utf-8", timeout=10, creationflags=NO_WINDOW)
+            return out.stdout or ""
+        except Exception:
+            return ""
+
     # --------------------------------------------------------------- settings
 
     def get_settings(self) -> dict:

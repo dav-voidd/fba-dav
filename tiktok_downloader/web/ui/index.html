@@ -146,6 +146,10 @@ td .mini{height:28px;padding:0 9px;font-size:12px;border-radius:8px}
 .modal[hidden]{display:none}
 .modal .box{width:480px;background:#fff;border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:10px}
 .modal textarea{height:260px;resize:vertical;border:1px solid var(--line2);border-radius:10px;padding:10px;font:12px var(--mono)}
+.xbox{padding:16px;display:flex;flex-direction:column;gap:8px;min-height:0}
+.xbox textarea{height:calc(100vh - 430px);min-height:180px;resize:none;border:1px solid var(--line2);border-radius:10px;padding:10px;font:12px var(--mono);color:var(--text);background:var(--bg);white-space:pre;overflow:auto}
+.xbox .h{display:flex;justify-content:space-between;align-items:center}.xbox .cnt{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.xtools{padding:14px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--text);color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
 .loading{color:var(--muted)}
@@ -166,7 +170,7 @@ td .mini{height:28px;padding:0 9px;font-size:12px;border-radius:8px}
     <div class="sec">DAILY FLOW</div>
     <button data-go="collect">1 · Collect videos</button>
     <button data-go="subids">2 · Sub IDs & shops</button>
-    <button data-go="excel">3 · Boss file <span class="ext">↗</span></button>
+    <button data-go="excel">3 · Boss file</button>
     <button data-go="post">4 · Post to Pages <span class="ext">↗</span></button>
     <button data-go="report">5 · Report & pay</button>
     <div class="sec">TOOLS</div>
@@ -330,6 +334,39 @@ td .mini{height:28px;padding:0 9px;font-size:12px;border-radius:8px}
   </div>
 </div>
 
+<main id="view-excel" hidden>
+  <header class="top">
+    <div><div class="sub">Step 3 · the sheet you send your boss</div><h1>Boss file</h1></div>
+    <div class="row" style="gap:8px;align-items:center">
+      <span class="lbl">FILE NAME</span><input class="t" id="x-name" style="width:170px;font-family:var(--mono)">
+      <button class="btn" id="x-open" disabled>Open file</button>
+      <button class="btn primary" id="x-create">Create Excel file</button>
+    </div>
+  </header>
+  <div class="grid2">
+    <section class="card xbox">
+      <div class="h"><div><b>Links</b> <span class="cnt" id="x-lc">0</span></div><button class="btn" id="x-plinks" style="height:32px">Paste</button></div>
+      <div class="sub">One link per line (s.shopee.ph/…)</div>
+      <textarea id="x-links" spellcheck="false"></textarea>
+    </section>
+    <section class="card xbox">
+      <div class="h"><div><b>Sub IDs</b> <span class="cnt" id="x-sc">0</span></div>
+        <div class="row" style="gap:8px"><button class="btn" id="x-mine" style="height:32px">Use my sub IDs</button><button class="btn" id="x-psubs" style="height:32px">Paste</button></div></div>
+      <div class="sub">One sub ID per line, same order as the links</div>
+      <textarea id="x-subs" spellcheck="false"></textarea>
+    </section>
+  </div>
+  <div class="statusline" id="x-statusline"><span id="x-status">Paste your links on the left and sub IDs on the right.</span></div>
+  <section class="card xtools">
+    <span class="lbl">TOOLS</span>
+    <button class="btn primary" id="x-fuse" style="height:34px">🔗 Fuse files</button>
+    <button class="btn" id="x-split" style="height:34px">✂ Split file</button>
+    <button class="btn" id="x-short" style="height:34px">⭐ Shopee shortener</button>
+    <span class="sub" id="x-tool">Fuse IC + DT for the boss · Split his converted file back</span>
+    <button class="linkish" id="x-tfolder" hidden>Open folder</button>
+  </section>
+</main>
+
 <main id="view-settings" hidden>
   <header class="top"><div><div class="sub">Saved right away · shared with the classic window</div><h1>Settings</h1></div></header>
 
@@ -380,7 +417,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let api = null, info = null, week = null, weekOffset = 0, view = 'today';
 let both = false;
-const VIEWS = ['today', 'collect', 'subids', 'report', 'settings'];
+const VIEWS = ['today', 'collect', 'subids', 'excel', 'report', 'settings'];
 try { both = localStorage.getItem('fba-both') === '1'; } catch (e) { /* storage off: start on one Page */ }
 
 function toast(text) {
@@ -394,6 +431,7 @@ function go(where) {
     view = where;
     VIEWS.forEach((v) => $('view-' + v).hidden = v !== where);
     if (where === 'collect' || where === 'subids') { pollList(true); }
+    if (where === 'excel') loadExcel();
     if (where === 'settings') loadSettings();
     document.querySelectorAll('.menu button').forEach((b) => b.classList.toggle('on', b.dataset.go === where));
     document.querySelector('.setbtn').classList.toggle('on', where === 'settings');
@@ -710,6 +748,49 @@ $('sm-apply').onclick = async () => {
   cs = await api.s_shops_list($('sm-text').value, selected.size ? Math.min(...selected) : null);
   $('shopmodal').hidden = true; $('sm-text').value = ''; selected.clear(); lastRows = ''; renderList(true);
 };
+
+/* ---------------- boss file */
+let xSaved = '', xFolder = '';
+const lines = (t) => t.split('\n').map((l) => l.trim()).filter(Boolean);
+const codeOf = (sub) => { const m = sub.match(/^[A-Za-z]{3}\d{1,2}([A-Z]+)(?=[a-z0-9])/); return m ? m[1] : ''; };
+function xRefresh() {
+  const l = lines($('x-links').value), sb = lines($('x-subs').value);
+  $('x-lc').textContent = l.length;
+  const codes = {}; sb.forEach((x) => { const c = codeOf(x); if (c) codes[c] = (codes[c] || 0) + 1; });
+  $('x-sc').textContent = Object.keys(codes).length > 1 ? `${sb.length} (${Object.entries(codes).map(([c, n]) => `${c} ${n}`).join(' · ')})` : sb.length;
+  const bad = l.length && sb.length && l.length !== sb.length;
+  $('x-status').textContent = bad ? `⚠ ${l.length} links but ${sb.length} sub IDs. Row 1 pairs with row 1, and so on.`
+    : (l.length || sb.length ? `${Math.max(l.length, sb.length)} rows ready.` : 'Paste your links on the left and sub IDs on the right.');
+  $('x-statusline').classList.toggle('err', !!bad);
+}
+async function loadExcel() {
+  const x = await api.x_info();
+  if (!$('x-name').value.trim()) $('x-name').value = x.name;
+  xRefresh();
+}
+$('x-links').addEventListener('input', xRefresh); $('x-subs').addEventListener('input', xRefresh);
+$('x-plinks').onclick = async () => { $('x-links').value = (await api.read_clipboard()).trim() + '\n'; xRefresh(); };
+$('x-psubs').onclick = async () => { $('x-subs').value = (await api.read_clipboard()).trim() + '\n'; xRefresh(); };
+$('x-mine').onclick = async () => {
+  const x = await api.x_info();
+  if (!x.subids) { $('x-status').textContent = 'No sub IDs yet. Scan in Sub IDs first (or Load saved in Collect).'; $('x-statusline').classList.add('err'); return; }
+  $('x-subs').value = x.subids + '\n'; xRefresh();
+};
+$('x-create').onclick = async () => {
+  const r = await api.x_create($('x-links').value, $('x-subs').value, $('x-name').value);
+  if (r.msg) { $('x-status').textContent = r.msg; $('x-statusline').classList.toggle('err', !r.ok); }
+  if (r.ok) { xSaved = r.path; $('x-open').disabled = false; }
+};
+$('x-open').onclick = () => xSaved && api.open_path(xSaved);
+function xTool(r) {
+  if (!r.msg) return;
+  $('x-tool').textContent = r.msg; $('x-tool').className = r.ok ? 'ok' : 'bad';
+  xFolder = r.folder || ''; $('x-tfolder').hidden = !xFolder;
+}
+$('x-fuse').onclick = async () => xTool(await api.x_fuse());
+$('x-split').onclick = async () => xTool(await api.x_split());
+$('x-short').onclick = async () => { $('x-tool').textContent = await api.x_shortener(); $('x-tool').className = 'ok'; };
+$('x-tfolder').onclick = () => xFolder && api.open_path(xFolder);
 
 /* ---------------- settings */
 let saveTimer = null;
