@@ -58,6 +58,10 @@ class Sidebar(ctk.CTkFrame):
                                    justify="left", wraplength=self.WIDTH - 28)
         self._stats.pack(side="bottom", fill="x", padx=16, pady=(6, 14))
         self.set_stats(0, 0, 0)
+        from .stickers import StickerShow
+        self._stickers = StickerShow(self, size=150)
+        if self._stickers.has_stickers:
+            self._stickers.pack(side="bottom", pady=(8, 0))
 
     # ------------------------------------------------------------------ nav
 
