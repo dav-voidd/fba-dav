@@ -834,4 +834,27 @@ def run(screen: str = "") -> None:
     app = App()
     if screen in SCREENS:
         app.show_page(SCREENS[screen])
+    if screen:
+        app.after(500, _watch_new_look, app)
     app.mainloop()
+
+
+def _watch_new_look(app: "App") -> None:
+    """Opened from the new look: when it asks for another screen, switch tab and come to the front."""
+    from ..web.api import CLASSIC_CMD
+    try:
+        wanted = CLASSIC_CMD.read_text(encoding="utf-8").strip()
+        CLASSIC_CMD.unlink()
+    except OSError:
+        wanted = ""
+    if wanted in SCREENS:
+        app.show_page(SCREENS[wanted])
+        try:
+            app.deiconify()
+            app.lift()
+            app.attributes("-topmost", True)
+            app.after(200, lambda: app.attributes("-topmost", False))
+            app.focus_force()
+        except Exception:
+            pass
+    app.after(400, _watch_new_look, app)

@@ -20,6 +20,8 @@ from ..products import facebook, scan_memory, weekly
 from ..products.subid import date_prefix
 
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+# the new-look window writes a screen name here; the open classic window switches to it
+CLASSIC_CMD = Path(os.environ.get("APPDATA") or Path.home()) / "TikTokDownloader" / "classic_screen.txt"
 
 
 def _asset(name: str) -> Path:
@@ -321,10 +323,23 @@ class Api:
         return True
 
     def open_classic(self, screen: str = "") -> bool:
-        """Screens not moved to the new look yet open in the classic window, on the right tab."""
+        """Screens not moved to the new look yet open in ONE classic window: if it's already open it switches
+        to that tab and comes to the front (no new window each click)."""
+        proc = getattr(self, "_classic", None)
+        if proc is not None and proc.poll() is None:
+            try:
+                CLASSIC_CMD.parent.mkdir(parents=True, exist_ok=True)
+                CLASSIC_CMD.write_text(screen, encoding="utf-8")
+                return True
+            except OSError:
+                pass
+        try:
+            CLASSIC_CMD.unlink()
+        except OSError:
+            pass
         if getattr(sys, "frozen", False):
             cmd = [sys.executable, "--classic", "--screen", screen]
         else:
             cmd = [sys.executable, str(Path(__file__).resolve().parents[2] / "main.py"), "--classic", "--screen", screen]
-        subprocess.Popen(cmd, creationflags=NO_WINDOW)
+        self._classic = subprocess.Popen(cmd, creationflags=NO_WINDOW)
         return True
