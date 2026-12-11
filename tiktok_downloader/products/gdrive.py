@@ -75,6 +75,12 @@ def parse_listing(page: str) -> tuple[str, list[DriveFile]]:
     return name, files
 
 
+def folder_links(text: str) -> list[str]:
+    """Every Drive folder link in the text, in order, each once."""
+    ids = list(dict.fromkeys(m.group(1) for m in _FOLDER_ID.finditer(text or "")))
+    return [f"https://drive.google.com/drive/folders/{i}" for i in ids]
+
+
 def list_folder(link: str) -> tuple[str, list[DriveFile]]:
     fid = folder_id(link)
     try:

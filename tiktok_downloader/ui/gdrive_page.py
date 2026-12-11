@@ -26,6 +26,7 @@ class GDrivePage(ctk.CTkFrame):
         self._schedule = schedule
         self._drive_name = ""
         self._files: list[gdrive.DriveFile] = []
+        self._groups: list[tuple[str, list[gdrive.DriveFile]]] = []   # (folder name, its files), in link order
         self._rows: list[DriveRow] = []
         self._running = False
         self._stop = threading.Event()
@@ -37,7 +38,7 @@ class GDrivePage(ctk.CTkFrame):
         # --- header
         head = ctk.CTkFrame(self, fg_color="transparent")
         head.grid(row=0, column=0, sticky="ew", pady=(0, 12))
-        ctk.CTkLabel(head, text="Google Drive folder", font=theme.font(18, "bold"), text_color=theme.TEXT).pack(side="left")
+        ctk.CTkLabel(head, text="Google Drive", font=theme.font(18, "bold"), text_color=theme.TEXT).pack(side="left")
         self._start = PrimaryButton(head, "Download all", self.start, width=150, height=36)
         self._start.pack(side="right")
         self._stop_btn = GhostButton(head, "Stop", self.stop, width=70)
@@ -49,13 +50,17 @@ class GDrivePage(ctk.CTkFrame):
         card = Card(self)
         card.grid(row=1, column=0, sticky="ew", pady=(0, 12))
         card.grid_columnconfigure(1, weight=1)
-        Eyebrow(card, "Folder link").grid(row=0, column=0, sticky="w", padx=(theme.PAD, 8), pady=(14, 0))
-        self._link = ctk.CTkEntry(card, height=32, fg_color=theme.BACKGROUND, border_color=theme.BORDER_STRONG,
-                                  text_color=theme.TEXT, font=theme.font(12),
-                                  placeholder_text="https://drive.google.com/drive/folders/…  (shared as Anyone with the link)")
+        Eyebrow(card, "Folder links").grid(row=0, column=0, sticky="nw", padx=(theme.PAD, 8), pady=(16, 0))
+        self._link = ctk.CTkTextbox(card, height=70, fg_color=theme.BACKGROUND, border_color=theme.BORDER_STRONG,
+                                    border_width=1, corner_radius=8, text_color=theme.TEXT, font=theme.mono(11))
         self._link.grid(row=0, column=1, sticky="ew", pady=(14, 0))
-        self._link.bind("<Return>", lambda _e: self.load())
-        PrimaryButton(card, "Load", self.load, width=90, height=32).grid(row=0, column=2, padx=(8, theme.PAD), pady=(14, 0))
+        self._link.bind("<KeyRelease>", lambda _e: self._count_links())
+        self._link.bind("<<Paste>>", lambda _e: self.after(50, self._count_links))
+        side = ctk.CTkFrame(card, fg_color="transparent")
+        side.grid(row=0, column=2, sticky="n", padx=(8, theme.PAD), pady=(14, 0))
+        PrimaryButton(side, "Load all", self.load, width=100, height=32).pack()
+        self._link_count = ctk.CTkLabel(side, text="", font=theme.font(11), text_color=theme.TEXT_FAINT)
+        self._link_count.pack(pady=(4, 0))
         Eyebrow(card, "Save to").grid(row=1, column=0, sticky="w", padx=(theme.PAD, 8), pady=8)
         ctk.CTkEntry(card, textvariable=self._save_to, height=30, fg_color=theme.BACKGROUND, border_color=theme.BORDER,
                      text_color=theme.TEXT_MUTED, font=theme.font(12)).grid(row=1, column=1, sticky="ew", pady=8)
@@ -83,7 +88,8 @@ class GDrivePage(ctk.CTkFrame):
                                             progress_color=theme.ACCENT)
         self._progress.grid(row=0, column=1, sticky="ew", padx=(8, 0))
         self._progress.set(0)
-        self._status = ctk.CTkLabel(self, text="Paste a shared Drive folder link and press Load.",
+        self._status = ctk.CTkLabel(self, text="Paste one or many shared Drive folder links (one per line) and press "
+                                    "Load all. They download in that order, numbered as one list.",
                                     font=theme.font(12), text_color=theme.TEXT_MUTED, anchor="w")
         self._status.grid(row=4, column=0, sticky="ew", pady=(6, 12))
         self._buttons()
@@ -100,7 +106,16 @@ class GDrivePage(ctk.CTkFrame):
         self._open.configure(state="normal" if self._save_to.get() else "disabled")
 
     def _ordered(self) -> list[gdrive.DriveFile]:
-        return gdrive.sort_files(self._files, ORDERS[self._order.get()])
+        """Folder 1's videos, then folder 2's… (each folder sorted by the chosen order)."""
+        if not self._groups:
+            return gdrive.sort_files(self._files, ORDERS[self._order.get()])
+        return [f for _name, files in self._groups for f in gdrive.sort_files(files, ORDERS[self._order.get()])]
+
+    def _folder_of(self, file: gdrive.DriveFile) -> tuple[int, str]:
+        for n, (name, files) in enumerate(self._groups, 1):
+            if any(f.id == file.id for f in files):
+                return n, name
+        return 0, ""
 
     def _pick_folder(self) -> None:
         folder = filedialog.askdirectory(parent=self, initialdir=self._save_to.get() or self._output_dir())
@@ -117,28 +132,44 @@ class GDrivePage(ctk.CTkFrame):
 
     # ---------------------------------------------------------------- actions
 
+    def _count_links(self) -> None:
+        n = len(gdrive.folder_links(self._link.get("1.0", "end")))
+        self._link_count.configure(text=f"{n} folder link{'s' if n != 1 else ''}" if n else "")
+
     def load(self) -> None:
-        link = self._link.get().strip()
-        if not link:
-            self._say("Paste the Drive folder link first.", theme.DANGER)
+        links = gdrive.folder_links(self._link.get("1.0", "end"))
+        if not links:
+            self._say("Paste at least one Drive folder link first.", theme.DANGER)
             return
-        self._say("Reading the folder…")
+        if self._running:
+            return
+        self._say(f"Reading {len(links)} folder(s)…")
 
         def work() -> None:
-            try:
-                name, files = gdrive.list_folder(link)
-                error = ""
-            except gdrive.DriveError as exc:
-                name, files, error = "", [], str(exc)
+            groups, errors = [], []
+            for n, link in enumerate(links, 1):
+                self._schedule(lambda n=n: self._say(f"Reading folder {n}/{len(links)}…", theme.ACCENT_TEXT))
+                try:
+                    name, files = gdrive.list_folder(link)
+                    groups.append((name or f"Folder {n}", files))
+                except gdrive.DriveError as exc:
+                    errors.append(f"#{n}: {exc}")
 
             def done() -> None:
-                if error:
-                    self._say(error, theme.DANGER)
+                if not groups:
+                    self._say("Couldn't read any folder. " + (errors[0] if errors else ""), theme.DANGER)
                     return
-                self._drive_name, self._files = name, files
+                self._groups = groups
+                self._files = [f for _name, files in groups for f in files]
+                self._drive_name = groups[0][0] if len(groups) == 1 else f"{len(groups)} folders"
                 if not self._save_to.get():
-                    self._save_to.set(str(Path(self._output_dir()) / gdrive.default_folder_name(name)))
+                    # one folder: its own subfolder (as before); many: straight into the Page's videos folder
+                    self._save_to.set(str(Path(self._output_dir()) / gdrive.default_folder_name(groups[0][0]))
+                                      if len(groups) == 1 else self._output_dir())
                 self._show()
+                if errors:
+                    self._say(f"{len(errors)} folder(s) couldn't be read (not shared?): " + "; ".join(errors[:3]),
+                              theme.WARNING)
             self._schedule(done)
 
         threading.Thread(target=work, daemon=True).start()
@@ -146,17 +177,32 @@ class GDrivePage(ctk.CTkFrame):
     def _show(self) -> None:
         for row in self._rows:
             row.destroy()
-        self._rows = []
+        for header in getattr(self, "_headers", []):
+            header.destroy()
+        self._rows, self._headers = [], []
         videos = self._ordered()
         self._first = gdrive.start_number(Path(self._save_to.get()), videos) if self._save_to.get() else 1
         folder = Path(self._save_to.get()) if self._save_to.get() else None
         self._numbers = []
         number = self._first
-        for position, file in enumerate(videos, 1):
+        grid_row, last_folder = 0, None
+        for file in videos:
             have = gdrive.already_have(folder, file) if folder else None
             shown = int(have.name.split("_", 1)[0]) if have and have.name.split("_", 1)[0].isdigit() else number
+            if len(self._groups) > 1:
+                n, name = self._folder_of(file)
+                if n != last_folder:
+                    last_folder = n
+                    count = sum(1 for f in videos if self._folder_of(f)[0] == n)
+                    header = ctk.CTkLabel(self._list, text=f"  Folder {n} · {name}  ({count} videos)", anchor="w",
+                                          height=26, corner_radius=8, fg_color=theme.SURFACE_HOVER,
+                                          text_color=theme.ACCENT_TEXT, font=theme.font(12, "bold"))
+                    header.grid(row=grid_row, column=0, sticky="ew", padx=6, pady=(8, 2))
+                    self._headers.append(header)
+                    grid_row += 1
             row = DriveRow(self._list, shown, file)
-            row.grid(row=position, column=0, sticky="ew", padx=6, pady=3)
+            row.grid(row=grid_row, column=0, sticky="ew", padx=6, pady=2)
+            grid_row += 1
             self._rows.append(row)
             self._numbers.append(shown)
             if have:
@@ -165,7 +211,8 @@ class GDrivePage(ctk.CTkFrame):
                 number += 1
         others = len(self._files) - len(videos)
         if self._files:
-            self._say(f"{len(videos)} videos in “{self._drive_name or 'the folder'}”, in {self._order.get()} order."
+            self._say(f"{len(videos)} videos from {self._drive_name or 'the folder'}, in {self._order.get()} order"
+                      + (" inside each folder, folders in the order you pasted." if len(self._groups) > 1 else ".")
                       + (f" {others} other file(s)/folder(s) skipped." if others else ""))
         self._update_progress()
         self._buttons()
@@ -231,7 +278,7 @@ class DriveRow(ctk.CTkFrame):
         self.done = False
         self.grid_columnconfigure(1, weight=1)
         ctk.CTkLabel(self, text=f"{number:03d}", width=36, font=theme.mono(12),
-                     text_color=theme.TEXT_FAINT).grid(row=0, column=0, padx=(12, 8), pady=10)
+                     text_color=theme.TEXT_FAINT).grid(row=0, column=0, padx=(12, 8), pady=5)
         ctk.CTkLabel(self, text=file.name + (f"   ·  {file.modified}" if file.modified else ""), anchor="w",
                      font=theme.font(12), text_color=theme.TEXT).grid(row=0, column=1, sticky="ew")
         self._state = ctk.CTkLabel(self, text="Waiting", width=230, anchor="e", font=theme.font(11),
