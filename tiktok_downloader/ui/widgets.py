@@ -90,11 +90,43 @@ class TabStrip(ctk.CTkFrame):
             self._tabs[name] = (button, bar)
         self.select(names[0])
 
+    def add_more(self, names: list[str]) -> None:
+        """A last "More ▾" tab whose menu holds the less-used tabs (keeps the tab row short)."""
+        holder = ctk.CTkFrame(self, fg_color="transparent", width=1, height=1)
+        holder.pack(side="left", padx=(0, 4))
+        self._more_names = names
+        self._more = ctk.CTkButton(holder, text="More ▾", width=140, height=36, corner_radius=12, anchor="w",
+                                   border_width=1, font=theme.font(12, "bold"), command=self._open_more)
+        self._more.pack()
+        self._more_bar = ctk.CTkFrame(holder, width=1, height=3, corner_radius=2, fg_color="transparent")
+        self._more_bar.pack(fill="x", padx=16, pady=(4, 0))
+        self.select(next(iter(self._tabs)))
+
+    def _open_more(self) -> None:
+        import tkinter as tk
+        menu = tk.Menu(self, tearoff=0, font=("Segoe UI", 10), bg=theme.SURFACE, fg=theme.TEXT,
+                       activebackground=theme.ACCENT_SOFT, activeforeground=theme.TEXT, bd=0)
+        for name in self._more_names:
+            menu.add_command(label="  " + name.strip() + "  ", command=lambda n=name: self._click(n))
+        try:
+            menu.tk_popup(self._more.winfo_rootx(), self._more.winfo_rooty() + self._more.winfo_height())
+        finally:
+            menu.grab_release()
+
     def _click(self, name: str) -> None:
         self.select(name)
         self._on_change(name)
 
     def select(self, name: str) -> None:
+        more = getattr(self, "_more", None)
+        if more is not None:
+            active = name in self._more_names
+            more.configure(text=(name.strip() + " ▾") if active else "More ▾",
+                           fg_color=theme.SURFACE if active else theme.BACKGROUND,
+                           hover_color=theme.SURFACE if active else theme.SURFACE_HOVER,
+                           border_color=theme.BORDER_STRONG if active else theme.BACKGROUND,
+                           text_color=theme.TEXT if active else theme.TEXT_MUTED)
+            self._more_bar.configure(fg_color=theme.ACCENT if active else "transparent")
         for tab, (button, bar) in self._tabs.items():
             active = tab == name
             button.configure(

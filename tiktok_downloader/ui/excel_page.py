@@ -59,30 +59,18 @@ class ExcelPage(ctk.CTkFrame):
         tools.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(4, 12))
         row = ctk.CTkFrame(tools, fg_color="transparent")
         row.pack(fill="x", padx=theme.PAD, pady=12)
-        Eyebrow(row, "For the boss").pack(side="left", padx=(0, 10))
+        Eyebrow(row, "Tools").pack(side="left", padx=(0, 10))
         PrimaryButton(row, "🔗 Fuse files", self.fuse, width=130, height=32).pack(side="left")
         GhostButton(row, "✂ Split file", self.split, width=110).pack(side="left", padx=8)
-        self._tool_result = ctk.CTkLabel(row, text="Fuse IC + DT into one file · Split his converted file back",
+        self._tool_result = ctk.CTkLabel(row, text="Fuse IC + DT for the boss · Split his converted file back",
                                          font=theme.font(12), text_color=theme.TEXT_MUTED, anchor="w")
         self._tool_result.pack(side="left", padx=8)
         self._tool_open = TextButton(row, "Open folder", lambda: None)
 
-        # --- shorten with your own Shopee Affiliate account
-        short = Card(self)
-        short.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(0, 12))
-        srow = ctk.CTkFrame(short, fg_color="transparent")
-        srow.pack(fill="x", padx=theme.PAD, pady=12)
-        Eyebrow(srow, "Shopee").pack(side="left", padx=(0, 10))
-        self._short_btn = PrimaryButton(srow, "🔗 Shorten links", self.shorten, width=150, height=32)
-        self._short_btn.pack(side="left")
-        GhostButton(srow, "⭐ Chrome button setup", self.bookmark_setup, width=170).pack(side="left", padx=(8, 0))
-        ctk.CTkCheckBox(srow, text="Add the sub IDs", variable=self._with_subs, font=theme.font(12),
-                        text_color=theme.TEXT, fg_color=theme.ACCENT, hover_color=theme.ACCENT_HOVER,
-                        border_color=theme.BORDER_STRONG).pack(side="left", padx=12)
-        self._short_result = ctk.CTkLabel(srow, text="Opens Chrome, checks each product name, puts the "
-                                          "s.shopee.ph links in the Links box", font=theme.font(12),
-                                          text_color=theme.TEXT_MUTED, anchor="w", justify="left", wraplength=900)
-        self._short_result.pack(side="left", padx=8, fill="x", expand=True)
+        # the robot "Shorten links" window is blocked by Shopee: only the Chrome bookmark helper is offered
+        GhostButton(row, "⭐ Shopee shortener", self.bookmark_setup, width=150).pack(side="left", padx=(0, 8),
+                                                                                   before=self._tool_result)
+        self._short_result = self._tool_result
         self.refresh()
 
     def _box(self, column: int, title: str, hint: str, on_paste, extra=None):

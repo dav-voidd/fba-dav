@@ -76,15 +76,20 @@ class FacebookPage(ctk.CTkFrame):
         self._start.pack(side="right")
         self._stop_btn = GhostButton(head, "Stop", self.stop, width=70)
         self._stop_btn.pack(side="right", padx=(0, 8))
-        GhostButton(head, "📋 Copy for ads sheet", self._copy_ads_rows, width=160).pack(side="right", padx=(0, 8))
-        self._copy_ids = GhostButton(head, "Copy post IDs", self._copy_post_ids, width=120)
+        self._copy_ids = GhostButton(head, "📋 Copy for ads sheet", self._copy_ads_rows, width=160)
         self._copy_ids.pack(side="right", padx=(0, 8))
-        GhostButton(head, "Fix post IDs", self.fix_post_ids, width=110).pack(side="right", padx=(0, 8))
-        GhostButton(head, "✎ Update links", self.update_links, width=120).pack(side="right", padx=(0, 8))
-        GhostButton(head, "🗑 Delete posts", self.delete_posts, width=120).pack(side="right", padx=(0, 8))
-        GhostButton(head, "📈 Posted count", self.show_counts, width=130).pack(side="right", padx=(0, 8))
-        self._setup_btn = GhostButton(head, "⚙ Page setup", self._toggle_setup, width=120)
-        self._setup_btn.pack(side="right", padx=(0, 8))
+        self._more_btn = GhostButton(head, "More ▾", self._open_more, width=90)
+        self._more_btn.pack(side="right", padx=(0, 8))
+        self._more_items = [
+            ("Copy post IDs only", self._copy_post_ids),
+            ("Fix missing post IDs", self.fix_post_ids),
+            None,
+            ("✎ Update links on posted Reels", self.update_links),
+            ("🗑 Delete a wrong batch…", self.delete_posts),
+            None,
+            ("📈 Posted count / weekly pay", self.show_counts),
+            ("⚙ Page setup (token, switch Page)", self._toggle_setup),
+        ]
 
         # --- page connection
         page = Card(self)
@@ -248,6 +253,23 @@ class FacebookPage(ctk.CTkFrame):
             if page is not None:
                 page["folder"] = folder   # each Page keeps its own videos folder
                 self._settings.save()
+
+    def _open_more(self) -> None:
+        """The less-used actions, in one menu instead of a row of buttons."""
+        import tkinter as tk
+        menu = tk.Menu(self, tearoff=0, font=("Segoe UI", 10), bg=theme.SURFACE, fg=theme.TEXT,
+                       activebackground=theme.ACCENT_SOFT, activeforeground=theme.TEXT, bd=0)
+        for item in self._more_items:
+            if item is None:
+                menu.add_separator()
+            else:
+                menu.add_command(label="  " + item[0] + "  ", command=item[1])
+        x = self._more_btn.winfo_rootx()
+        y = self._more_btn.winfo_rooty() + self._more_btn.winfo_height()
+        try:
+            menu.tk_popup(x, y)
+        finally:
+            menu.grab_release()
 
     def _toggle_setup(self) -> None:
         if self._page_card.winfo_ismapped():

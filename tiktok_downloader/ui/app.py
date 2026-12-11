@@ -84,8 +84,9 @@ class App(ctk.CTk):
 
         self.topbar = TopBar(self)
         self.topbar.grid(row=0, column=0, sticky="ew", padx=margin, pady=(16, 12))
-        self.topbar.add_tabs([self.PAGE_DOWNLOADER, self.PAGE_GDRIVE, self.PAGE_SUBIDS, self.PAGE_EXCEL, self.PAGE_FACEBOOK,
-                                self.PAGE_POSTIDS, self.PAGE_REELS, self.PAGE_CHECK, self.PAGE_COVER], self.show_page)
+        self.topbar.add_tabs([self.PAGE_DOWNLOADER, self.PAGE_GDRIVE, self.PAGE_SUBIDS, self.PAGE_EXCEL,
+                              self.PAGE_FACEBOOK], self.show_page,
+                             more=[self.PAGE_POSTIDS, self.PAGE_REELS, self.PAGE_CHECK, self.PAGE_COVER])
 
         # Page 1: downloader (composer on top, preview + queue below)
         self.download_page = page = ctk.CTkFrame(self, fg_color="transparent")

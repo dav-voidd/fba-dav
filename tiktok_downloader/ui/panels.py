@@ -54,9 +54,11 @@ class TopBar(ctk.CTkFrame):
         self._update: ctk.CTkButton | None = None
         self.set_stats(0, 0, 0)
 
-    def add_tabs(self, names: list[str], on_change: Callable[[str], None]) -> None:
-        """Browser-style tabs on their own row under the title."""
+    def add_tabs(self, names: list[str], on_change: Callable[[str], None], more: list[str] | None = None) -> None:
+        """Browser-style tabs on their own row under the title; ``more`` go in a "More ▾" menu tab."""
         self._tabs = TabStrip(self, names, on_change)
+        if more:
+            self._tabs.add_more(more)
         self._tabs.pack(side="top", anchor="w", pady=(14, 0))
 
     def add_page_switch(self, on_pick: Callable[[str], None]) -> None:
