@@ -11,6 +11,7 @@ import base64
 import datetime as dt
 import os
 import subprocess
+import threading
 import sys
 from pathlib import Path
 
@@ -64,7 +65,10 @@ class Api:
         self._release = None
         self._update = {"state": "", "pct": 0}
         from .engine import Engine
+        from .poster import Poster
         self.engine = Engine()
+        self.poster = Poster(self.engine)
+        self._cover = {"busy": False, "msg": "", "cls": "wait", "done": []}
 
     def attach(self, window) -> None:
         self._window = window
@@ -133,8 +137,8 @@ class Api:
                            "total": sum(per_day[day].values())})
 
         if not pages:
-            step = {"n": 1, "title": "Connect your Facebook Pages", "detail": "Open Post to Pages → More → Page setup.",
-                    "go": ["Open Post to Pages", "post"], "second": None}
+            step = {"n": 1, "title": "Connect your Facebook Pages", "detail": "Paste your token in Settings and press Connect.",
+                    "go": ["Open Settings", "settings"], "second": None}
         elif not active or not active["videos"]:
             step = {"n": 1, "title": "Get today's videos",
                     "detail": f"{active['name'] if active else 'This Page'}'s folder has no videos yet. "
@@ -274,6 +278,225 @@ class Api:
         self.save_settings({"auto_scan": bool(on)})
         self.engine.reload_settings()
         return self.engine.state()
+
+    # --------------------------------------------------------- post to pages
+
+    def p_state(self) -> dict:
+        return self.poster.state()
+
+    def p_pick_sheet(self) -> str:
+        files = self._pick_xlsx(False)
+        return files[0] if files else ""
+
+    def p_pick_folder(self, start: str = "") -> str:
+        return self.pick_folder(start)
+
+    def p_load(self, folder: str, sheet: str, template: str) -> dict:
+        return self.poster.load(folder, sheet, template)
+
+    def p_caption(self, index: int, text: str) -> dict:
+        return self.poster.set_caption(index, text)
+
+    def p_start(self, delay: int, comment: bool, force: bool = False) -> dict:
+        return self.poster.start(delay, comment, force)
+
+    def p_stop(self) -> dict:
+        return self.poster.stop()
+
+    def p_fix_ids(self) -> dict:
+        return self.poster.fix_post_ids()
+
+    def p_ads(self, account: str) -> dict:
+        r = self.poster.ads_rows(account)
+        if r["text"]:
+            self.copy(r["text"])
+        return {**self.poster.state(), "copied": r["count"]}
+
+    def p_ids(self) -> dict:
+        r = self.poster.post_ids()
+        if r["text"]:
+            self.copy(r["text"])
+        return {**self.poster.state(), "copied": r["count"]}
+
+    def p_update_plan(self, day: str = "") -> dict:
+        return self.poster.update_links_plan(day)
+
+    def p_update_run(self) -> dict:
+        return self.poster.update_links_run()
+
+    def p_delete_find(self, day: str) -> dict:
+        sheet = self.p_pick_sheet()
+        if not sheet:
+            return {"ok": False}
+        return self.poster.delete_find(sheet, day)
+
+    def p_delete_run(self) -> dict:
+        return self.poster.delete_run()
+
+    def p_connect(self, token: str) -> dict:
+        r = self.poster.connect(token)
+        self.engine.reload_settings()
+        return r
+
+    def p_remove_page(self, page_id: str) -> dict:
+        return self.poster.remove_page(page_id)
+
+    def open_url(self, url: str) -> bool:
+        if str(url).startswith("https://"):
+            import webbrowser
+            webbrowser.open(url)
+            return True
+        return False
+
+    # ----------------------------------------------------------------- tools
+
+    def t_check(self, text: str, page_id: str = "") -> dict:
+        """Post IDs -> full IDs + links, each checked on Facebook with its own Page's token."""
+        s = self.settings = Settings.load()
+        page = "".join(ch for ch in str(page_id or s.fb_page_id) if ch.isdigit())
+        tokens = {p["id"]: p.get("token", "") for p in s.fb_pages if p.get("token")}
+        rows, bad = [], 0
+        for n, line in enumerate([l.strip() for l in str(text).splitlines() if l.strip()], 1):
+            pid, post = facebook.split_id(line, page)
+            if not pid or not post:
+                bad += 1
+                continue
+            rows.append({"n": n, "page_id": pid, "post_id": post, "full": f"{pid}_{post}",
+                         "url": facebook.post_url(pid, post), "ok": None, "text": ""})
+        if not s.fb_token and not tokens:
+            return {"rows": rows, "msg": "Connect your Page first (Settings).", "bad": bad}
+        clients: dict = {}
+        found = 0
+        for r in rows:
+            token = tokens.get(r["page_id"], s.fb_token)
+            client = clients.setdefault(token, facebook.FacebookClient(token, r["page_id"]))
+            try:
+                link = client.check_post(r["page_id"], r["post_id"])
+                r.update(ok=True, text="✓ Found", url=link or r["url"])
+                found += 1
+                continue
+            except facebook.FacebookError as exc:
+                message = str(exc)
+            try:
+                real = facebook.split_id(client.find_post_id(r["post_id"], attempts=3))[1]
+            except facebook.FacebookError:
+                real = ""
+            if real:
+                found += 1
+                r.update(ok=True, post_id=real, full=f"{r['page_id']}_{real}",
+                         url=facebook.post_url(r["page_id"], real), text="✓ Fixed (was a video ID)")
+            else:
+                r.update(ok=False, text=f"✕ {message}")
+        missing = len(rows) - found
+        return {"rows": rows, "bad": bad, "msg": f"{found} of {len(rows)} posts found on Facebook."
+                + (f" {missing} not found: check those IDs." if missing else " All good ✓")}
+
+    def t_posted_ids(self) -> str:
+        return "\n".join(facebook.split_id(j.post_id)[1] for j in self.poster.jobs if j.post_id)
+
+    def t_posts(self, day: str, page_id: str = "", sheet: str = "") -> dict:
+        """Every post on a Page on one day (oldest first); with an Excel: in its row order, by link."""
+        import re
+        from ..products import excel
+        from ..products.subid import shop_from_subid
+        s = self.settings = Settings.load()
+        try:
+            when = dt.date.fromisoformat(str(day).strip())
+        except ValueError:
+            return {"ok": False, "msg": "Type the date like 2026-12-11."}
+        page = "".join(ch for ch in str(page_id or s.fb_page_id) if ch.isdigit())
+        token = next((p.get("token") for p in s.fb_pages if p.get("id") == page and p.get("token")), None) or s.fb_token
+        if not token or not page:
+            return {"ok": False, "msg": "Connect your Page first (Settings)."}
+        try:
+            posts = facebook.FacebookClient(token, page).posts_on_day(page, when)
+        except facebook.FacebookError as exc:
+            return {"ok": False, "msg": f"Couldn't get the posts: {exc}"}
+
+        def key(url: str) -> str:
+            return url.strip().rstrip("/").split("?")[0].lower().replace("http://", "https://")
+
+        out = []
+        if sheet:
+            try:
+                rows = excel.read_rows(Path(sheet))
+            except Exception as exc:
+                return {"ok": False, "msg": f"Couldn't read the Excel file: {exc}"}
+            by_link: dict = {}
+            for post in posts:
+                for url in re.findall(r"https?://\S+", post["message"]):
+                    by_link.setdefault(key(url), post)
+            for link, sub_id in rows:
+                post = by_link.get(key(link)) if link else None
+                out.append({**post, "sub_id": sub_id} if post else
+                           {"id": "", "time": "", "link": "", "sub_id": sub_id,
+                            "message": f"NOT FOUND · {link or '(no link)'}\n{sub_id}"})
+        else:
+            out = [dict(p) for p in posts]
+        rows_out = []
+        for p in out:
+            pid, post = facebook.split_id(p.get("id", "")) if p.get("id") else ("", "")
+            shop = re.search(r"https?://\S+", p.get("message", ""))
+            rows_out.append({"id": p.get("id", ""), "time": p.get("time", ""), "link": p.get("link", ""),
+                             "message": p.get("message", ""), "sub_id": p.get("sub_id", ""),
+                             "shop": shop_from_subid(p.get("sub_id", "")),
+                             "has_link": "http" in p.get("message", "").lower(),
+                             "url": (p.get("link") or facebook.post_url(pid, post)) if p.get("id") else "",
+                             "shop_link": shop.group(0) if shop else ""})
+        return {"ok": True, "posts": rows_out, "excel": bool(sheet)}
+
+    def v_load(self, folder: str = "") -> dict:
+        from ..products import cover
+        path = Path(folder or self.engine.settings.output_dir)
+        videos = facebook.video_files(path) if path.is_dir() else []
+        return {"folder": str(path), "videos": [{"path": str(v), "name": v.name,
+                                                  "covered": (path / cover.ORIGINALS / v.name).exists()} for v in videos]}
+
+    def v_frame(self, video: str) -> str:
+        import tempfile
+        from ..products import cover
+        try:
+            out = cover.frame(Path(video), Path(tempfile.gettempdir()) / f"fba-cover-{Path(video).stem}.png")
+            return _data_uri(out)
+        except Exception as exc:
+            self._cover["msg"], self._cover["cls"] = str(exc), "bad"
+            return ""
+
+    def v_cover(self, videos: list, boxes: list, style: str) -> dict:
+        from ..products import cover
+        if self._cover["busy"]:
+            return self._cover
+        if not videos:
+            return {**self._cover, "msg": "Load a folder first.", "cls": "bad"}
+        if not boxes:
+            return {**self._cover, "msg": "Drag a box over the mark first.", "cls": "bad"}
+        shapes = [cover.Box(float(b["x"]), float(b["y"]), float(b["w"]), float(b["h"])) for b in boxes]
+        style = style if style in cover.STYLES else cover.STYLES[0]
+        self._cover = {"busy": True, "msg": "Starting…", "cls": "run", "done": []}
+
+        def work() -> None:
+            failed = 0
+            for n, video in enumerate(videos, 1):
+                self._cover["msg"] = f"Covering {n}/{len(videos)}: {Path(video).name}…"
+                try:
+                    cover.cover(Path(video), shapes, style)
+                    self._cover["done"].append(video)
+                except Exception as exc:
+                    failed += 1
+                    self._cover["msg"] = f"{Path(video).name}: {exc}"
+            self._cover.update(busy=False, cls="bad" if failed else "ok",
+                               msg=f"Done: {len(videos) - failed} covered" + (f", {failed} failed." if failed else
+                                   '. Originals are in the "originals" folder.'))
+
+        threading.Thread(target=work, daemon=True).start()
+        return self._cover
+
+    def v_status(self) -> dict:
+        return self._cover
+
+    def v_restore(self, video: str) -> bool:
+        from ..products import cover
+        return bool(cover.restore(Path(video)))
 
     # -------------------------------------------------------------- boss file
 

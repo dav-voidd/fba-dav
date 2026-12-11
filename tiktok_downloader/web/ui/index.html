@@ -150,6 +150,26 @@ td .mini{height:28px;padding:0 9px;font-size:12px;border-radius:8px}
 .xbox textarea{height:calc(100vh - 430px);min-height:180px;resize:none;border:1px solid var(--line2);border-radius:10px;padding:10px;font:12px var(--mono);color:var(--text);background:var(--bg);white-space:pre;overflow:auto}
 .xbox .h{display:flex;justify-content:space-between;align-items:center}.xbox .cnt{font-family:var(--mono);font-size:12px;color:var(--muted)}
 .xtools{padding:14px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.chk2{padding:12px 14px}.chk2 .t{font-size:13px;font-weight:600}.chk2 .d{font-size:12px;color:var(--muted);margin-top:3px}
+.tabs{display:flex;gap:4px;padding:10px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.tabs button{height:32px;padding:0 12px;border-radius:8px;border:0;background:#fff;font-size:13px;color:var(--text)}
+.tabs button.on{background:var(--soft2);color:var(--red-text);font-weight:600}
+.tag{font-size:11px;font-weight:700;padding:3px 7px;border-radius:6px}
+.tag.IC{background:#FFE1E7;color:#B00E29}.tag.DT{background:#E3ECFF;color:#1D4ED8}.tag.x{background:#eee;color:#555}
+tr.grp td{background:var(--red);color:#fff;font-weight:700;font-size:12px}
+td textarea.cap{width:100%;min-width:220px;height:64px;border:1px solid transparent;border-radius:7px;background:transparent;font:12px var(--font);color:var(--muted);resize:vertical;padding:4px 6px}
+td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color:var(--text)}
+.darkbar{position:sticky;bottom:0;background:var(--text);color:#fff;border-radius:14px;padding:12px 16px;display:flex;align-items:center;gap:16px}
+.dprog{height:6px;border-radius:3px;background:#4A3A40;margin-top:6px;overflow:hidden}.dprog i{display:block;height:6px;border-radius:3px;background:#FF6B81;width:0}
+.btn.ghostd{background:transparent;color:#fff;border-color:#6E5A61}
+.menu-pop{position:absolute;top:44px;right:150px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.1);padding:6px;display:flex;flex-direction:column;z-index:10;min-width:260px}
+.menu-pop[hidden]{display:none}
+.menu-pop button{border:0;background:none;text-align:left;padding:9px 12px;border-radius:8px;font-size:13px}
+.menu-pop button:hover{background:var(--soft)}.menu-pop hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.vitem{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 14px;font:12px var(--mono);border-top:1px solid #FBEDEF}
+.vitem.on{background:var(--soft2);color:var(--red-text);font-weight:600}
+.vbox{position:absolute;border:3px dashed var(--red);background:rgba(200,16,46,.12)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--text);color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
 .loading{color:var(--muted)}
@@ -171,7 +191,7 @@ td .mini{height:28px;padding:0 9px;font-size:12px;border-radius:8px}
     <button data-go="collect">1 · Collect videos</button>
     <button data-go="subids">2 · Sub IDs & shops</button>
     <button data-go="excel">3 · Boss file</button>
-    <button data-go="post">4 · Post to Pages <span class="ext">↗</span></button>
+    <button data-go="post">4 · Post to Pages</button>
     <button data-go="report">5 · Report & pay</button>
     <div class="sec">TOOLS</div>
     <button class="tool" data-go="cover">Cover a name / logo</button>
@@ -244,14 +264,14 @@ td .mini{height:28px;padding:0 9px;font-size:12px;border-radius:8px}
     <div class="side-col">
       <section class="card toolcard">
         <div class="ttl">Ads sheet &amp; post IDs</div>
-        <div class="tx">Copying the ads-sheet rows needs the list you posted, so it opens in Post to Pages.</div>
-        <button class="btn primary" data-go="post">Open Post to Pages ↗</button>
+        <div class="tx">Copy the ads-sheet rows and post IDs from the list you posted, in Post to Pages.</div>
+        <button class="btn primary" data-go="post">Open Post to Pages</button>
       </section>
       <section class="card toolcard">
         <div class="ttl">Also here</div>
-        <button class="btn" data-go="postids">Post IDs by date ↗</button>
-        <button class="btn" data-go="reels">Reel links by date ↗</button>
-        <button class="btn" data-go="check">Check posts ↗</button>
+        <button class="btn" data-go="postids">Post IDs by date</button>
+        <button class="btn" data-go="reels">Reel links by date</button>
+        <button class="btn" data-go="check">Check posts</button>
       </section>
     </div>
   </div>
@@ -367,6 +387,91 @@ td .mini{height:28px;padding:0 9px;font-size:12px;border-radius:8px}
   </section>
 </main>
 
+<main id="view-post" hidden>
+  <header class="top">
+    <div><div class="sub" id="p-sub">Step 4</div><h1>Post to Pages</h1></div>
+    <div class="row" style="gap:8px;position:relative">
+      <button class="btn" id="p-more">More ▾</button>
+      <div class="menu-pop" id="p-menu" hidden>
+        <button data-act="ids">Copy post IDs only</button>
+        <button data-act="fix">Fix missing post IDs</button>
+        <hr>
+        <button data-act="update">✎ Update links on posted Reels</button>
+        <button data-act="delete">🗑 Delete a wrong batch…</button>
+      </div>
+      <button class="btn" id="p-ads">📋 Copy for ads sheet</button>
+    </div>
+  </header>
+  <section class="card set" style="gap:10px">
+    <div class="field"><label>Videos folder</label><div class="fold"><span class="p" id="p-folder"></span><button class="btn" id="p-pickf">Choose</button></div></div>
+    <div class="field"><label>Converted links file</label><div class="fold"><span class="p" id="p-sheet">none yet</span><button class="btn" id="p-picks">Choose</button></div></div>
+    <div class="field"><label for="p-template">Caption</label><textarea class="t" id="p-template" style="height:56px"></textarea></div>
+    <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap">
+      <button class="btn primary" id="p-load" style="height:38px">Load videos + links</button>
+      <label class="chk"><input type="checkbox" id="p-comment" checked> Comment the caption on each post</label>
+      <span class="chk">Wait between posts <input class="t" id="p-delay" type="number" min="0" style="width:70px;height:32px"> s</span>
+      <span class="sub">{link} and {product} get filled in</span>
+    </div>
+  </section>
+  <div class="grid4" id="p-checks"></div>
+  <section class="card list" style="flex:none">
+    <div class="tabs" id="p-tabs"></div>
+    <div class="tbl" style="max-height:none"><table><thead><tr><th>Page</th><th>Video</th><th>Sub ID · check</th><th>Caption</th><th style="text-align:right">Post</th></tr></thead><tbody id="p-rows"></tbody></table></div>
+  </section>
+  <footer class="darkbar">
+    <div style="flex:1;min-width:0"><div id="p-status" style="font-size:13px">…</div><div class="dprog"><i id="p-prog"></i></div></div>
+    <button class="btn ghostd" id="p-stop" hidden>Stop</button>
+    <button class="btn primary big" id="p-start">Start posting</button>
+  </footer>
+</main>
+
+<main id="view-check" hidden>
+  <header class="top"><div><div class="sub">Tools</div><h1>Check posts</h1></div>
+    <div class="row" style="gap:8px"><button class="btn" id="k-copy">Copy full IDs</button><button class="btn primary" id="k-go">Check on Facebook</button></div></header>
+  <section class="card set">
+    <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
+      <span class="lbl">PAGE ID</span><input class="t" id="k-page" style="width:200px;font-family:var(--mono)">
+      <button class="btn" id="k-paste" style="height:34px">Paste</button><button class="btn" id="k-posted" style="height:34px">Use posted IDs</button>
+      <span class="sub">One post ID (or pageid_postid) per line</span>
+    </div>
+    <textarea class="t" id="k-text" style="height:120px"></textarea>
+  </section>
+  <div class="statusline" id="k-statusline"><span id="k-status"></span></div>
+  <section class="card list"><div class="tbl"><table><thead><tr><th>#</th><th>Full ID</th><th>Link</th><th style="text-align:right">Result</th><th></th></tr></thead><tbody id="k-rows"></tbody></table></div></section>
+</main>
+
+<main id="view-postids" hidden>
+  <header class="top"><div><div class="sub">Tools</div><h1 id="d-title">Post IDs by date</h1></div>
+    <button class="btn primary" id="d-copy" disabled>Copy all</button></header>
+  <section class="card opts">
+    <div class="grp"><span class="lbl">DATE</span><input class="t" id="d-date" type="date" style="width:160px"><button class="linkish" id="d-yest">Yesterday</button><button class="linkish" id="d-today">Today</button></div>
+    <div class="grp"><span class="lbl">PAGE</span><div class="seg2" id="d-pages"></div></div>
+    <div class="grp"><span class="lbl">EXCEL</span><span class="sub" id="d-excel">optional: puts them in Excel row order</span><button class="linkish" id="d-pick">Choose</button><button class="linkish" id="d-noxl" hidden>✕</button></div>
+    <label class="chk"><input type="checkbox" id="d-only" checked> Only posts with a link</label>
+    <div class="grp" id="d-filters"><input class="t" id="d-search" placeholder="Search caption / sub ID" style="width:200px"><label class="chk"><input type="checkbox" id="d-shops"> Only with a shop name</label></div>
+    <button class="btn primary" id="d-get" style="height:34px">Get posts</button>
+  </section>
+  <div class="statusline" id="d-statusline"><span id="d-status"></span></div>
+  <section class="card list"><div class="tbl"><table><thead><tr><th>#</th><th>Time</th><th id="d-col">Post ID</th><th>Caption</th><th></th></tr></thead><tbody id="d-rows"></tbody></table></div></section>
+</main>
+
+<main id="view-cover" hidden>
+  <header class="top"><div><div class="sub">Tools · blur, pixelate or block a name / logo you drew a box over</div><h1>Cover a name / logo</h1></div>
+    <div class="row" style="gap:8px"><button class="btn" id="v-one">Cover this video</button><button class="btn primary" id="v-all">Cover all videos</button></div></header>
+  <section class="card opts">
+    <div class="grp"><span class="lbl">FOLDER</span><span class="sub" id="v-folder" style="font-family:var(--mono)"></span><button class="linkish" id="v-pick">Choose</button></div>
+    <div class="grp"><span class="lbl">STYLE</span><div class="seg2" id="v-style"><button data-s="Blur" class="on">Blur</button><button data-s="Pixelate">Pixelate</button><button data-s="Solid box">Solid box</button></div></div>
+    <button class="linkish" id="v-clear">Clear boxes</button><button class="linkish" id="v-restore">Restore original</button>
+  </section>
+  <div class="statusline" id="v-statusline"><span id="v-status">Pick a video, then drag a box over the shop name or logo. The same boxes are used for every video.</span></div>
+  <div class="panel">
+    <section class="card list" style="max-width:340px"><div class="tbl" id="v-list" style="max-height:calc(100vh - 300px)"></div></section>
+    <section class="card" style="padding:14px;display:flex;justify-content:center;flex:1">
+      <div id="v-stage" style="position:relative;user-select:none;cursor:crosshair"><img id="v-img" alt="" style="display:block;max-height:calc(100vh - 330px);max-width:100%"></div>
+    </section>
+  </div>
+</main>
+
 <main id="view-settings" hidden>
   <header class="top"><div><div class="sub">Saved right away · shared with the classic window</div><h1>Settings</h1></div></header>
 
@@ -377,8 +482,9 @@ td .mini{height:28px;padding:0 9px;font-size:12px;border-radius:8px}
       <div id="s-pages"></div>
     </div>
     <div class="row" style="align-items:center;gap:10px">
-      <button class="btn" data-go="post" style="height:36px">Add or reconnect a Page ↗</button>
-      <span class="hint">Tokens are set up in Post to Pages → More → Page setup.</span>
+      <input class="t" id="s-token" type="password" placeholder="Paste a long-lived user token to add or reconnect Pages" style="max-width:420px">
+      <button class="btn primary" id="s-connect" style="height:36px">Connect</button>
+      <button class="linkish" id="s-guide">How to get it</button>
     </div>
   </section>
 
@@ -417,7 +523,8 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let api = null, info = null, week = null, weekOffset = 0, view = 'today';
 let both = false;
-const VIEWS = ['today', 'collect', 'subids', 'excel', 'report', 'settings'];
+const VIEWS = ['today', 'collect', 'subids', 'excel', 'post', 'report', 'settings', 'check', 'postids', 'cover'];
+let dMode = 'postids';
 try { both = localStorage.getItem('fba-both') === '1'; } catch (e) { /* storage off: start on one Page */ }
 
 function toast(text) {
@@ -426,12 +533,16 @@ function toast(text) {
 }
 
 function go(where) {
+  if (where === 'reels' || where === 'postids') { dMode = where; where = 'postids'; setTimeout(dSetup, 0); }
   if (where === 'gdrive') where = 'collect';   // Drive links go in the Collect box now
   if (VIEWS.includes(where)) {
     view = where;
     VIEWS.forEach((v) => $('view-' + v).hidden = v !== where);
     if (where === 'collect' || where === 'subids') { pollList(true); }
     if (where === 'excel') loadExcel();
+    if (where === 'post') pollPost(true);
+    if (where === 'check') loadCheck();
+    if (where === 'cover') loadCover();
     if (where === 'settings') loadSettings();
     document.querySelectorAll('.menu button').forEach((b) => b.classList.toggle('on', b.dataset.go === where));
     document.querySelector('.setbtn').classList.toggle('on', where === 'settings');
@@ -439,8 +550,7 @@ function go(where) {
     if (where === 'report' && !week) loadWeek(0);
     return;
   }
-  api.open_classic(where);
-  toast('Opening in the classic window…');
+  api.log('unknown screen: ' + where);
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-go]');
@@ -517,7 +627,7 @@ async function loadToday() {
       <div style="display:flex;flex-direction:column;gap:8px">
         ${bar('Videos in folder', p.videos, p.videos)}${bar('Sub IDs saved', p.subids, p.videos)}${bar('With shop', p.shops, p.videos)}${bar('Posted today', p.posted_today, p.videos)}
       </div>
-    </section>`).join('') || '<div class="card pg"><div class="d">Connect your Facebook Pages in Post to Pages → More → Page setup.</div></div>';
+    </section>`).join('') || '<div class="card pg"><div class="d">Connect your Facebook Pages in ⚙ Settings.</div></div>';
 
   $('recent').classList.remove('loading');
   $('recent').innerHTML = t.recent.map((r) => `<div class="r"><span class="day">${esc(r.day)}</span><span class="p">${Object.entries(r.parts).map(([k, n]) => `${esc(k)} ${n}`).join(' · ')}</span><span class="n">${r.total}</span></div>`).join('')
@@ -792,6 +902,223 @@ $('x-split').onclick = async () => xTool(await api.x_split());
 $('x-short').onclick = async () => { $('x-tool').textContent = await api.x_shortener(); $('x-tool').className = 'ok'; };
 $('x-tfolder').onclick = () => xFolder && api.open_path(xFolder);
 
+/* ---------------- post to pages */
+let ps = null, pTab = 'all', pTimer = null, pLastKey = '';
+async function pollPost(force) {
+  clearTimeout(pTimer);
+  if (view !== 'post') return;
+  try { ps = await api.p_state(); renderPost(force); } catch (e) { api.log('post poll: ' + e); }
+  pTimer = setTimeout(() => pollPost(false), ps && ps.running ? 800 : 2500);
+}
+function renderPost(force) {
+  const s = ps; if (!s) return;
+  const name = (s.sheet || '').split(/[\\/]/).pop();
+  $('p-sub').textContent = `Step 4 · ${name || 'no links file yet'}${s.total ? ` · ${s.total} rows` : ''}`;
+  $('p-folder').textContent = s.folder || '—'; $('p-folder').title = s.folder || '';
+  $('p-sheet').textContent = s.sheet || 'none yet'; $('p-sheet').title = s.sheet || '';
+  if (document.activeElement !== $('p-template') && force) $('p-template').value = s.template;
+  if (document.activeElement !== $('p-delay') && force) $('p-delay').value = s.delay;
+  $('p-status').textContent = s.status;
+  $('p-status').style.color = s.cls === 'bad' ? '#FF9AA8' : s.cls === 'warn' ? '#FFD08A' : '#fff';
+  const frac = s.running || s.done ? s.done / Math.max(1, s.total) : s.ready / Math.max(1, s.total);
+  $('p-prog').style.width = `${Math.round(frac * 100)}%`;
+  $('p-start').textContent = s.running ? 'Posting…' : (s.total ? `Start posting ${s.total - s.done}` : 'Start posting');
+  $('p-start').disabled = s.running || !s.total || s.done === s.total;
+  $('p-stop').hidden = !s.running;
+  $('p-ads').disabled = !s.done;
+  // the 4 safety cards
+  const converted = !!s.total, posted = s.rows.filter((r) => r.text.includes('Posted earlier')).length;
+  const ok = s.rows.filter((r) => r.match_cls === 'ok').length, maybe = s.rows.filter((r) => r.match_cls === 'warn').length,
+        bad = s.rows.filter((r) => r.match_cls === 'bad').length, unk = s.rows.filter((r) => r.match_cls === 'wait').length;
+  const noLink = s.rows.filter((r) => !r.link).length;
+  const card = (mark, cls, t, d) => `<div class="card chk2"><div class="t ${cls}">${mark} ${t}</div><div class="d">${d}</div></div>`;
+  $('p-checks').innerHTML = !s.total ? '' :
+    card(converted ? '✓' : '✕', converted ? 'ok' : 'bad', 'Converted file', noLink ? `${noLink} row(s) without a converted link (won't post)` : 'Convert Link column found') +
+    card('✓', 'ok', 'Folders found', s.groups.length ? s.groups.map((g) => esc(g.text.split(' (')[0])).join(' · ') : `${s.total} videos`) +
+    card(bad ? '!' : '✓', bad ? 'bad' : (maybe || unk ? 'warn' : 'ok'), 'Order check', `${ok} match${maybe ? ` · ${maybe} probably` : ''}${bad ? ` · ${bad} wrong` : ''}${unk ? ` · ${unk} can't check` : ''}`) +
+    card('✓', 'ok', 'Not posted twice', posted ? `${posted} already posted (skipped)` : '0 already in the log');
+  // tabs
+  const codes = [...new Set(s.rows.map((r) => r.code).filter(Boolean))];
+  const needs = s.rows.filter((r) => r.match_cls === 'bad' || r.cls === 'bad' || r.cls === 'warn').length;
+  const tabs = [['all', `All ${s.total}`], ...codes.map((c) => [c, `${c} · ${s.rows.find((r) => r.code === c).page || c} ${s.rows.filter((r) => r.code === c).length}`]), ['needs', `Needs a look ${needs}`]];
+  $('p-tabs').innerHTML = s.total ? tabs.map(([k, t]) => `<button data-tab="${esc(k)}" class="${pTab === k ? 'on' : ''}">${esc(t)}</button>`).join('') : '';
+  const key = JSON.stringify([s.rows.map((r) => [r.text, r.match, r.url, r.caption]), pTab]);
+  const editing = document.activeElement && document.activeElement.classList.contains('cap');
+  if (key === pLastKey || (editing && !force)) return;
+  pLastKey = key;
+  const show = s.rows.filter((r) => pTab === 'all' || (pTab === 'needs' ? (r.match_cls === 'bad' || r.cls === 'bad' || r.cls === 'warn') : r.code === pTab));
+  const groupAt = Object.fromEntries(s.groups.map((g) => [g.at, g.text]));
+  $('p-rows').innerHTML = show.map((r) => (pTab === 'all' && groupAt[r.i] ? `<tr class="grp"><td colspan="5">${esc(groupAt[r.i])}</td></tr>` : '') + `<tr>
+      <td><span class="tag ${r.code === 'IC' || r.code === 'DT' ? r.code : 'x'}">${esc(r.code || '—')}</span></td>
+      <td style="font-family:var(--mono);font-size:12px">${esc(r.video)}</td>
+      <td style="font-size:12px"><div class="sid" style="font-family:var(--mono)">${esc(r.sub_id || '—')}</div><div class="${r.match_cls}">${esc(r.match)}</div></td>
+      <td><textarea class="cap" data-i="${r.i}" ${r.state === 'done' || s.running ? 'readonly' : ''}>${esc(r.caption)}</textarea></td>
+      <td class="st ${r.cls}" style="white-space:normal;max-width:240px">${esc(r.text)}${r.url ? ` <button class="btn mini" data-url="${esc(r.url)}">Check ↗</button>` : ''}</td></tr>`).join('')
+    || `<tr><td colspan="5" class="sub" style="padding:20px">${s.total ? 'Nothing in this filter.' : 'Choose the converted links file from your boss, then Load videos + links.'}</td></tr>`;
+}
+$('p-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { pTab = b.dataset.tab; pLastKey = ''; renderPost(true); } });
+$('p-rows').addEventListener('click', (e) => { const b = e.target.closest('[data-url]'); if (b) api.open_url(b.dataset.url); });
+$('p-rows').addEventListener('change', async (e) => { if (e.target.classList.contains('cap')) { ps = await api.p_caption(parseInt(e.target.dataset.i, 10), e.target.value); renderPost(); } });
+$('p-pickf').onclick = async () => { const f = await api.p_pick_folder(ps ? ps.folder : ''); if (f) { ps.folder = f; renderPost(); } };
+$('p-picks').onclick = async () => { const f = await api.p_pick_sheet(); if (f) { ps.sheet = f; renderPost(); } };
+$('p-load').onclick = async () => { ps = await api.p_load(ps.folder, ps.sheet, $('p-template').value); pTab = 'all'; pLastKey = ''; renderPost(true); pollPost(false); };
+$('p-start').onclick = async () => {
+  let r = await api.p_start(parseInt($('p-delay').value || '0', 10), $('p-comment').checked, false);
+  if (r.confirm_short && confirm(r.status + '\n\nPost anyway?')) r = await api.p_start(parseInt($('p-delay').value || '0', 10), $('p-comment').checked, true);
+  ps = r; pLastKey = ''; renderPost(); pollPost(false);
+};
+$('p-stop').onclick = async () => { ps = await api.p_stop(); renderPost(); };
+$('p-ads').onclick = async () => {
+  const acc = prompt('Ad account label:', ps.ad_account || 'ad account 4'); if (acc === null) return;
+  ps = await api.p_ads(acc); renderPost(); if (ps.copied) toast(`Copied ${ps.copied} rows for the ads sheet`);
+};
+$('p-more').onclick = (e) => { e.stopPropagation(); $('p-menu').hidden = !$('p-menu').hidden; };
+document.addEventListener('click', () => { $('p-menu').hidden = true; });
+$('p-menu').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  $('p-menu').hidden = true;
+  const act = b.dataset.act;
+  if (act === 'ids') { ps = await api.p_ids(); renderPost(); if (ps.copied) toast(`Copied ${ps.copied} post IDs`); }
+  if (act === 'fix') { ps = await api.p_fix_ids(); renderPost(); pollPost(false); }
+  if (act === 'update') {
+    let plan = await api.p_update_plan('');
+    if (plan.need_day) { const day = prompt('Which day were they posted? (YYYY-MM-DD)', new Date().toISOString().slice(0, 10)); if (!day) return; plan = await api.p_update_plan(day); }
+    if (plan.ok && confirm(plan.ask)) { ps = await api.p_update_run(); pollPost(false); } else { ps = await api.p_state(); renderPost(); }
+  }
+  if (act === 'delete') {
+    const day = prompt('Pick the Excel of the WRONG posts next.\n\nWhich day were they posted? (YYYY-MM-DD)', new Date().toISOString().slice(0, 10)); if (!day) return;
+    const plan = await api.p_delete_find(day);
+    if (plan.ok && confirm(plan.ask)) { ps = await api.p_delete_run(); pollPost(false); } else { ps = await api.p_state(); renderPost(); }
+  }
+});
+
+/* ---------------- tools: check posts */
+let kRows = [];
+async function loadCheck() { if (!$('k-page').value) { const st = await api.get_settings(); $('k-page').value = st.active || ''; } }
+$('k-paste').onclick = async () => { $('k-text').value = (await api.read_clipboard()).trim(); };
+$('k-posted').onclick = async () => { const t = await api.t_posted_ids(); if (t) $('k-text').value = t; else toast('Nothing posted yet in Post to Pages'); };
+function renderCheck() {
+  $('k-rows').innerHTML = kRows.map((r) => `<tr><td class="n">${r.n}</td><td class="sid" style="font-family:var(--mono)">${esc(r.full)}</td>
+    <td><a href="#" data-url="${esc(r.url)}" style="color:var(--blue);font-size:12px">${esc(r.url)}</a></td>
+    <td class="st ${r.ok === true ? 'ok' : r.ok === false ? 'bad' : 'wait'}" style="white-space:normal;max-width:280px">${esc(r.text)}</td>
+    <td><button class="btn mini" data-copy="${esc(r.full)}">Copy</button></td></tr>`).join('');
+}
+$('k-go').onclick = async () => {
+  $('k-go').disabled = true; $('k-go').textContent = 'Checking…'; $('k-status').textContent = 'Checking on Facebook…';
+  const r = await api.t_check($('k-text').value, $('k-page').value);
+  kRows = r.rows; renderCheck(); $('k-status').textContent = r.msg + (r.bad ? ` ${r.bad} line(s) skipped.` : '');
+  $('k-go').disabled = false; $('k-go').textContent = 'Check on Facebook';
+};
+$('k-copy').onclick = async () => { if (kRows.length && await api.copy(kRows.map((r) => r.full).join('\n'))) toast(`Copied ${kRows.length} full IDs`); };
+$('k-rows').addEventListener('click', async (e) => {
+  const a = e.target.closest('[data-url]'); if (a) { e.preventDefault(); api.open_url(a.dataset.url); return; }
+  const c = e.target.closest('[data-copy]'); if (c && await api.copy(c.dataset.copy)) toast(`Copied ${c.dataset.copy}`);
+});
+
+/* ---------------- tools: post IDs / reel links by date */
+let dPosts = [], dSheet = '', dPage = '', dShown = [];
+function dSetup() {
+  const reels = dMode === 'reels';
+  $('d-title').textContent = reels ? 'Reel links by date' : 'Post IDs by date';
+  $('d-col').textContent = reels ? 'Reel link' : 'Post ID';
+  $('d-copy').textContent = reels ? 'Copy all reel links' : 'Copy all post IDs';
+  $('d-filters').hidden = !reels;
+  document.querySelectorAll('.menu button').forEach((b) => b.classList.toggle('on', b.dataset.go === dMode));
+  if (!$('d-date').value) $('d-date').value = new Date().toISOString().slice(0, 10);
+  if (!dPage) dPage = info.active;
+  $('d-pages').innerHTML = info.pages.map((p) => `<button data-p="${esc(p.id)}" class="${p.id === dPage ? 'on' : ''}">${esc(p.code || p.name)}</button>`).join('');
+  dRender();
+}
+$('d-pages').addEventListener('click', (e) => { const b = e.target.closest('[data-p]'); if (b) { dPage = b.dataset.p; dSetup(); } });
+const dayOff = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+$('d-yest').onclick = () => { $('d-date').value = dayOff(-1); };
+$('d-today').onclick = () => { $('d-date').value = dayOff(0); };
+$('d-pick').onclick = async () => { const f = await api.p_pick_sheet(); if (f) { dSheet = f; $('d-excel').textContent = f.split(/[\\/]/).pop(); $('d-noxl').hidden = false; } };
+$('d-noxl').onclick = () => { dSheet = ''; $('d-excel').textContent = 'optional: puts them in Excel row order'; $('d-noxl').hidden = true; };
+$('d-get').onclick = async () => {
+  $('d-get').disabled = true; $('d-status').textContent = 'Asking Facebook for every post on that day…';
+  const r = await api.t_posts($('d-date').value, dPage, dSheet);
+  $('d-get').disabled = false;
+  if (!r.ok) { $('d-status').textContent = r.msg; $('d-statusline').classList.add('err'); return; }
+  $('d-statusline').classList.remove('err');
+  dPosts = r.posts; dRender();
+};
+['d-only', 'd-shops'].forEach((id) => $(id).addEventListener('change', dRender));
+$('d-search').addEventListener('input', dRender);
+function dRender() {
+  const reels = dMode === 'reels';
+  let posts = dSheet ? dPosts : ($('d-only').checked ? dPosts.filter((p) => p.has_link) : dPosts);
+  if (reels) {
+    if ($('d-shops').checked) posts = posts.filter((p) => p.shop);
+    const q = $('d-search').value.trim().toLowerCase();
+    if (q) posts = posts.filter((p) => (p.message + ' ' + p.sub_id).toLowerCase().includes(q));
+  }
+  dShown = posts;
+  $('d-copy').disabled = !posts.length;
+  $('d-rows').innerHTML = posts.map((p, i) => `<tr><td class="n">${i + 1}</td><td class="sub">${esc(p.time)}</td>
+    <td class="sid" style="font-family:var(--mono)">${esc(p.id ? (reels ? (p.link || p.id) : p.id) : 'NOT FOUND')}</td>
+    <td style="font-size:12px">${esc((p.message.split('\n')[1] || p.message).slice(0, 70))}${p.sub_id ? ` <span class="sub">· ${esc(p.sub_id)}</span>` : ''}</td>
+    <td style="white-space:nowrap">${p.url ? `<button class="btn mini" data-url="${esc(p.url)}">Check ↗</button>` : ''} ${p.shop_link ? `<button class="btn mini" data-url="${esc(p.shop_link)}">Link ↗</button>` : ''}</td></tr>`).join('');
+  const missing = posts.filter((p) => !p.id).length;
+  if (dPosts.length || dSheet) $('d-status').textContent = dSheet ? `Matched with Excel: ${posts.length - missing} of ${posts.length} rows found, in Excel order.${missing ? ` ⚠ ${missing} not found on this date (blank lines when copied).` : ' ✓'}`
+    : `${posts.length} posts, oldest first.${dPosts.length - posts.length ? ` ${dPosts.length - posts.length} hidden.` : ''}`;
+}
+$('d-rows').addEventListener('click', (e) => { const b = e.target.closest('[data-url]'); if (b) api.open_url(b.dataset.url); });
+$('d-copy').onclick = async () => {
+  const reels = dMode === 'reels';
+  const lines = dShown.map((p) => (p.id ? (reels ? p.link : p.id) : ''));
+  if (await api.copy(lines.join('\n'))) toast(`Copied ${lines.filter(Boolean).length} ${reels ? 'reel links' : 'post IDs'}`);
+};
+
+/* ---------------- tools: cover */
+let vData = null, vCur = null, vBoxes = [], vStyle = 'Blur', vDrag = null, vTimer = null;
+async function loadCover(folder) {
+  vData = await api.v_load(folder || (vData ? vData.folder : ''));
+  $('v-folder').textContent = vData.folder;
+  $('v-list').innerHTML = vData.videos.map((v) => `<button class="vitem ${vCur === v.path ? 'on' : ''}" data-v="${esc(v.path)}">${v.covered ? '✓ ' : ''}${esc(v.name)}</button>`).join('')
+    || '<div class="sub" style="padding:14px">No .mp4 videos in that folder.</div>';
+  if (!vCur && vData.videos.length) showCover(vData.videos[0].path);
+}
+async function showCover(path) {
+  vCur = path;
+  document.querySelectorAll('.vitem').forEach((b) => b.classList.toggle('on', b.dataset.v === path));
+  $('v-img').src = ''; $('v-status').textContent = 'Loading the picture…';
+  $('v-img').src = await api.v_frame(path);
+  $('v-status').textContent = 'Drag a box over the shop name or logo (more boxes are fine).';
+  drawBoxes();
+}
+function drawBoxes() {
+  $('v-stage').querySelectorAll('.vbox').forEach((b) => b.remove());
+  const w = $('v-img').clientWidth, h = $('v-img').clientHeight;
+  vBoxes.forEach((b) => { const d = document.createElement('div'); d.className = 'vbox'; Object.assign(d.style, { left: b.x * w + 'px', top: b.y * h + 'px', width: b.w * w + 'px', height: b.h * h + 'px' }); $('v-stage').appendChild(d); });
+}
+const frac = (e) => { const r = $('v-img').getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))]; };
+$('v-stage').addEventListener('mousedown', (e) => { if (!$('v-img').src) return; e.preventDefault(); vDrag = frac(e); });
+window.addEventListener('mousemove', (e) => {
+  if (!vDrag) return; const [x, y] = frac(e);
+  const box = { x: Math.min(x, vDrag[0]), y: Math.min(y, vDrag[1]), w: Math.abs(x - vDrag[0]), h: Math.abs(y - vDrag[1]) };
+  vBoxes.temp = box; drawBoxes();
+  const w = $('v-img').clientWidth, h = $('v-img').clientHeight, d = document.createElement('div'); d.className = 'vbox';
+  Object.assign(d.style, { left: box.x * w + 'px', top: box.y * h + 'px', width: box.w * w + 'px', height: box.h * h + 'px' }); $('v-stage').appendChild(d);
+});
+window.addEventListener('mouseup', () => { if (!vDrag) return; vDrag = null; const b = vBoxes.temp; delete vBoxes.temp; if (b && b.w > 0.01 && b.h > 0.01) vBoxes.push(b); drawBoxes(); });
+$('v-list').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) showCover(b.dataset.v); });
+$('v-pick').onclick = async () => { const f = await api.pick_folder(vData ? vData.folder : ''); if (f) { vCur = null; loadCover(f); } };
+document.querySelectorAll('#v-style button').forEach((b) => b.onclick = () => { vStyle = b.dataset.s; document.querySelectorAll('#v-style button').forEach((x) => x.classList.toggle('on', x === b)); });
+$('v-clear').onclick = () => { vBoxes = []; drawBoxes(); };
+$('v-restore').onclick = async () => { if (vCur && await api.v_restore(vCur)) { toast('Original restored'); loadCover(); showCover(vCur); } };
+async function runCover(paths) {
+  const r = await api.v_cover(paths, vBoxes.map((b) => ({ x: b.x, y: b.y, w: b.w, h: b.h })), vStyle);
+  $('v-status').textContent = r.msg;
+  clearInterval(vTimer);
+  vTimer = setInterval(async () => {
+    const st = await api.v_status(); $('v-status').textContent = st.msg; $('v-statusline').classList.toggle('err', st.cls === 'bad');
+    if (!st.busy) { clearInterval(vTimer); loadCover(); }
+  }, 800);
+}
+$('v-one').onclick = () => vCur && runCover([vCur]);
+$('v-all').onclick = () => vData && runCover(vData.videos.map((v) => v.path));
+
 /* ---------------- settings */
 let saveTimer = null;
 async function save(data) { await api.save_settings(data); toast('Saved'); }
@@ -804,7 +1131,7 @@ async function loadSettings() {
       <div><span class="nm">${esc(p.name)}</span>${p.id === st.active ? '<span class="act">ACTIVE</span>' : ''}<div class="${p.connected ? 'ok' : 'bad'}">${p.connected ? '✓ connected' : '✕ no token'}</div></div>
       <input class="t code" value="${esc(p.code)}" maxlength="6" aria-label="Sub ID code for ${esc(p.name)}">
       <div class="fold"><span class="p" title="${esc(p.folder)}">${esc(p.folder || 'no folder yet')}</span></div>
-      <div class="fold"><button class="btn pick">Change…</button><button class="btn open" ${p.folder ? '' : 'disabled'}>Open</button></div>
+      <div class="fold"><button class="btn pick">Change…</button><button class="btn open" ${p.folder ? '' : 'disabled'}>Open</button><button class="btn rm" title="Remove this Page">✕</button></div>
     </div>`).join('') || '<div class="hint" style="padding:10px 0">No Pages yet.</div>';
   $('s-pages').querySelectorAll('.prow').forEach((row) => {
     const id = row.dataset.id;
@@ -815,6 +1142,7 @@ async function loadSettings() {
       if (picked) { await save({ pages: [{ id, folder: picked }] }); loadSettings(); refreshInfo(); }
     };
     row.querySelector('.open').onclick = () => api.open_folder(row.querySelector('.p').title);
+    row.querySelector('.rm').onclick = async () => { if (confirm('Remove this Page from the app? (Nothing on Facebook changes.)')) { await api.p_remove_page(id); loadSettings(); refreshInfo(); } };
   });
   $('s-gem').textContent = st.gemini ? `✓ Connected (key ${st.gemini_hint})` : '✕ No key yet — product scan needs one (free).';
   document.querySelectorAll('#s-quality button').forEach((b) => {
@@ -828,6 +1156,13 @@ async function loadSettings() {
   $('s-ad').value = st.ad_account; $('s-ad').oninput = (e) => saveSoon({ ad_account: e.target.value });
   $('s-rate').value = st.rate; $('s-rate').oninput = (e) => e.target.value !== '' && saveSoon({ rate: parseInt(e.target.value, 10) });
 }
+$('s-connect').onclick = async () => {
+  const t = $('s-token').value.trim(); if (!t) return;
+  $('s-connect').disabled = true;
+  const r = await api.p_connect(t); $('s-connect').disabled = false; $('s-token').value = '';
+  toast(r.status); loadSettings(); refreshInfo();
+};
+$('s-guide').onclick = () => { api.open_url('https://developers.facebook.com/tools/explorer/'); alert('Tokens that don\'t expire, for all your Pages at once:\n1) Graph API Explorer → pick your app → User Token with pages_show_list, pages_read_engagement, pages_manage_posts, pages_manage_engagement → Generate Access Token.\n2) Click the blue (i) → Open in Access Token Tool → Extend Access Token → copy the long token.\n3) Paste it here and click Connect.'); };
 $('s-keysave').onclick = async () => {
   const k = $('s-key').value.trim(); if (!k) return;
   await api.set_gemini_key(k); $('s-key').value = ''; toast('Gemini key saved'); loadSettings(); refreshInfo();
