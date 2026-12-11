@@ -104,7 +104,10 @@ class Sidebar(ctk.CTkFrame):
     # ------------------------------------------------------------- page switch
 
     def add_page_switch(self, on_pick: Callable[[str], None]) -> None:
-        self._page_box.pack(side="top", fill="x", padx=12, pady=(4, 4), before=self._nav)
+        # the nav list is a scrollable frame (can't be used with before=), so re-pack it under the Page box
+        self._nav.pack_forget()
+        self._page_box.pack(side="top", fill="x", padx=12, pady=(4, 4))
+        self._nav.pack(side="top", fill="both", expand=True, padx=(8, 4), pady=(4, 0))
         ctk.CTkLabel(self._page_box, text="FACEBOOK PAGE", font=theme.font(10, "bold"),
                      text_color=theme.TEXT_MUTED, anchor="w", height=16).pack(fill="x", padx=10, pady=(8, 2))
         self._page_menu = ctk.CTkOptionMenu(
