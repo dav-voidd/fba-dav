@@ -9,3 +9,4 @@ dist/
 
 push to github.bat
 build.log
+make release.bat
