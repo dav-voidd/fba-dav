@@ -121,7 +121,6 @@ input.t:focus,textarea.t:focus{outline:2px solid var(--soft2);border-color:var(-
   <div class="pagebox">
     <div class="lbl">PAGE</div>
     <div class="seg" id="pages"></div>
-    <div class="pagenote" id="pagenote"></div>
   </div>
   <div class="menu" id="menu">
     <button data-go="today" class="on">Today</button>
@@ -296,7 +295,7 @@ function setBoth(on) {
 
 function renderPages() {
   const box = $('pages'); box.innerHTML = '';
-  if (!info.pages.length) { box.innerHTML = '<button disabled>No Page yet</button>'; $('pagenote').textContent = ''; return; }
+  if (!info.pages.length) { box.innerHTML = '<button disabled>No Page yet</button>'; return; }
   info.pages.forEach((p) => {
     const b = document.createElement('button');
     b.textContent = p.code || p.name.slice(0, 8);
@@ -312,11 +311,7 @@ function renderPages() {
     b.onclick = () => { setBoth(true); renderPages(); loadToday(); toast('Showing both Pages'); };
     box.appendChild(b);
   }
-  const a = info.pages.find((p) => p.id === info.active) || info.pages[0];
-  const folder = (a.folder || '').split(/[\\/]/).pop() || 'no folder';
-  $('pagenote').textContent = both
-    ? `Both Pages · downloads still go to ${a.code || a.name}'s folder · posting sends IC rows to IC and DT rows to DT`
-    : `${a.name} · ${folder}`;
+
 }
 
 async function stickers() {
