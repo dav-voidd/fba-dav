@@ -291,6 +291,19 @@ class Api:
     def p_pick_folder(self, start: str = "") -> str:
         return self.pick_folder(start)
 
+    def p_choose_sheet(self) -> dict:
+        """Post to Pages: pick the converted links file and keep it (the screen refreshes from this)."""
+        files = self._pick_xlsx(False)
+        if files:
+            self.poster.sheet = files[0]
+        return self.poster.state()
+
+    def p_choose_folder(self) -> dict:
+        picked = self.pick_folder(self.poster.folder)
+        if picked:
+            self.poster.folder = picked
+        return self.poster.state()
+
     def p_load(self, folder: str, sheet: str, template: str) -> dict:
         return self.poster.load(folder, sheet, template)
 

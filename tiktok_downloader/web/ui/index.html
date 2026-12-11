@@ -959,8 +959,8 @@ function renderPost(force) {
 $('p-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { pTab = b.dataset.tab; pLastKey = ''; renderPost(true); } });
 $('p-rows').addEventListener('click', (e) => { const b = e.target.closest('[data-url]'); if (b) api.open_url(b.dataset.url); });
 $('p-rows').addEventListener('change', async (e) => { if (e.target.classList.contains('cap')) { ps = await api.p_caption(parseInt(e.target.dataset.i, 10), e.target.value); renderPost(); } });
-$('p-pickf').onclick = async () => { const f = await api.p_pick_folder(ps ? ps.folder : ''); if (f) { ps.folder = f; renderPost(); } };
-$('p-picks').onclick = async () => { const f = await api.p_pick_sheet(); if (f) { ps.sheet = f; renderPost(); } };
+$('p-pickf').onclick = async () => { ps = await api.p_choose_folder(); renderPost(true); };
+$('p-picks').onclick = async () => { ps = await api.p_choose_sheet(); renderPost(true); if (ps.sheet) toast('Links file chosen. Press Load videos + links.'); };
 $('p-load').onclick = async () => { ps = await api.p_load(ps.folder, ps.sheet, $('p-template').value); pTab = 'all'; pLastKey = ''; renderPost(true); pollPost(false); };
 $('p-start').onclick = async () => {
   let r = await api.p_start(parseInt($('p-delay').value || '0', 10), $('p-comment').checked, false);
