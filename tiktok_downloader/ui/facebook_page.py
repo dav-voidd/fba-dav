@@ -191,8 +191,12 @@ class FacebookPage(ctk.CTkFrame):
 
     # ------------------------------------------------------------- helpers
 
+    on_say = None   # the Report page shows these messages too
+
     def _say(self, text: str, color: str = theme.TEXT_MUTED) -> None:
         self._status.configure(text=text, text_color=color)
+        if self.on_say:
+            self.on_say(text, color)
 
     def _job_ready(self, index: int) -> bool:
         """Has a converted link and a product name line in its caption."""

@@ -20,6 +20,7 @@ from ..products.shopee import search_url
 from ..products.subid import date_prefix
 from . import theme
 from .widgets import Eyebrow, GhostButton, PrimaryButton, TextButton
+from .video_preview import VideoPreview
 
 Action = Callable[[], None]
 
@@ -160,11 +161,17 @@ class ProductsWindow(ctk.CTkFrame):
                      font=theme.font(11), text_color=theme.TEXT_FAINT).pack(side="left", padx=12)
 
         # --- rows
-        self._list = ctk.CTkScrollableFrame(self, fg_color=theme.SURFACE, corner_radius=theme.RADIUS_CARD,
+        body = ctk.CTkFrame(self, fg_color="transparent")
+        body.grid(row=4, column=0, sticky="nsew", pady=(0, 12))
+        body.grid_columnconfigure(0, weight=1)
+        body.grid_rowconfigure(0, weight=1)
+        self._list = ctk.CTkScrollableFrame(body, fg_color=theme.SURFACE, corner_radius=theme.RADIUS_CARD,
                                             border_width=1, border_color=theme.BORDER,
                                             scrollbar_button_color=theme.BORDER)
-        self._list.grid(row=4, column=0, sticky="nsew", pady=(0, 12))
+        self._list.grid(row=0, column=0, sticky="nsew")
         self._list.grid_columnconfigure(0, weight=1)
+        self.preview = VideoPreview(body, get_items=self._items)
+        self.preview.grid(row=0, column=1, sticky="n", padx=(12, 0))
         self.refresh()
 
     # ------------------------------------------------------------------ API
@@ -181,6 +188,11 @@ class ProductsWindow(ctk.CTkFrame):
                 row.grid(row=item.index, column=0, sticky="ew", padx=6, pady=3)
             row.render(item, self.subids_ready)
         self.refresh_header()
+        current = self.preview.item
+        if current not in items:
+            self.preview.show(items[0] if items else None)
+        elif current is not None:
+            self.preview.show(current)
 
     def refresh_item(self, item: QueueItem) -> None:
         row = self._rows.get(item.index)
@@ -189,6 +201,8 @@ class ProductsWindow(ctk.CTkFrame):
             return
         row.render(item, self.subids_ready)
         self.refresh_header()
+        if self.preview.item is item:
+            self.preview.show(item)
 
     def set_status(self, text: str) -> None:
         self._status_text = text
@@ -287,6 +301,7 @@ class ProductsWindow(ctk.CTkFrame):
             self.selected.add(index)
         self._last_clicked = index
         self._render_selection()
+        self.preview.show(next((i for i in self._items() if i.index == index), None))
 
     def _toggle_select_all(self) -> None:
         ids = {i.index for i in self._items() if i.product}

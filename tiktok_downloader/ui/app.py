@@ -22,7 +22,10 @@ from ..network import NO_INTERNET, has_internet
 from .. import updates
 from ..products.scanner import Scanner
 from . import theme
-from .panels import Composer, QueuePanel, StatusBar, TopBar
+from .panels import Composer, QueuePanel, StatusBar
+from .sidebar import Sidebar
+from .today_page import TodayPage
+from .report_page import ReportPage
 from .preview import PreviewCard, open_path
 from ..products.subid import assign_subids, date_prefix
 from ..products import scan_memory
@@ -44,8 +47,8 @@ class App(ctk.CTk):
         ctk.set_appearance_mode("light")
         self.title(__app_name__)
         self._set_icon()
-        self.geometry("1180x880")
-        self.minsize(1000, 780)
+        self.geometry("1320x880")
+        self.minsize(1120, 760)
         self.configure(fg_color=theme.BACKGROUND)
 
         self.settings = Settings.load()
@@ -72,25 +75,29 @@ class App(ctk.CTk):
 
     # ---------------------------------------------------------------- layout
 
-    PAGE_COVER = "✂  Cover"
-    PAGE_DOWNLOADER, PAGE_GDRIVE, PAGE_SUBIDS, PAGE_EXCEL, PAGE_FACEBOOK, PAGE_POSTIDS, PAGE_REELS, PAGE_CHECK = (
-        "⬇  Downloader", "☁  GDrive", "🛍  Sub IDs", "📊  Excel", "📘  Facebook", "📋  Post IDs", "🔗  Reel Links",
-        "✅  Checker")
+    PAGE_TODAY, PAGE_REPORT = "⌂   Today", "5   Report & pay"
+    PAGE_DOWNLOADER, PAGE_GDRIVE, PAGE_SUBIDS, PAGE_EXCEL, PAGE_FACEBOOK = (
+        "1   TikTok links", "1   Google Drive", "2   Sub IDs & shops", "3   Boss file (Excel)", "4   Post to Pages")
+    PAGE_POSTIDS, PAGE_REELS, PAGE_CHECK, PAGE_COVER = (
+        "Post IDs by date", "Reel links by date", "Check posts", "Cover a name / logo")
 
     def _build_layout(self) -> None:
-        self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(1, weight=1)
+        self.grid_columnconfigure(1, weight=1)
+        self.grid_rowconfigure(0, weight=1)
         margin, gap = 24, theme.GAP
 
-        self.topbar = TopBar(self)
-        self.topbar.grid(row=0, column=0, sticky="ew", padx=margin, pady=(16, 12))
-        self.topbar.add_tabs([self.PAGE_DOWNLOADER, self.PAGE_GDRIVE, self.PAGE_SUBIDS, self.PAGE_EXCEL,
-                              self.PAGE_FACEBOOK], self.show_page,
-                             more=[self.PAGE_POSTIDS, self.PAGE_REELS, self.PAGE_CHECK, self.PAGE_COVER])
+        self.topbar = Sidebar(self)       # left sidebar (keeps the old top bar's name and methods)
+        self.topbar.grid(row=0, column=0, rowspan=2, sticky="nsw")
+        self.topbar.add_nav([
+            ("", [self.PAGE_TODAY]),
+            ("DAILY FLOW", [self.PAGE_DOWNLOADER, self.PAGE_GDRIVE, self.PAGE_SUBIDS, self.PAGE_EXCEL,
+                            self.PAGE_FACEBOOK, self.PAGE_REPORT]),
+            ("TOOLS", [self.PAGE_POSTIDS, self.PAGE_REELS, self.PAGE_CHECK, self.PAGE_COVER]),
+        ], self.show_page)
 
         # Page 1: downloader (composer on top, preview + queue below)
         self.download_page = page = ctk.CTkFrame(self, fg_color="transparent")
-        page.grid(row=1, column=0, sticky="nsew", padx=margin)
+        page.grid(row=0, column=1, sticky="nsew", padx=margin, pady=(20, 0))
         page.grid_columnconfigure(0, minsize=290)
         page.grid_columnconfigure(1, weight=1)
         page.grid_rowconfigure(1, weight=1)
@@ -120,7 +127,7 @@ class App(ctk.CTk):
             code=self.subid_code, on_code_changed=self._code_changed,
             date=self.subid_date, on_date_changed=self._refresh_subids,
         )
-        self.products_window.grid(row=1, column=0, sticky="nsew", padx=margin)
+        self.products_window.grid(row=0, column=1, sticky="nsew", padx=margin, pady=(20, 0))
         self.products_window.grid_remove()
 
         # Page 3: Excel sheet
@@ -129,7 +136,7 @@ class App(ctk.CTk):
                                        if i.product and i.product.display_sub_id],
             default_name=self._excel_name, output_dir=lambda: self.output_dir.get(), schedule=self.call_soon,
         )
-        self.excel_page.grid(row=1, column=0, sticky="nsew", padx=margin)
+        self.excel_page.grid(row=0, column=1, sticky="nsew", padx=margin, pady=(20, 0))
         self.excel_page.grid_remove()
 
         # Page 4: post Reels to Facebook
@@ -138,7 +145,7 @@ class App(ctk.CTk):
             get_scan_names=self._products_by_slug,
             output_dir=lambda: self.output_dir.get(), schedule=self.call_soon,
         )
-        self.facebook_page.grid(row=1, column=0, sticky="nsew", padx=margin)
+        self.facebook_page.grid(row=0, column=1, sticky="nsew", padx=margin, pady=(20, 0))
         self.facebook_page.grid_remove()
         self.facebook_page.on_switched = self._page_switched
         self.facebook_page.on_posting_page = self._show_posting_page
@@ -147,36 +154,57 @@ class App(ctk.CTk):
         # Page 5: post ID checker
         self.checker_page = CheckerPage(self, settings=self.settings, get_posted=self.facebook_page.posted_ids,
                                         schedule=self.call_soon)
-        self.checker_page.grid(row=1, column=0, sticky="nsew", padx=margin)
+        self.checker_page.grid(row=0, column=1, sticky="nsew", padx=margin, pady=(20, 0))
         self.checker_page.grid_remove()
 
         # Page 8: reel links by date (with shop / search filters)
         self.reels_page = PostIdsPage(self, settings=self.settings, schedule=self.call_soon, reels=True)
-        self.reels_page.grid(row=1, column=0, sticky="nsew", padx=margin)
+        self.reels_page.grid(row=0, column=1, sticky="nsew", padx=margin, pady=(20, 0))
         self.reels_page.grid_remove()
 
         # Cover: blur / pixelate / block a shop name or logo
         self.cover_page = CoverPage(self, output_dir=lambda: self.output_dir.get(), schedule=self.call_soon)
-        self.cover_page.grid(row=1, column=0, sticky="nsew", padx=margin)
+        self.cover_page.grid(row=0, column=1, sticky="nsew", padx=margin, pady=(20, 0))
         self.cover_page.grid_remove()
 
         # Page 7: Google Drive folder downloader
         self.gdrive_page = GDrivePage(self, output_dir=lambda: self.output_dir.get(), schedule=self.call_soon,
                                       on_done=self._gdrive_done)
-        self.gdrive_page.grid(row=1, column=0, sticky="nsew", padx=margin)
+        self.gdrive_page.grid(row=0, column=1, sticky="nsew", padx=margin, pady=(20, 0))
         self.gdrive_page.grid_remove()
 
         # Page 6: post IDs by date
         self.postids_page = PostIdsPage(self, settings=self.settings, schedule=self.call_soon)
-        self.postids_page.grid(row=1, column=0, sticky="nsew", padx=margin)
+        self.postids_page.grid(row=0, column=1, sticky="nsew", padx=margin, pady=(20, 0))
         self.postids_page.grid_remove()
 
+
+        # Today: the batch at a glance + the next step
+        go = self.show_page
+        self.today_page = TodayPage(
+            self, get_items=lambda: self.items, get_batch=lambda: self.subid_date.get(),
+            get_page=self._active_page, get_folder=lambda: self.output_dir.get(),
+            steps={"collect": lambda: go(self.PAGE_DOWNLOADER), "gdrive": lambda: go(self.PAGE_GDRIVE),
+                   "subids": lambda: go(self.PAGE_SUBIDS), "excel": lambda: go(self.PAGE_EXCEL),
+                   "post": lambda: go(self.PAGE_FACEBOOK), "report": lambda: go(self.PAGE_REPORT)},
+            on_count=self.facebook_page.show_counts, on_load_saved=self.load_saved,
+            on_change_date=lambda: go(self.PAGE_SUBIDS))
+        self.today_page.grid(row=0, column=1, sticky="nsew", padx=margin, pady=(20, 0))
+        self.today_page.grid_remove()
+
+        # Report & pay: counts, ads sheet rows, post ID tools
+        self.report_page = ReportPage(self, facebook_page=self.facebook_page, open_tool=go,
+                                      tools={"Post IDs by date": self.PAGE_POSTIDS,
+                                             "Reel links by date": self.PAGE_REELS, "Check posts": self.PAGE_CHECK})
+        self.report_page.grid(row=0, column=1, sticky="nsew", padx=margin, pady=(20, 0))
+        self.report_page.grid_remove()
 
         self._page_switched(first=True)
 
         self.statusbar = StatusBar(self, on_stop=self.stop, on_retry=self.retry_failed,
                                    on_products=self.open_products)
-        self.statusbar.grid(row=2, column=0, sticky="ew", padx=margin, pady=(0, 20))
+        self.statusbar.grid(row=1, column=1, sticky="ew", padx=margin, pady=(12, 20))
+        self.show_page(self.PAGE_TODAY)
 
     def _set_icon(self) -> None:
         """Window/taskbar icon = the fba-dav logo (CustomTkinter sets its own icon first, so apply after)."""
@@ -198,7 +226,8 @@ class App(ctk.CTk):
     def show_page(self, name: str) -> None:
         """Switch between the Downloader, Sub IDs and Excel tabs."""
         self.topbar.set_tab(name)
-        pages = {self.PAGE_DOWNLOADER: self.download_page, self.PAGE_SUBIDS: self.products_window,
+        pages = {self.PAGE_TODAY: self.today_page, self.PAGE_REPORT: self.report_page,
+                 self.PAGE_DOWNLOADER: self.download_page, self.PAGE_SUBIDS: self.products_window,
                  self.PAGE_EXCEL: self.excel_page, self.PAGE_FACEBOOK: self.facebook_page,
                  self.PAGE_CHECK: self.checker_page, self.PAGE_POSTIDS: self.postids_page,
                  self.PAGE_GDRIVE: self.gdrive_page, self.PAGE_REELS: self.reels_page,
@@ -210,6 +239,8 @@ class App(ctk.CTk):
                 page.grid_remove()
         if name == self.PAGE_SUBIDS:
             self.products_window.refresh()
+        if name == self.PAGE_TODAY:
+            self.today_page.refresh()
 
     def _products_by_file(self) -> dict[str, str]:
         """Video file name -> product name ("Clothes Hanger") from the scan."""
@@ -375,6 +406,13 @@ class App(ctk.CTk):
     def _refresh_page_menu(self) -> None:
         labels, active = self.facebook_page.page_labels()
         self.topbar.set_pages(labels, active)
+        page = self._active_page() or {}
+        folder = page.get("folder") or self.output_dir.get()
+        self.topbar.set_page_note(f"Code {page.get('code') or self.settings.subid_code or '—'}  ·  "
+                                  f"{Path(folder).name if folder else 'no folder'}")
+        today = getattr(self, "today_page", None)
+        if today is not None and today.winfo_ismapped():
+            today.refresh()
 
     def _page_switched(self, first: bool = False) -> None:
         """A different Page was picked: its ID goes into every tab and its own sub ID code comes back."""
@@ -677,6 +715,13 @@ class App(ctk.CTk):
         done = sum(item.status is Status.DONE for item in self.items)
         failed = sum(item.status is Status.FAILED for item in self.items)
         self.topbar.set_stats(len(self.items), done, failed)
+        items = self.items
+        self.topbar.mark(self.PAGE_DOWNLOADER, bool(items) and done == len(items))
+        self.topbar.mark(self.PAGE_SUBIDS, bool(items) and all(i.product and i.product.display_sub_id
+                                                                 and i.product.shop for i in items))
+        today = getattr(self, "today_page", None)
+        if today is not None and today.winfo_ismapped():
+            today.refresh()
 
     def _save_settings(self) -> None:
         self.settings.output_dir = self.output_dir.get().strip() or str(DEFAULT_OUTPUT_DIR)
