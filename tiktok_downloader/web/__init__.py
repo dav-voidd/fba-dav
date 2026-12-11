@@ -19,6 +19,7 @@ def run() -> None:
 
     api = Api()
     window = webview.create_window(__app_name__, url=ui_file().as_uri(), js_api=api, width=1320, height=880,
-                                   min_size=(1100, 720), background_color="#FBF7F8")
+                                   min_size=(1000, 640), background_color="#FBF7F8",
+                                   maximized=True)
     api.attach(window)
     webview.start()

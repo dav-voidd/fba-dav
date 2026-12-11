@@ -47,6 +47,7 @@ h1{margin:4px 0 0;font-size:30px;font-weight:700}
 .btn:hover{background:var(--soft)}
 .btn.primary{border:0;background:var(--red);color:#fff;font-weight:600}
 .btn.primary:hover{background:var(--red-hover)}
+.setbtn.on{background:var(--soft2);border-color:var(--soft2);color:var(--red-text);font-weight:600}
 .btn.big{height:44px}
 .card{background:#fff;border:1px solid var(--line);border-radius:16px}
 .row{display:flex;gap:16px}
@@ -138,7 +139,7 @@ input.t:focus,textarea.t:focus{outline:2px solid var(--soft2);border-color:var(-
     <button class="tool" data-go="reels">Reel links by date</button>
   </div>
   <div class="sticker" id="stickerbox"><div class="frame" id="frame" title="Next sticker"></div></div>
-  <button class="btn" data-go="settings" style="height:34px;font-size:13px">⚙ Settings</button>
+  <button class="btn setbtn" data-go="settings" style="height:34px;font-size:13px">⚙ Settings</button>
   <div class="foot" id="foot"></div>
 </nav>
 
@@ -257,7 +258,10 @@ input.t:focus,textarea.t:focus{outline:2px solid var(--soft2);border-color:var(-
 <div class="toast" id="toast"></div>
 
 <script>
+window.onerror = (msg, src, line) => { try { window.pywebview.api.log(`${msg} (line ${line})`); } catch (e) { /* no bridge yet */ } };
 const COLORS = ['#C8102E', '#2563EB', '#16803C', '#B45309'];
+const CODE_COLOR = { IC: '#C8102E', DT: '#2563EB' };
+const colorOf = (code, i) => CODE_COLOR[(code || '').toUpperCase()] || COLORS[i % 4];
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let api = null, info = null, week = null, weekOffset = 0, view = 'today';
@@ -275,6 +279,7 @@ function go(where) {
     ['today', 'report', 'settings'].forEach((v) => $('view-' + v).hidden = v !== where);
     if (where === 'settings') loadSettings();
     document.querySelectorAll('.menu button').forEach((b) => b.classList.toggle('on', b.dataset.go === where));
+    document.querySelector('.setbtn').classList.toggle('on', where === 'settings');
     if (where === 'today') loadToday();
     if (where === 'report' && !week) loadWeek(0);
     return;
@@ -315,7 +320,8 @@ function renderPages() {
 }
 
 async function stickers() {
-  const list = await api.stickers();
+  let list = [];
+  try { list = await api.stickers(); } catch (e) { api.log('stickers: ' + e); }
   const frame = $('frame');
   if (!list.length) { $('stickerbox').hidden = true; return; }
   for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
@@ -391,8 +397,8 @@ function renderReport(w) {
   $('r-pay').textContent = `₱${w.pay.toLocaleString()}`;
   $('r-posts').textContent = `${w.total} posts`;
   const top = Math.max(1, ...w.days.map((d) => d.total));
-  $('perday').innerHTML = w.days.map((d) => `<div class="pd"><span class="l">${d.label}</span><div class="stack">${d.parts.map((p, i) => p.n ? `<i style="width:${p.n / top * 100}%;background:${COLORS[i % 4]}"></i>` : '').join('')}</div><span class="n">${d.future ? '–' : d.total}</span></div>`).join('');
-  $('legend').innerHTML = w.per_page.map((p, i) => `<span style="--c:${COLORS[i % 4]}">${esc(p.code)}</span>`).join('');
+  $('perday').innerHTML = w.days.map((d) => `<div class="pd"><span class="l">${d.label}</span><div class="stack">${d.parts.map((p, i) => p.n ? `<i style="width:${p.n / top * 100}%;background:${colorOf(p.code, i)}"></i>` : '').join('')}</div><span class="n">${d.future ? '–' : d.total}</span></div>`).join('');
+  $('legend').innerHTML = w.per_page.map((p, i) => `<span style="--c:${colorOf(p.code, i)}">${esc(p.code)}</span>`).join('');
 }
 
 $('prev').onclick = () => loadWeek(weekOffset - 1);

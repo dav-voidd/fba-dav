@@ -35,6 +35,12 @@ def _data_uri(path: Path) -> str:
         return ""
 
 
+def _ordered(pages: list[dict]) -> list[dict]:
+    """IC first, DT second, others after (same order as the draft)."""
+    rank = {"IC": 0, "DT": 1}
+    return sorted(pages, key=lambda p: (rank.get((p.get("code") or "").upper(), 2), p.get("name", "")))
+
+
 def _folder_stats(page: dict, log: dict, today: str) -> dict:
     folder = Path(page.get("folder") or "")
     ok = bool(page.get("folder")) and folder.is_dir()
@@ -63,12 +69,12 @@ class Api:
         s = self.settings
         return {"name": __app_name__, "version": __version__, "logo": _data_uri(_asset("logo.png")),
                 "pages": [{"id": p["id"], "name": p["name"], "code": p.get("code", ""), "folder": p.get("folder", "")}
-                          for p in s.fb_pages],
+                          for p in _ordered(s.fb_pages)],
                 "active": s.fb_page_id, "rate": int(s.pay_rate or 30), "gemini": bool(s.gemini_api_key)}
 
     def stickers(self) -> list[str]:
         base = Path(os.environ.get("APPDATA") or Path.home()) / "TikTokDownloader" / "stickers"
-        return [_data_uri(p) for p in sorted(base.glob("*.png"))] if base.is_dir() else []
+        return [p.resolve().as_uri() for p in sorted(base.glob("*.png"))] if base.is_dir() else []
 
     # ------------------------------------------------------------------- pages
 
@@ -94,7 +100,7 @@ class Api:
         s = self.settings
         log = facebook.load_log()
         today = dt.date.today()
-        pages = [_folder_stats(p, log, str(today)) for p in s.fb_pages]
+        pages = [_folder_stats(p, log, str(today)) for p in _ordered(s.fb_pages)]
         active = next((p for p in pages if p["id"] == s.fb_page_id), pages[0] if pages else None)
         if both and len(pages) > 1:
             active = {"id": "both", "name": "Both Pages", "code": "+".join(p["code"] or p["name"] for p in pages),
@@ -156,7 +162,7 @@ class Api:
         s = self.settings = Settings.load()
         offset = min(0, int(offset or 0))
         days = weekly.week_of(dt.date.today() + dt.timedelta(days=7 * offset))
-        pages = weekly.pages_with_tokens(s)
+        pages = _ordered(weekly.pages_with_tokens(s))
         counts, source = weekly.count_posts(pages, days) if pages else ({}, "nothing yet: connect a Page first")
         names = [p["name"] for p in pages]
         codes = {p["name"]: (p.get("code") or p["name"]) for p in pages}
@@ -186,7 +192,7 @@ class Api:
         s = self.settings = Settings.load()
         key = s.gemini_api_key or ""
         return {"pages": [{"id": p["id"], "name": p["name"], "code": p.get("code", ""), "folder": p.get("folder", ""),
-                           "connected": bool(p.get("token"))} for p in s.fb_pages],
+                           "connected": bool(p.get("token"))} for p in _ordered(s.fb_pages)],
                 "active": s.fb_page_id,
                 "gemini": bool(key), "gemini_hint": (key[:4] + "…" + key[-4:]) if len(key) > 10 else "",
                 "quality": s.quality, "numbered": s.numbered_filenames, "auto_scan": s.auto_scan,
@@ -256,6 +262,12 @@ class Api:
             return True
         except Exception:
             return False
+
+    def log(self, message: str) -> bool:
+        """JavaScript errors from the new look go to error.log too."""
+        from ..errors import log_line
+        log_line("new look", str(message)[:500])
+        return True
 
     def open_classic(self, screen: str = "") -> bool:
         """Screens not moved to the new look yet open in the classic window, on the right tab."""
