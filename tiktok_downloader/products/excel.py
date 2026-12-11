@@ -21,9 +21,17 @@ FIRST_ROW, STEP = 3, 3   # data starts on row 3, then every 3rd row (2 blank row
 SMALL, LARGE, LINK = 0, 1, 2
 
 
+_INVISIBLE = dict.fromkeys(map(ord, "\ufeff\u200b\u200c\u200d\u2060\u00ad"), None)
+
+
+def tidy(text: str) -> str:
+    """Trim, and drop invisible characters that copy-paste leaves behind (they break the IC/DT code)."""
+    return (text or "").translate(_INVISIBLE).strip()
+
+
 def lines(text: str) -> list[str]:
     """Non-empty lines, trimmed, in order."""
-    return [line.strip() for line in (text or "").splitlines() if line.strip()]
+    return [tidy(line) for line in (text or "").splitlines() if tidy(line)]
 
 
 def safe_filename(name: str) -> str:
@@ -200,7 +208,7 @@ def read_rows(path: Path) -> list[tuple[str, str]]:
         else:
             v = cell.find(f"{_NS}v")
             value = v.text if v is not None and v.text else ""
-        rows.setdefault(int(match.group(2)), {})[match.group(1)] = value.strip()
+        rows.setdefault(int(match.group(2)), {})[match.group(1)] = tidy(value)
 
     # Boss's converted file has a header row with "Convert Link": use only those links.
     link_col, sub_col = "A", "B"
@@ -227,7 +235,7 @@ CODE = re.compile(r"^[A-Za-z]{3}\d{1,2}([A-Z]+)(?=[a-z0-9])")
 
 def code_of(sub_id: str) -> str:
     """NOV27ICmosquitoincense1SORASHOP -> "IC" ("" when it isn't a sub ID)."""
-    match = CODE.match(sub_id.strip())
+    match = CODE.match(tidy(sub_id))
     return match.group(1) if match else ""
 
 
@@ -258,7 +266,7 @@ def _cells(path: Path) -> dict[int, dict[int, str]]:
         else:
             v = cell.find(f"{_NS}v")
             value = v.text if v is not None and v.text else ""
-        value = value.strip()
+        value = tidy(value)
         if value:
             col = 0
             for ch in match.group(1):
