@@ -834,9 +834,23 @@ def run(screen: str = "") -> None:
     app = App()
     if screen in SCREENS:
         app.show_page(SCREENS[screen])
+    if screen == "excel":
+        app.after(300, lambda: _load_for_excel(app))
     if screen:
         app.after(500, _watch_new_look, app)
     app.mainloop()
+
+
+def _load_for_excel(app: "App") -> None:
+    """The Boss file needs the sub IDs the new look made: load this Page's folder (saved scans come back)."""
+    app.settings = Settings.load()
+    app.output_dir.set(app.settings.output_dir)
+    app.subid_code.set(app.settings.subid_code)
+    if app.downloader.is_running or app.scanner.is_running:
+        return
+    app._remove(lambda item: True)
+    app.load_saved()
+    app.show_page(App.PAGE_EXCEL)
 
 
 def _watch_new_look(app: "App") -> None:
@@ -849,6 +863,8 @@ def _watch_new_look(app: "App") -> None:
         wanted = ""
     if wanted in SCREENS:
         app.show_page(SCREENS[wanted])
+        if wanted == "excel":
+            _load_for_excel(app)
         try:
             app.deiconify()
             app.lift()

@@ -109,6 +109,43 @@ input.t:focus,textarea.t:focus{outline:2px solid var(--soft2);border-color:var(-
 .seg2{justify-self:start;display:inline-flex;border:1px solid var(--line2);border-radius:9px;overflow:hidden}
 .seg2 button{height:34px;padding:0 14px;border:0;background:#fff;font-size:13px;color:var(--text)}
 .seg2 button.on{background:var(--red);color:#fff;font-weight:600}
+.panel{display:flex;gap:16px;min-height:0}
+.paste{padding:16px;display:flex;gap:16px}
+.paste textarea{flex:1;height:96px;resize:none;border:1px solid var(--line2);border-radius:10px;padding:10px;font:12px var(--mono);color:var(--text);background:var(--bg)}
+.chips{display:flex;gap:8px;font-size:12px;flex-wrap:wrap}.chips span{background:var(--soft);border-radius:999px;padding:4px 10px}
+.after{width:270px;display:flex;flex-direction:column;gap:10px;border-left:1px solid var(--line);padding-left:16px}
+.statusline{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--muted)}
+.statusline.err{color:#B42318}
+.prog{height:6px;border-radius:3px;background:var(--soft);overflow:hidden;flex:1;max-width:320px}.prog i{display:block;height:6px;background:var(--red);border-radius:3px}
+.list{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+.list .bar2{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:1px solid var(--line);gap:8px;flex-wrap:wrap}
+.list .bar2 .btn{height:34px;font-size:13px}
+.tbl{overflow:auto;max-height:calc(100vh - 420px);min-height:220px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--muted);font-size:12px;font-weight:600;padding:8px;position:sticky;top:0;background:#fff;z-index:1}
+td{padding:8px;border-top:1px solid #FBEDEF;vertical-align:middle}
+tr.r{cursor:pointer}tr.r:hover{background:#FFF8F9}tr.r.sel{background:var(--soft);box-shadow:inset 3px 0 0 var(--red)}
+td.n{font-family:var(--mono);color:var(--muted);width:48px}td.sid{font-family:var(--mono);font-size:12px}
+td.st{text-align:right;font-weight:600;white-space:nowrap}
+.ok{color:var(--green)}.run{color:var(--red)}.wait{color:var(--muted)}.bad{color:#B42318}.warn{color:var(--amber)}
+tr.drive td{color:var(--muted)}
+.pv{width:320px;flex-shrink:0;padding:14px;display:flex;gap:14px;align-self:flex-start}
+.pv .screen{width:124px;height:220px;border-radius:10px;background:var(--text);display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;overflow:hidden;cursor:pointer;flex-shrink:0;position:relative}
+.pv .screen img{width:100%;height:100%;object-fit:cover}
+.pv .screen .play{position:absolute;inset:auto;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center}
+.pv .k{font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.06em}.pv .v{font-size:13px;margin-top:2px;word-break:break-word}
+.pv .btn{height:32px;font-size:12px;width:100%;white-space:nowrap;padding:0 8px}
+.opts{padding:14px 16px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;font-size:13px}
+.opts input.t{height:34px}
+.opts .grp{display:flex;align-items:center;gap:6px}
+.linkish{border:0;background:none;color:var(--red-text);font-size:13px;padding:0 4px}
+td input.sub{width:100%;min-width:180px;height:30px;border:1px solid transparent;border-radius:7px;background:transparent;font:12px var(--mono);color:var(--red-text);padding:0 6px}
+td input.sub:focus{border-color:var(--red);background:#fff;outline:none}
+td .mini{height:28px;padding:0 9px;font-size:12px;border-radius:8px}
+.modal{position:fixed;inset:0;background:rgba(34,22,26,.35);display:flex;align-items:center;justify-content:center;z-index:20}
+.modal[hidden]{display:none}
+.modal .box{width:480px;background:#fff;border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:10px}
+.modal textarea{height:260px;resize:vertical;border:1px solid var(--line2);border-radius:10px;padding:10px;font:12px var(--mono)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--text);color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
 .loading{color:var(--muted)}
@@ -127,9 +164,8 @@ input.t:focus,textarea.t:focus{outline:2px solid var(--soft2);border-color:var(-
   <div class="menu" id="menu">
     <button data-go="today" class="on">Today</button>
     <div class="sec">DAILY FLOW</div>
-    <button data-go="collect">1 · Collect videos <span class="ext">↗</span></button>
-    <button data-go="gdrive">1 · Google Drive <span class="ext">↗</span></button>
-    <button data-go="subids">2 · Sub IDs & shops <span class="ext">↗</span></button>
+    <button data-go="collect">1 · Collect videos</button>
+    <button data-go="subids">2 · Sub IDs & shops</button>
     <button data-go="excel">3 · Boss file <span class="ext">↗</span></button>
     <button data-go="post">4 · Post to Pages <span class="ext">↗</span></button>
     <button data-go="report">5 · Report & pay</button>
@@ -217,6 +253,83 @@ input.t:focus,textarea.t:focus{outline:2px solid var(--soft2);border-color:var(-
   </div>
 </main>
 
+<main id="view-collect" hidden>
+  <header class="top">
+    <div><div class="sub" id="c-sub">Step 1</div><h1>Collect videos</h1></div>
+    <div class="row" style="align-items:center;gap:8px;font-size:13px;color:var(--muted)">Quality
+      <div class="seg2" id="c-quality"><button data-q="balanced">Balanced</button><button data-q="max">Max</button></div>
+    </div>
+  </header>
+  <section class="card paste">
+    <div style="flex:1;display:flex;flex-direction:column;gap:8px;min-width:0">
+      <label class="lbl" for="c-links">PASTE TIKTOK LINKS OR GOOGLE DRIVE FOLDER LINKS</label>
+      <textarea id="c-links" placeholder="https://www.tiktok.com/@…/video/…&#10;https://drive.google.com/drive/folders/…"></textarea>
+      <div class="chips" id="c-chips"></div>
+    </div>
+    <div class="after">
+      <div class="lbl">AFTER DOWNLOAD</div>
+      <label class="chk"><input type="checkbox" id="c-autoscan"> Scan products with Gemini</label>
+      <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px">
+        <button class="btn" id="c-add" style="height:38px">Add to list</button>
+        <button class="btn primary big" id="c-go">Download</button>
+      </div>
+    </div>
+  </section>
+  <div class="statusline" id="c-statusline"><span id="c-status">…</span><div class="prog" id="c-prog" hidden><i></i></div></div>
+  <div class="panel">
+    <section class="card list">
+      <div class="bar2">
+        <div style="font-weight:600">Videos <span class="sub" id="c-count"></span></div>
+        <div class="row" style="gap:8px">
+          <button class="btn" id="c-stop" hidden>Stop</button>
+          <button class="btn" id="c-retry" hidden>Retry failed</button>
+          <button class="btn" id="c-load">Load saved</button>
+          <button class="btn" id="c-folder">Scan a folder</button>
+          <button class="btn" id="c-clear">Clear list</button>
+        </div>
+      </div>
+      <div class="tbl"><table><thead><tr><th>#</th><th>Video</th><th>Product</th><th>Sub ID</th><th style="text-align:right">Status</th></tr></thead><tbody id="c-rows"></tbody></table></div>
+    </section>
+    <aside class="card pv" id="c-pv"></aside>
+  </div>
+</main>
+
+<main id="view-subids" hidden>
+  <header class="top">
+    <div><div class="sub" id="s2-sub">Step 2</div><h1>Sub IDs &amp; shops</h1></div>
+    <div class="row" style="gap:8px">
+      <button class="btn" id="s2-copy">Copy all</button>
+      <button class="btn primary" id="s2-scan">Scan with Gemini</button>
+    </div>
+  </header>
+  <section class="card opts">
+    <div class="grp"><span class="lbl">DATE</span><input class="t" id="s2-date" style="width:90px;font-family:var(--mono)"><button class="linkish" id="s2-today">Today</button><button class="linkish" id="s2-tom">Tomorrow</button></div>
+    <div class="grp"><span class="lbl">CODE</span><input class="t" id="s2-code" style="width:70px;font-family:var(--mono)"></div>
+    <div class="grp"><span class="lbl">SHOP</span><input class="t" id="s2-shop" placeholder="FOODCART" style="width:170px;font-family:var(--mono)">
+      <button class="btn primary" id="s2-addshop" style="height:34px">Add to selected</button><button class="linkish" id="s2-rmshop">Remove</button></div>
+    <button class="btn" id="s2-list" style="height:34px">📝 Shops from list</button>
+    <button class="linkish" id="s2-all">Select all</button>
+    <span class="sub" id="s2-example"></span>
+  </section>
+  <div class="statusline" id="s2-statusline"><span id="s2-status">…</span><div class="prog" id="s2-prog" hidden><i></i></div></div>
+  <div class="panel">
+    <section class="card list">
+      <div class="tbl" style="max-height:calc(100vh - 330px)"><table><thead><tr><th></th><th>#</th><th>Product</th><th>Sub ID</th><th>Shop</th><th></th></tr></thead><tbody id="s2-rows"></tbody></table></div>
+    </section>
+    <aside class="card pv" id="s2-pv"></aside>
+  </div>
+</main>
+
+<div class="modal" id="shopmodal" hidden>
+  <div class="box">
+    <div style="font-weight:600">Shops from list</div>
+    <div class="sub" id="sm-hint">Paste SHOP - count lines, in order.</div>
+    <textarea id="sm-text" placeholder="NORMAMALL - 30&#10;DREAMSPACEPH - 17"></textarea>
+    <div class="sub" id="sm-info"></div>
+    <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" id="sm-cancel">Cancel</button><button class="btn primary" id="sm-apply">Add shops</button></div>
+  </div>
+</div>
+
 <main id="view-settings" hidden>
   <header class="top"><div><div class="sub">Saved right away · shared with the classic window</div><h1>Settings</h1></div></header>
 
@@ -267,6 +380,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let api = null, info = null, week = null, weekOffset = 0, view = 'today';
 let both = false;
+const VIEWS = ['today', 'collect', 'subids', 'report', 'settings'];
 try { both = localStorage.getItem('fba-both') === '1'; } catch (e) { /* storage off: start on one Page */ }
 
 function toast(text) {
@@ -275,9 +389,11 @@ function toast(text) {
 }
 
 function go(where) {
-  if (where === 'today' || where === 'report' || where === 'settings') {
+  if (where === 'gdrive') where = 'collect';   // Drive links go in the Collect box now
+  if (VIEWS.includes(where)) {
     view = where;
-    ['today', 'report', 'settings'].forEach((v) => $('view-' + v).hidden = v !== where);
+    VIEWS.forEach((v) => $('view-' + v).hidden = v !== where);
+    if (where === 'collect' || where === 'subids') { pollList(true); }
     if (where === 'settings') loadSettings();
     document.querySelectorAll('.menu button').forEach((b) => b.classList.toggle('on', b.dataset.go === where));
     document.querySelector('.setbtn').classList.toggle('on', where === 'settings');
@@ -410,6 +526,189 @@ $('copysum').onclick = async () => { if (week && await api.copy(week.summary)) {
 $('r-change').onclick = async () => {
   const v = prompt('₱ per post:', week ? week.rate : 30);
   if (v && /^\d+$/.test(v.trim())) { await api.set_rate(parseInt(v, 10)); loadWeek(weekOffset); }
+};
+
+/* ---------------- collect + sub IDs */
+let cs = null, lastRows = '', selected = new Set(), lastClicked = null, pvIndex = null, pollTimer = null;
+
+function countLinks(text) {
+  const tt = (text.match(/https?:\/\/(?:www\.|vt\.|vm\.|m\.)?tiktok\.com\/[^\s]+/gi) || []).length;
+  const dr = (text.match(/drive\.google\.com\/[^\s]*folders\/[\w-]+/gi) || []).length;
+  return { tt, dr };
+}
+$('c-links').addEventListener('input', () => {
+  const { tt, dr } = countLinks($('c-links').value);
+  $('c-chips').innerHTML = (tt ? `<span>${tt} TikTok link${tt > 1 ? 's' : ''}</span>` : '') + (dr ? `<span>${dr} Drive folder${dr > 1 ? 's' : ''}</span>` : '');
+});
+async function addLinks() {
+  const text = $('c-links').value;
+  if (!text.trim()) return false;
+  cs = await api.c_add(text);
+  $('c-links').value = ''; $('c-chips').innerHTML = '';
+  renderList(true);
+  return true;
+}
+$('c-add').onclick = addLinks;
+$('c-go').onclick = async () => { await addLinks(); setTimeout(async () => { cs = await api.c_start(); renderList(true); }, 300); };
+$('c-stop').onclick = async () => { cs = await api.c_stop(); renderList(); };
+$('c-retry').onclick = async () => { cs = await api.c_retry(); renderList(true); };
+$('c-load').onclick = async () => { cs = await api.c_load_saved(); renderList(true); };
+$('c-folder').onclick = async () => { cs = await api.c_scan_folder(); renderList(true); };
+$('c-clear').onclick = async () => { if (confirm('Clear the list? (Videos on your PC are not deleted.)')) { cs = await api.c_clear(); selected.clear(); pvIndex = null; renderList(true); } };
+document.querySelectorAll('#c-quality button').forEach((b) => b.onclick = async () => { cs = await api.set_quality(b.dataset.q); renderList(); });
+$('c-autoscan').onchange = async (e) => { cs = await api.set_auto_scan(e.target.checked); };
+
+async function pollList(force) {
+  clearTimeout(pollTimer);
+  if (view !== 'collect' && view !== 'subids') return;
+  try { cs = await api.c_state(); renderList(force); } catch (e) { api.log('poll: ' + e); }
+  pollTimer = setTimeout(() => pollList(false), cs && cs.busy ? 700 : 2000);
+}
+
+function statusTo(id, s) {
+  $(id + '-status').textContent = s.scanning && s.scan_status ? `${s.status}  ·  ${s.scan_status}` : s.status;
+  $(id + '-statusline').classList.toggle('err', !!s.error);
+  const prog = $(id + '-prog');
+  const frac = s.downloading ? s.progress : (s.scanning && s.scan_progress[1] ? s.scan_progress[0] / s.scan_progress[1] : null);
+  prog.hidden = frac === null; if (frac !== null) prog.firstElementChild.style.width = `${Math.round(frac * 100)}%`;
+}
+
+function renderList(force) {
+  if (!cs) return;
+  const s = cs;
+  const page = info.pages.find((p) => p.id === info.active);
+  const folder = (s.folder || '').split(/[\\/]/).pop();
+  $('c-sub').textContent = `Step 1 · ${page ? page.name : 'no Page'} · saves to ${folder || '—'}`;
+  $('s2-sub').textContent = `Step 2 · ${s.named}/${s.total} named · ${s.with_shop} with shop`;
+  document.querySelectorAll('#c-quality button').forEach((b) => b.classList.toggle('on', b.dataset.q === s.quality));
+  $('c-autoscan').checked = s.auto_scan;
+  $('c-go').textContent = s.busy ? 'Working…' : (s.pending ? `Download ${s.pending} video${s.pending > 1 ? 's' : ''}` : 'Download');
+  $('c-go').disabled = s.busy && !s.pending;
+  $('c-stop').hidden = !(s.downloading || s.drive_running);
+  $('c-retry').hidden = !s.failed || s.busy;
+  $('c-count').textContent = s.total || s.drive.length ? `· ${s.total} in list${s.drive.length ? ` · ${s.drive.length} from Drive` : ''}` : '';
+  statusTo('c', s); statusTo('s2', s);
+  $('s2-scan').textContent = s.scanning ? 'Scanning…' : 'Scan with Gemini'; $('s2-scan').disabled = s.scanning;
+  $('s2-copy').disabled = !s.ready;
+  if (document.activeElement !== $('s2-date')) $('s2-date').value = s.date;
+  if (document.activeElement !== $('s2-code')) $('s2-code').value = s.code;
+  $('s2-example').textContent = `e.g. ${s.date}${s.code}ledflashlight · repeats get 1, 2…`;
+
+  const key = JSON.stringify([s.rows, s.drive, [...selected], pvIndex]);
+  const editing = document.activeElement && document.activeElement.classList.contains('sub');
+  if (key !== lastRows && (force || !editing)) {
+    lastRows = key;
+    const driveRows = s.drive.map((d) => `<tr class="drive"><td class="n">${String(d.n).padStart(3, '0')}</td><td>${esc(d.source)}</td><td>${esc(d.name)}</td><td></td><td class="st ${d.cls}">${esc(d.status)}</td></tr>`).join('');
+    $('c-rows').innerHTML = driveRows + s.rows.map((r) => `<tr class="r ${r.n === pvIndex ? 'sel' : ''}" data-n="${r.n}"><td class="n">${String(r.n).padStart(2, '0')}</td><td>${esc(r.source)}</td><td>${esc(r.product || '—')}</td><td class="sid">${esc(r.subid || '—')}</td><td class="st ${r.cls}">${esc(r.status)}</td></tr>`).join('')
+      || (driveRows ? '' : '<tr><td colspan="5" class="sub" style="padding:20px">Nothing here yet. Paste links above, or press Load saved to bring back this Page\'s folder.</td></tr>');
+    $('s2-rows').innerHTML = s.rows.map((r) => `<tr class="r ${selected.has(r.n) ? 'sel' : ''}" data-n="${r.n}">
+        <td style="width:30px"><input type="checkbox" class="pick" ${selected.has(r.n) ? 'checked' : ''} aria-label="Select ${r.n}"></td>
+        <td class="n">${String(r.n).padStart(2, '0')}</td>
+        <td>${r.product ? `<b>${esc(r.product)}</b>` : `<span class="${r.cls}">${esc(r.status)}</span>`}</td>
+        <td>${r.subid ? `<input class="sub" value="${esc(r.subid)}" data-n="${r.n}" aria-label="Sub ID ${r.n}">` : '<span class="sub">—</span>'}${r.edited ? ' <span class="sub">edited</span>' : ''}</td>
+        <td style="font-family:var(--mono);font-size:12px">${esc(r.shop || '')}</td>
+        <td style="white-space:nowrap;text-align:right">${r.subid ? `<button class="btn mini shopee" data-n="${r.n}">Shopee ↗</button> <button class="btn mini copy1" data-n="${r.n}">Copy</button>` : ''}</td></tr>`).join('')
+      || '<tr><td colspan="6" class="sub" style="padding:20px">No videos yet. Collect videos first, or press Load saved in Collect.</td></tr>';
+  }
+  if (pvIndex === null && s.rows.length) pvIndex = s.rows[0].n;
+  renderPreview();
+}
+
+function rowClick(e, inSubids) {
+  const tr = e.target.closest('tr.r'); if (!tr) return;
+  const n = parseInt(tr.dataset.n, 10);
+  if (e.target.closest('input.sub') || e.target.closest('button')) return;
+  if (inSubids) {
+    if (e.shiftKey && lastClicked !== null) {
+      const order = cs.rows.map((r) => r.n); const a = order.indexOf(n), b = order.indexOf(lastClicked);
+      order.slice(Math.min(a, b), Math.max(a, b) + 1).forEach((x) => selected.add(x));
+    } else if (selected.has(n)) selected.delete(n); else selected.add(n);
+    lastClicked = n;
+  }
+  pvIndex = n; lastRows = ''; renderList(true);
+}
+$('c-rows').addEventListener('click', (e) => rowClick(e, false));
+$('s2-rows').addEventListener('click', async (e) => {
+  const b = e.target.closest('button');
+  if (b && b.classList.contains('shopee')) { api.s_shopee(parseInt(b.dataset.n, 10)); return; }
+  if (b && b.classList.contains('copy1')) { const t = await api.s_copy_one(parseInt(b.dataset.n, 10)); if (t) toast(`Copied ${t}`); return; }
+  rowClick(e, true);
+});
+$('s2-rows').addEventListener('change', async (e) => {
+  if (e.target.classList.contains('sub')) { cs = await api.s_edit(parseInt(e.target.dataset.n, 10), e.target.value); lastRows = ''; renderList(true); toast('Sub ID saved'); }
+});
+$('s2-rows').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.classList.contains('sub')) e.target.blur(); });
+
+let pvShown = null;
+async function renderPreview() {
+  const r = cs && cs.rows.find((x) => x.n === pvIndex);
+  const html = (img) => r ? `
+    <div class="screen" title="Play video" data-play="${r.n}">${img ? `<img src="${img}" alt="">` : (r.has_file ? 'Loading…' : 'Not downloaded yet')}<div class="play" style="${img ? '' : 'display:none'}">▶</div></div>
+    <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:10px">
+      <div><div class="k">VIDEO</div><div class="v" style="font-family:var(--mono);font-size:12px">#${String(r.n).padStart(2, '0')} · ${esc(r.source)}</div></div>
+      <div><div class="k">PRODUCT</div><div class="v"><b>${esc(r.product || 'Not scanned yet')}</b></div></div>
+      <div><div class="k">SHOP</div><div class="v">${esc(r.shop || '—')}</div></div>
+      <div><div class="k">SUB ID</div><div class="v" style="font-family:var(--mono);font-size:11px;color:var(--red-text)">${esc(r.subid || '—')}</div></div>
+      <div style="margin-top:auto;display:flex;flex-direction:column;gap:6px">
+        <button class="btn" data-play="${r.n}">▶ Play video</button>
+        <div class="row" style="gap:6px"><button class="btn" data-step="-1">↑ Prev</button><button class="btn" data-step="1">Next ↓</button></div>
+      </div>
+    </div>` : '<div class="sub">Click a video to preview it.</div>';
+  const key = JSON.stringify(r || null);
+  for (const id of ['c-pv', 's2-pv']) if (pvShown !== key) $(id).innerHTML = html(null);
+  if (pvShown === key) return;
+  pvShown = key;
+  if (r && r.has_file) {
+    const img = await api.c_still(r.n);
+    if (pvShown === key) for (const id of ['c-pv', 's2-pv']) $(id).innerHTML = html(img);
+  }
+}
+for (const id of ['c-pv', 's2-pv']) $(id).addEventListener('click', (e) => {
+  const p = e.target.closest('[data-play]'); if (p) { api.c_open_video(parseInt(p.dataset.play, 10)); return; }
+  const st = e.target.closest('[data-step]');
+  if (st && cs && cs.rows.length) {
+    const order = cs.rows.map((r) => r.n); const i = Math.max(0, order.indexOf(pvIndex));
+    pvIndex = order[Math.min(order.length - 1, Math.max(0, i + parseInt(st.dataset.step, 10)))];
+    lastRows = ''; renderList(true);
+  }
+});
+
+$('s2-scan').onclick = async () => { cs = await api.c_scan(); renderList(true); pollList(false); };
+$('s2-copy').onclick = async () => { const n = await api.s_copy_all(); if (n) toast(`Copied ${n} sub IDs, one per line`); };
+$('s2-date').onchange = async (e) => { cs = await api.s_date(e.target.value, null); lastRows = ''; renderList(true); };
+$('s2-today').onclick = async () => { cs = await api.s_date('', 0); lastRows = ''; renderList(true); };
+$('s2-tom').onclick = async () => { cs = await api.s_date('', 1); lastRows = ''; renderList(true); };
+$('s2-code').onchange = async (e) => { cs = await api.s_code(e.target.value); lastRows = ''; renderList(true); refreshInfo(); };
+$('s2-addshop').onclick = async () => {
+  if (!selected.size) { toast('Click the rows you want first (Shift+click for a range)'); return; }
+  if (!$('s2-shop').value.trim()) { toast('Type the shop name first'); return; }
+  cs = await api.s_shop([...selected], $('s2-shop').value); selected.clear(); lastRows = ''; renderList(true);
+};
+$('s2-rmshop').onclick = async () => { if (!selected.size) return; cs = await api.s_shop([...selected], ''); selected.clear(); lastRows = ''; renderList(true); };
+$('s2-all').onclick = () => {
+  const ids = cs.rows.filter((r) => r.product).map((r) => r.n);
+  if (ids.length && ids.every((n) => selected.has(n))) selected.clear(); else ids.forEach((n) => selected.add(n));
+  lastRows = ''; renderList(true);
+};
+function shopInfo() {
+  const lines = $('sm-text').value.split('\n').filter((l) => !/http/i.test(l));
+  let shops = 0, total = 0;
+  lines.forEach((l) => { const m = l.match(/^\s*(.+?)\s*[-–—:x×=]\s*(\d+)\s*$/); if (m) { shops++; total += parseInt(m[2], 10); } });
+  const start = selected.size ? cs.rows.findIndex((r) => r.n === Math.min(...selected)) : 0;
+  const have = cs.rows.length - Math.max(0, start);
+  $('sm-info').textContent = shops ? `${shops} shops · ${total} videos in the list · ${have} videos from ${String((cs.rows[Math.max(0, start)] || {}).n || 1).padStart(2, '0')}` : '';
+  $('sm-info').className = 'sub ' + (shops && total === have ? 'ok' : shops ? 'warn' : '');
+}
+$('s2-list').onclick = () => {
+  const first = selected.size ? Math.min(...selected) : (cs.rows[0] || {}).n || 1;
+  $('sm-hint').textContent = `Paste SHOP - count lines, in order. Starts at video ${String(first).padStart(2, '0')}${selected.size ? ' (the first selected row)' : ''}.`;
+  $('shopmodal').hidden = false; $('sm-text').focus(); shopInfo();
+};
+$('sm-text').addEventListener('input', shopInfo);
+$('sm-cancel').onclick = () => { $('shopmodal').hidden = true; };
+$('sm-apply').onclick = async () => {
+  cs = await api.s_shops_list($('sm-text').value, selected.size ? Math.min(...selected) : null);
+  $('shopmodal').hidden = true; $('sm-text').value = ''; selected.clear(); lastRows = ''; renderList(true);
 };
 
 /* ---------------- settings */

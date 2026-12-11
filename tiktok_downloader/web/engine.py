@@ -1,0 +1,448 @@
+"""The work behind Collect and Sub IDs in the new-look window: the same downloader, Drive, Gemini scanner
+and sub ID code the classic window used, without any tkinter. The web page polls ``state()``."""
+
+from __future__ import annotations
+
+import base64
+import subprocess
+import sys
+import threading
+from datetime import date, timedelta
+from pathlib import Path
+
+from ..config import Settings
+from ..downloader import Downloader
+from ..links import extract_links
+from ..models import Quality, QueueItem, Status
+from ..network import NO_INTERNET, has_internet
+from ..products import gdrive, scan_memory
+from ..products.facebook import video_files
+from ..products.scanner import Scanner
+from ..products.shopee import search_url
+from ..products.subid import assign_subids, date_prefix
+
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+STAGE_TEXT = {"uploading": "Uploading to Gemini…", "uploaded": "Uploaded · waiting for Gemini",
+              "analyzing": "Gemini is watching…"}
+
+
+class _DownloadListener:
+    def __init__(self, engine: "Engine") -> None:
+        self.e = engine
+
+    def on_item_started(self, item): self.e._changed(item)
+    def on_item_info(self, item): self.e._changed(item)
+    def on_item_progress(self, item): pass
+    def on_item_finished(self, item): self.e._finished_one(item)
+    def on_queue_progress(self, fraction): self.e.progress = fraction
+    def on_all_finished(self, succeeded, failed): self.e._all_finished(succeeded, failed)
+
+
+class _ScanListener:
+    def __init__(self, engine: "Engine") -> None:
+        self.e = engine
+
+    def on_scan_item(self, item): self.e._scanned(item)
+    def on_scan_progress(self, done, total): self.e.scan_progress = (done, total)
+    def on_scan_finished(self, found, failed): self.e._scan_finished()
+    def on_scan_status(self, message): self.e.scan_status = message
+    def on_scan_model(self, model): pass
+
+
+class Engine:
+    def __init__(self) -> None:
+        self.settings = Settings.load()
+        self.items: list[QueueItem] = []
+        self._next = 1
+        self._lock = threading.RLock()
+        self.downloader = Downloader(_DownloadListener(self))
+        self.scanner = Scanner(_ScanListener(self))
+        self.status, self.status_error = "Paste TikTok links or Google Drive folder links.", False
+        self.progress = 0.0
+        self.scan_progress = (0, 0)
+        self.scan_status = ""
+        self.date = date_prefix()
+        # Google Drive
+        self.drive_files: list[dict] = []     # {file, folder_n, folder_name, number, state, pct}
+        self.drive_save: Path | None = None
+        self.drive_running = False
+        self._drive_stop = threading.Event()
+        self._still_cache: dict[str, str] = {}
+
+    # ------------------------------------------------------------------ helpers
+
+    def _say(self, text: str, error: bool = False) -> None:
+        self.status, self.status_error = text, error
+
+    def reload_settings(self) -> None:
+        self.settings = Settings.load()
+
+    @property
+    def folder(self) -> Path:
+        return Path(self.settings.output_dir)
+
+    # ------------------------------------------------------------------ adding links
+
+    def add(self, text: str) -> dict:
+        """TikTok links go in the list right away; Drive folder links are read in the background."""
+        self.reload_settings()
+        links = extract_links(text)
+        known = {i.url for i in self.items}
+        added = 0
+        with self._lock:
+            for url in links:
+                if url not in known:
+                    self.items.append(QueueItem(index=self._next, url=url))
+                    self._next += 1
+                    added += 1
+        drive = gdrive.folder_links(text)
+        if drive:
+            threading.Thread(target=self._read_drive, args=(drive,), daemon=True).start()
+        if not links and not drive:
+            self._say("No TikTok or Google Drive links found in the box.", True)
+        else:
+            parts = ([f"Added {added} TikTok video(s)."] if links else []) + \
+                    ([f"Reading {len(drive)} Drive folder(s)…"] if drive else [])
+            self._say(" ".join(parts))
+        return {"tiktok": added, "drive": len(drive)}
+
+    def _read_drive(self, links: list[str]) -> None:
+        groups, errors = [], []
+        for n, link in enumerate(links, 1):
+            self._say(f"Reading Drive folder {n}/{len(links)}…")
+            try:
+                name, files = gdrive.list_folder(link)
+                groups.append((name or f"Folder {n}", gdrive.sort_files(files, "name")))
+            except gdrive.DriveError as exc:
+                errors.append(f"#{n}: {exc}")
+        if not groups:
+            self._say("Couldn't read any Drive folder. " + (errors[0] if errors else ""), True)
+            return
+        # one folder: its own subfolder (as before); many: straight into the Page's videos folder
+        save = self.folder / gdrive.default_folder_name(groups[0][0]) if len(groups) == 1 else self.folder
+        files = [(f, n, name) for n, (name, fs) in enumerate(groups, 1) for f in fs]
+        number = gdrive.start_number(save, [f for f, _n, _name in files])
+        rows = []
+        for f, n, name in files:
+            have = gdrive.already_have(save, f)
+            shown = int(have.name.split("_", 1)[0]) if have and have.name.split("_", 1)[0].isdigit() else number
+            if not have:
+                number += 1
+            rows.append({"file": f, "folder_n": n, "folder_name": name, "number": shown,
+                         "state": "saved" if have else "waiting", "pct": 100 if have else 0, "error": ""})
+        with self._lock:
+            self.drive_files, self.drive_save = rows, save
+        waiting = sum(1 for r in rows if r["state"] == "waiting")
+        self._say(f"{len(rows)} Drive videos from {len(groups)} folder(s), {waiting} to download"
+                  + (f". {len(errors)} folder(s) couldn't be read (not shared?)." if errors else "."), bool(errors))
+
+    # ------------------------------------------------------------------ downloading
+
+    def start(self) -> dict:
+        self.reload_settings()
+        pending = [i for i in self.items if i.status is Status.WAITING]
+        drive_jobs = [r for r in self.drive_files if r["state"] in ("waiting", "failed")]
+        if not pending and not drive_jobs:
+            self._say("Nothing to download. Paste some links first.")
+            return self.state()
+        if not has_internet():
+            self._say(NO_INTERNET, True)
+            return self.state()
+        if pending and not self.downloader.is_running:
+            self.progress = 0.0
+            self._say(f"Downloading {len(pending)} TikTok video(s)…")
+            self.downloader.start(pending, self.settings.output_dir, self.settings.numbered_filenames,
+                                  Quality(self.settings.quality if self.settings.quality in ("balanced", "max")
+                                          else "balanced"))
+        if drive_jobs and not self.drive_running:
+            threading.Thread(target=self._download_drive, args=(drive_jobs,), daemon=True).start()
+        return self.state()
+
+    def _download_drive(self, jobs: list[dict]) -> None:
+        self.drive_running = True
+        self._drive_stop.clear()
+        folder = self.drive_save or self.folder
+        failed = 0
+        for row in jobs:
+            if self._drive_stop.is_set():
+                break
+            row["state"], row["pct"] = "downloading", 0
+            try:
+                gdrive.download(row["file"], folder / gdrive.numbered_name(row["number"], row["file"].name),
+                                lambda f, r=row: r.__setitem__("pct", int(f * 100)))
+                row["state"], row["pct"] = "saved", 100
+            except gdrive.DriveError as exc:
+                failed += 1
+                row["state"], row["error"] = "failed", str(exc)[:120]
+        self.drive_running = False
+        if self._drive_stop.is_set():
+            self._say("Drive download stopped.")
+            return
+        self._say("Drive videos saved." + (f" {failed} failed: press Download again to retry." if failed else ""),
+                  bool(failed))
+        if self.settings.auto_scan and not self.downloader.is_running:
+            self.scan_folder(str(folder), replace=True)     # load them as the list and scan for sub IDs
+
+    def stop(self) -> None:
+        self.downloader.stop()
+        self._drive_stop.set()
+        self._say("Stopping after the current video…")
+
+    def retry_failed(self) -> dict:
+        for item in self.items:
+            if item.status is Status.FAILED:
+                item.reset()
+        return self.start()
+
+    def clear(self) -> None:
+        if self.downloader.is_running or self.scanner.is_running or self.drive_running:
+            self._say("Stop the download/scan first.", True)
+            return
+        with self._lock:
+            self.items, self._next = [], 1
+            self.drive_files, self.drive_save = [], None
+        self._say("List cleared. Videos on your PC are not deleted.")
+
+    def _changed(self, item: QueueItem) -> None:
+        if item.status is Status.DOWNLOADING:
+            self._say(f"Downloading #{item.index:02d}" + (f" · @{item.post.author}" if item.post else "…"))
+
+    def _finished_one(self, item: QueueItem) -> None:
+        if item.status is Status.DONE and self.settings.auto_scan and self.settings.gemini_api_key:
+            self.scan(items=[item], flush=False)          # upload while the rest downloads
+        elif item.status is Status.FAILED:
+            self._say(f"#{item.index:02d} failed: {(item.error or 'unknown error')[:100]}", True)
+
+    def _all_finished(self, succeeded: int, failed: int) -> None:
+        self._say(f"Done. {succeeded} saved" + (f", {failed} failed. Press Retry failed." if failed else "."),
+                  bool(failed))
+        if self.settings.auto_scan and succeeded:
+            self.scan()
+
+    # ------------------------------------------------------------------ scanning / sub IDs
+
+    def scan(self, items: list[QueueItem] | None = None, flush: bool = True) -> dict:
+        self.reload_settings()
+        with self._lock:
+            targets = [i for i in (items if items is not None else self.items)
+                       if i.status is Status.DONE and not i.product and i.saved_path and Path(i.saved_path).exists()]
+            if not targets:
+                if flush and self.scanner.is_running:
+                    self.scanner.flush()
+                elif items is None:
+                    self._say("Every downloaded video is already scanned.")
+                return self.state()
+            if not self.settings.gemini_api_key:
+                self._say("Add your Gemini key in Settings to scan products.", True)
+                return self.state()
+            for item in targets:
+                item.scan_error = None
+            self.scanner.enqueue(targets, self.settings.gemini_api_key, self.settings.gemini_model, flush=flush)
+        return self.state()
+
+    def _scanned(self, item: QueueItem) -> None:
+        if item.product and item.shop_hint and not item.product.shop:
+            item.product.shop = item.shop_hint
+        if item.scan_error and ("API key" in item.scan_error or item.scan_error == NO_INTERNET):
+            self._say(item.scan_error, True)
+
+    def _scan_finished(self) -> None:
+        self.refresh_subids()
+        self.remember()
+        done = [i for i in self.items if i.status is Status.DONE]
+        scanned = sum(1 for i in done if i.product)
+        failed = sum(1 for i in done if i.scan_error)
+        if not self.downloader.is_running:
+            self._say(f"Sub IDs ready: {scanned} of {len(done)}" + (f", {failed} failed" if failed else ""),
+                      bool(failed and not scanned))
+        self.scan_status = ""
+
+    def refresh_subids(self) -> None:
+        if not self.scanner.is_running:
+            assign_subids(self.items, self.settings.subid_code, prefix=self.date)
+
+    def remember(self) -> None:
+        scan_memory.remember(self.items)
+
+    def scan_folder(self, folder: str = "", replace: bool = True) -> dict:
+        """Load the videos already in a folder (in 001_ order): saved scans come back, new ones get scanned."""
+        self.reload_settings()
+        if self.downloader.is_running or self.scanner.is_running:
+            self._say("Wait for the current download/scan to finish first.", True)
+            return self.state()
+        path = Path(folder or self.settings.output_dir)
+        videos = video_files(path) if path.is_dir() else []
+        if not videos:
+            self._say(f"No .mp4 videos in {path.name or 'that folder'}.", True)
+            return self.state()
+        new_items = []
+        for number, video in enumerate(videos, 1):
+            item = QueueItem(index=number, url=video.as_uri(), status=Status.DONE, progress=1.0,
+                             title=video.stem, saved_path=str(video))
+            scan_memory.restore(item)
+            new_items.append(item)
+        with self._lock:
+            self.items, self._next = new_items, len(new_items) + 1
+            self.drive_files = []
+        self.refresh_subids()
+        saved = sum(1 for i in new_items if i.product)
+        new = len(new_items) - saved
+        self._say(f"Loaded {len(new_items)} videos from {path.name}: {saved} from memory"
+                  + (f", scanning {new} new…" if new else ", all ready."))
+        if new:
+            self.scan()
+        return self.state()
+
+    # ---------------------------------------------------------------- Sub IDs edits
+
+    def set_date(self, text: str = "", days_ahead: int | None = None) -> dict:
+        if days_ahead is not None:
+            self.date = date_prefix(date.today() + timedelta(days=days_ahead))
+        else:
+            self.date = "".join(ch for ch in str(text) if ch.isalnum()).upper()[:6] or date_prefix()
+        self.refresh_subids()
+        return self.state()
+
+    def set_code(self, code: str) -> dict:
+        s = self.settings = Settings.load()
+        s.subid_code = "".join(ch for ch in str(code) if ch.isalnum()).upper()
+        page = next((p for p in s.fb_pages if p.get("id") == s.fb_page_id), None)
+        if page:
+            page["code"] = s.subid_code
+        s.save()
+        self.refresh_subids()
+        return self.state()
+
+    def _by_index(self, indexes: list[int]) -> list[QueueItem]:
+        wanted = set(int(i) for i in indexes)
+        return [i for i in self.items if i.index in wanted]
+
+    def set_shop(self, indexes: list[int], shop: str) -> dict:
+        tag = "".join(ch for ch in str(shop) if ch.isascii() and ch.isalnum()).upper()
+        chosen = [i for i in self._by_index(indexes) if i.product]
+        for item in chosen:
+            item.product.shop = tag
+        self.remember()
+        self._say((f"Added {tag} to {len(chosen)} sub ID(s)." if tag else f"Removed the shop from {len(chosen)}.")
+                  if chosen else "Select scanned rows first.", not chosen)
+        return self.state()
+
+    def shops_from_list(self, text: str, start_index: int | None = None) -> dict:
+        counts = scan_memory.parse_shop_counts(text)
+        if not counts:
+            self._say("No 'SHOP - number' lines found.", True)
+            return self.state()
+        start = next((n for n, i in enumerate(self.items) if i.index == start_index), 0) if start_index else 0
+        tags = [tag for tag, n in counts for _ in range(n)]
+        done = 0
+        for item, tag in zip(self.items[start:], tags):
+            if item.product:
+                item.product.shop = tag
+            else:
+                item.shop_hint = tag            # added as soon as this video is scanned
+            done += 1
+        self.remember()
+        extra = len(tags) - done
+        self._say(f"Added shops to {done} video(s)." + (f" {extra} more in the list than videos." if extra > 0 else ""))
+        return self.state()
+
+    def edit_subid(self, index: int, text: str) -> dict:
+        item = next((i for i in self.items if i.index == int(index)), None)
+        if item and item.product:
+            product = item.product
+            text = "".join(ch for ch in str(text) if ch.isalnum())
+            if product.shop and text.endswith(product.shop):
+                text = text[: -len(product.shop)]     # the shop tag is kept separately
+            product.custom_sub_id = "" if not text or text == product.sub_id else text
+            self.remember()
+        return self.state()
+
+    def all_subids(self) -> str:
+        return "\n".join(i.product.display_sub_id for i in self.items if i.product and i.product.display_sub_id)
+
+    def shopee_url(self, index: int) -> str:
+        item = next((i for i in self.items if i.index == int(index)), None)
+        return search_url(item.product.name) if item and item.product else ""
+
+    # ---------------------------------------------------------------- preview
+
+    def still(self, index: int) -> str:
+        """A still frame of the video (data URI) for the preview panel."""
+        item = next((i for i in self.items if i.index == int(index)), None)
+        path = item.saved_path if item else ""
+        if not path or not Path(path).is_file():
+            return ""
+        if path in self._still_cache:
+            return self._still_cache[path]
+        try:
+            from ..products.cover import ffmpeg
+            for seek in ("1", "0"):
+                out = subprocess.run([ffmpeg(), "-v", "error", "-ss", seek, "-i", path, "-frames:v", "1",
+                                      "-vf", "scale=360:-2", "-f", "image2pipe", "-vcodec", "mjpeg", "-q:v", "4", "-"],
+                                     capture_output=True, timeout=20, creationflags=NO_WINDOW)
+                if out.stdout:
+                    uri = "data:image/jpeg;base64," + base64.b64encode(out.stdout).decode()
+                    self._still_cache[path] = uri
+                    return uri
+        except Exception:
+            pass
+        return ""
+
+    def open_video(self, index: int) -> bool:
+        item = next((i for i in self.items if i.index == int(index)), None)
+        if item and item.saved_path and Path(item.saved_path).exists() and sys.platform == "win32":
+            import os
+            os.startfile(item.saved_path)   # noqa: S606 — the user's own video in their default player
+            return True
+        return False
+
+    # ---------------------------------------------------------------- state for the page
+
+    def state(self) -> dict:
+        downloading = self.downloader.is_running
+        scanning = self.scanner.is_running
+        ready = bool(self.items) and not scanning and any(i.product for i in self.items)
+        rows = []
+        for item in list(self.items):
+            p = item.product
+            if item.status is Status.DOWNLOADING:
+                st, cls = f"Downloading {int(item.progress * 100)}%", "run"
+            elif item.status is Status.WAITING:
+                st, cls = "Waiting", "wait"
+            elif item.status is Status.FAILED:
+                st, cls = "Failed: " + (item.error or "")[:60], "bad"
+            elif item.scan_stage in STAGE_TEXT and not p:
+                st, cls = STAGE_TEXT[item.scan_stage], "run"
+            elif item.scan_error and not p:
+                st, cls = "Scan failed: " + item.scan_error[:60], "bad"
+            elif p and ready:
+                st, cls = "✓ Ready" if p.shop else "✓ Ready · no shop", "ok" if p.shop else "warn"
+            elif p:
+                st, cls = "✓ Named", "ok"
+            else:
+                st, cls = "Saved · not scanned", "wait"
+            source = (f"@{item.post.author}" if item.post else Path(item.saved_path).name if item.saved_path
+                      else item.url.split("?")[0][-40:])
+            rows.append({"n": item.index, "source": source, "product": p.name if p else "",
+                         "short": p.short_name if p else "", "shop": p.shop if p else "",
+                         "subid": p.display_sub_id if p and ready else "", "edited": bool(p and p.custom_sub_id),
+                         "status": st, "cls": cls, "has_file": bool(item.saved_path)})
+        drive = [{"n": r["number"], "source": f"Drive · {r['folder_name']}", "name": r["file"].name,
+                  "status": {"waiting": "Waiting", "downloading": f"Downloading {r['pct']}%", "saved": "✓ Saved",
+                             "failed": "Failed: " + r["error"]}[r["state"]],
+                  "cls": {"waiting": "wait", "downloading": "run", "saved": "ok", "failed": "bad"}[r["state"]]}
+                 for r in self.drive_files]
+        total = len(self.items)
+        named = sum(1 for i in self.items if i.product)
+        return {"rows": rows, "drive": drive, "status": self.status, "error": self.status_error,
+                "downloading": downloading, "scanning": scanning, "drive_running": self.drive_running,
+                "busy": downloading or scanning or self.drive_running,
+                "progress": self.progress, "scan_progress": list(self.scan_progress), "scan_status": self.scan_status,
+                "total": total, "named": named, "ready": ready,
+                "with_shop": sum(1 for i in self.items if i.product and i.product.shop),
+                "pending": sum(1 for i in self.items if i.status is Status.WAITING)
+                + sum(1 for r in self.drive_files if r["state"] in ("waiting", "failed")),
+                "failed": sum(1 for i in self.items if i.status is Status.FAILED),
+                "date": self.date, "code": self.settings.subid_code, "folder": str(self.folder),
+                "quality": self.settings.quality, "auto_scan": self.settings.auto_scan,
+                "gemini": bool(self.settings.gemini_api_key)}

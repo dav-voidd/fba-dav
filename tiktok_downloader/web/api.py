@@ -63,6 +63,8 @@ class Api:
         self._window = None          # set by run(), for the folder picker
         self._release = None
         self._update = {"state": "", "pct": 0}
+        from .engine import Engine
+        self.engine = Engine()
 
     def attach(self, window) -> None:
         self._window = window
@@ -93,6 +95,8 @@ class Api:
             if page.get("folder"):
                 s.output_dir = page["folder"]
             s.save()
+            self.engine.reload_settings()
+            self.engine.refresh_subids()
         return self.info()
 
     # ------------------------------------------------------------------- today
@@ -189,6 +193,87 @@ class Api:
         s.pay_rate = max(0, int(rate))
         s.save()
         return s.pay_rate
+
+    # -------------------------------------------------------- collect + sub IDs
+
+    def c_state(self) -> dict:
+        return self.engine.state()
+
+    def c_add(self, text: str) -> dict:
+        self.engine.add(text)
+        return self.engine.state()
+
+    def c_start(self) -> dict:
+        return self.engine.start()
+
+    def c_stop(self) -> dict:
+        self.engine.stop()
+        return self.engine.state()
+
+    def c_retry(self) -> dict:
+        return self.engine.retry_failed()
+
+    def c_clear(self) -> dict:
+        self.engine.clear()
+        return self.engine.state()
+
+    def c_scan(self) -> dict:
+        return self.engine.scan()
+
+    def c_load_saved(self) -> dict:
+        return self.engine.scan_folder("")
+
+    def c_scan_folder(self) -> dict:
+        picked = self.pick_folder(self.engine.settings.output_dir)
+        return self.engine.scan_folder(picked) if picked else self.engine.state()
+
+    def c_still(self, index: int) -> str:
+        return self.engine.still(index)
+
+    def c_open_video(self, index: int) -> bool:
+        return self.engine.open_video(index)
+
+    def s_date(self, text: str = "", days_ahead=None) -> dict:
+        return self.engine.set_date(text, None if days_ahead is None else int(days_ahead))
+
+    def s_code(self, code: str) -> dict:
+        return self.engine.set_code(code)
+
+    def s_shop(self, indexes: list, shop: str) -> dict:
+        return self.engine.set_shop(indexes, shop)
+
+    def s_shops_list(self, text: str, start_index=None) -> dict:
+        return self.engine.shops_from_list(text, start_index)
+
+    def s_edit(self, index: int, text: str) -> dict:
+        return self.engine.edit_subid(index, text)
+
+    def s_copy_all(self) -> int:
+        text = self.engine.all_subids()
+        return len(text.splitlines()) if text and self.copy(text) else 0
+
+    def s_copy_one(self, index: int) -> str:
+        row = next((r for r in self.engine.state()["rows"] if r["n"] == int(index)), None)
+        if row and row["subid"] and self.copy(row["subid"]):
+            return row["subid"]
+        return ""
+
+    def s_shopee(self, index: int) -> bool:
+        url = self.engine.shopee_url(index)
+        if url:
+            import webbrowser
+            webbrowser.open(url)
+        return bool(url)
+
+    def set_quality(self, quality: str) -> dict:
+        self.save_settings({"quality": quality})
+        self.engine.reload_settings()
+        return self.engine.state()
+
+    def set_auto_scan(self, on: bool) -> dict:
+        self.save_settings({"auto_scan": bool(on)})
+        self.engine.reload_settings()
+        return self.engine.state()
 
     # --------------------------------------------------------------- settings
 
