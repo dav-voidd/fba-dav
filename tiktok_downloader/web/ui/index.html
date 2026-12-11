@@ -262,6 +262,8 @@ const COLORS = ['#C8102E', '#2563EB', '#16803C', '#B45309'];
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let api = null, info = null, week = null, weekOffset = 0, view = 'today';
+let both = false;
+try { both = localStorage.getItem('fba-both') === '1'; } catch (e) { /* storage off: start on one Page */ }
 
 function toast(text) {
   const t = $('toast'); t.textContent = text; t.classList.add('show');
@@ -287,6 +289,11 @@ document.addEventListener('click', (e) => {
 });
 
 /* ---------------- sidebar */
+function setBoth(on) {
+  both = on;
+  try { localStorage.setItem('fba-both', on ? '1' : '0'); } catch (e) { /* not saved, fine */ }
+}
+
 function renderPages() {
   const box = $('pages'); box.innerHTML = '';
   if (!info.pages.length) { box.innerHTML = '<button disabled>No Page yet</button>'; $('pagenote').textContent = ''; return; }
@@ -294,13 +301,22 @@ function renderPages() {
     const b = document.createElement('button');
     b.textContent = p.code || p.name.slice(0, 8);
     b.title = p.name;
-    b.className = p.id === info.active ? 'on' : '';
-    b.onclick = async () => { info = await api.set_page(p.id); renderPages(); loadToday(); toast(`Switched to ${p.name}`); };
+    b.className = !both && p.id === info.active ? 'on' : '';
+    b.onclick = async () => { setBoth(false); info = await api.set_page(p.id); renderPages(); loadToday(); toast(`Switched to ${p.name}`); };
     box.appendChild(b);
   });
+  if (info.pages.length > 1) {
+    const b = document.createElement('button');
+    b.textContent = 'Both'; b.title = 'See both Pages together';
+    b.className = both ? 'on' : '';
+    b.onclick = () => { setBoth(true); renderPages(); loadToday(); toast('Showing both Pages'); };
+    box.appendChild(b);
+  }
   const a = info.pages.find((p) => p.id === info.active) || info.pages[0];
   const folder = (a.folder || '').split(/[\\/]/).pop() || 'no folder';
-  $('pagenote').textContent = `${a.name} · ${folder}`;
+  $('pagenote').textContent = both
+    ? `Both Pages · downloads still go to ${a.code || a.name}'s folder · posting sends IC rows to IC and DT rows to DT`
+    : `${a.name} · ${folder}`;
 }
 
 async function stickers() {
@@ -326,7 +342,7 @@ async function stickers() {
 
 /* ---------------- today */
 async function loadToday() {
-  const t = await api.today();
+  const t = await api.today(both);
   $('date').textContent = t.date;
   $('batch').textContent = `Batch ${t.batch}`;
   const s = t.step;

@@ -87,14 +87,19 @@ class Api:
 
     # ------------------------------------------------------------------- today
 
-    def today(self) -> dict:
-        """Everything the Today screen shows, read from the Pages' folders and the posting log."""
+    def today(self, both: bool = False) -> dict:
+        """Everything the Today screen shows, read from the Pages' folders and the posting log.
+        ``both`` = the Both button: the next step and batch name cover every Page together."""
         self.settings = Settings.load()
         s = self.settings
         log = facebook.load_log()
         today = dt.date.today()
         pages = [_folder_stats(p, log, str(today)) for p in s.fb_pages]
         active = next((p for p in pages if p["id"] == s.fb_page_id), pages[0] if pages else None)
+        if both and len(pages) > 1:
+            active = {"id": "both", "name": "Both Pages", "code": "+".join(p["code"] or p["name"] for p in pages),
+                      "folder": "", "folder_name": "both folders",
+                      **{k: sum(p[k] for p in pages) for k in ("videos", "subids", "shops", "posted_today")}}
 
         code_of = {p.get("id"): (p.get("code") or p.get("name", "?")) for p in s.fb_pages}
         per_day: dict[str, dict[str, int]] = {}
@@ -140,7 +145,8 @@ class Api:
 
         return {"date": today.strftime("%A, %b %d").replace(" 0", " "),
                 "batch": date_prefix() + (active["code"] if active else ""),
-                "pages": pages, "active": active["id"] if active else "", "recent": recent, "step": step}
+                "pages": pages, "active": active["id"] if active else "", "recent": recent, "step": step,
+                "both": bool(both and len(pages) > 1)}
 
     # -------------------------------------------------------------------- week
 
