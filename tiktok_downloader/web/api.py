@@ -73,6 +73,59 @@ class Api:
     def attach(self, window) -> None:
         self._window = window
 
+    # ---------------------------------------------------------------- profiles
+
+    def profiles(self) -> dict:
+        from . import profiles
+        return profiles.listing()
+
+    def use_profile(self, profile_id: str) -> dict:
+        """Switch every screen to this profile's settings, posting log and scans."""
+        from . import profiles
+        from .engine import Engine
+        from .poster import Poster
+        if self.engine.downloader.is_running or self.engine.scanner.is_running or self.engine.drive_running \
+                or self.poster.running:
+            return {"ok": False, "msg": "Wait for the download, scan or posting to finish first."}
+        profile = profiles.activate(profile_id)
+        self.profile = profile
+        self.settings = Settings.load()
+        self.engine = Engine()
+        self.poster = Poster(self.engine)
+        return {"ok": True, "profile": profile, "info": self.info()}
+
+    def add_profile(self, name: str, copy_current: bool) -> dict:
+        from . import profiles
+        current = getattr(self, "profile", None)
+        return profiles.add(name, current["id"] if copy_current and current else None)
+
+    def rename_profile(self, profile_id: str, name: str) -> dict:
+        from . import profiles
+        profiles.rename(profile_id, name)
+        return profiles.listing()
+
+    def profile_picture(self, profile_id: str) -> str:
+        import webview
+        if not self._window:
+            return ""
+        picked = self._window.create_file_dialog(webview.OPEN_DIALOG, file_types=(
+            "Pictures (*.png;*.jpg;*.jpeg;*.webp;*.gif)",))
+        if not picked:
+            return ""
+        from . import profiles
+        try:
+            return profiles.set_avatar(profile_id, picked[0])
+        except Exception as exc:
+            self.log(f"profile picture: {exc}")
+            return ""
+
+    def remove_profile(self, profile_id: str) -> dict:
+        from . import profiles
+        if getattr(self, "profile", {}).get("id") == profile_id:
+            return {"ok": False, "msg": "Switch to another profile before removing this one."}
+        profiles.remove(profile_id)
+        return {"ok": True, **profiles.listing()}
+
     # ---------------------------------------------------------------- app info
 
     def info(self) -> dict:

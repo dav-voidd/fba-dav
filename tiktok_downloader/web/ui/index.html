@@ -170,6 +170,27 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
 .vitem{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 14px;font:12px var(--mono);border-top:1px solid #FBEDEF}
 .vitem.on{background:var(--soft2);color:var(--red-text);font-weight:600}
 .vbox{position:absolute;border:3px dashed var(--red);background:rgba(200,16,46,.12)}
+#who{position:fixed;inset:0;background:#141010;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px;color:#fff}
+#who[hidden]{display:none}
+#who h1{font-size:44px;font-weight:600;margin:0;letter-spacing:-.01em}
+.tiles{display:flex;gap:28px;flex-wrap:wrap;justify-content:center;max-width:1000px}
+.tile{display:flex;flex-direction:column;align-items:center;gap:12px;cursor:pointer;border:0;background:none;color:#B3A9AC;font:15px var(--font);width:150px}
+.tile .av{width:140px;height:140px;border-radius:12px;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:56px;font-weight:700;color:#fff;border:3px solid transparent;position:relative}
+.tile .av img{width:100%;height:100%;object-fit:cover}
+.tile:hover .av,.tile:focus-visible .av{border-color:#fff}.tile:hover,.tile:focus-visible{color:#fff;outline:none}
+.tile.add .av{background:transparent;border:3px dashed #5A4D51;color:#8A7F82;font-size:64px;font-weight:300}
+.tile .edit{position:absolute;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;font-size:30px}
+.whobtn{height:40px;padding:0 22px;border-radius:4px;border:1px solid #8A7F82;background:transparent;color:#B3A9AC;font:500 14px var(--font);letter-spacing:.12em}
+.whobtn:hover{color:#fff;border-color:#fff}
+.pmodal{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:60;display:flex;align-items:center;justify-content:center}
+.pmodal[hidden]{display:none}
+.pmodal .box{background:#fff;color:var(--text);border-radius:16px;padding:22px;width:440px;display:flex;flex-direction:column;gap:14px}
+.pmodal .pav{width:96px;height:96px;border-radius:12px;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:700;color:#fff;flex-shrink:0}
+.pmodal .pav img{width:100%;height:100%;object-fit:cover}
+.profbtn{display:flex;align-items:center;gap:10px;height:42px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:#fff;font:13px var(--font);color:var(--text);text-align:left}
+.profbtn:hover{background:var(--soft)}
+.profbtn .mini-av{width:28px;height:28px;border-radius:6px;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:13px;flex-shrink:0}
+.profbtn .mini-av img{width:100%;height:100%;object-fit:cover}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--text);color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
 .loading{color:var(--muted)}
@@ -200,6 +221,7 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
     <button class="tool" data-go="reels">Reel links by date</button>
   </div>
   <div class="sticker" id="stickerbox"><div class="frame" id="frame" title="Next sticker"></div></div>
+  <button class="profbtn" id="whochip" title="Switch profile"><span class="mini-av" id="whoav"></span><span style="flex:1;min-width:0"><b id="whoname">…</b><br><span class="sub" style="font-size:11px">Switch profile</span></span></button>
   <button class="btn setbtn" data-go="settings" style="height:34px;font-size:13px">⚙ Settings</button>
   <div class="foot" id="foot"></div>
 </nav>
@@ -511,6 +533,30 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
     <div class="field"><label for="s-rate">₱ per post</label><input class="t" id="s-rate" type="number" min="0" style="width:120px"></div>
   </section>
 </main>
+</div>
+<div id="who">
+  <h1>Who's logging in?</h1>
+  <div class="tiles" id="whotiles"></div>
+  <button class="whobtn" id="whomanage">MANAGE PROFILES</button>
+</div>
+<div class="pmodal" id="pmodal" hidden>
+  <div class="box">
+    <div style="font-size:20px;font-weight:700" id="pm-title">Add profile</div>
+    <div class="row" style="gap:14px;align-items:center">
+      <div class="pav" id="pm-av"></div>
+      <div style="flex:1;display:flex;flex-direction:column;gap:8px">
+        <label class="lbl" for="pm-name">NAME</label>
+        <input class="t" id="pm-name" maxlength="24" placeholder="e.g. Kuya, Ate">
+        <button class="btn" id="pm-pic" style="height:34px">Choose picture…</button>
+      </div>
+    </div>
+    <label class="chk" id="pm-copyrow" style="align-items:flex-start"><input type="checkbox" id="pm-copy" checked style="margin-top:3px"><span>Use the same Facebook Pages, Gemini key and settings as <b id="pm-from"></b></span></label>
+    <div class="sub" id="pm-note">Their posting log, saved scans and progress are kept separate, so nothing gets mixed.</div>
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <button class="linkish" id="pm-remove" hidden>Remove profile</button><span></span>
+      <div class="row" style="gap:8px"><button class="btn" id="pm-cancel">Cancel</button><button class="btn primary" id="pm-save">Save</button></div>
+    </div>
+  </div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -1193,16 +1239,81 @@ async function checkUpdate() {
   };
 }
 
+/* ---------------- profiles */
+let profile = null, plist = null, managing = false, pmEditing = null;
+const avHtml = (p, big) => p.avatar ? `<img src="${p.avatar}" alt="">` : `<span>${esc((p.name || '?')[0].toUpperCase())}</span>`;
+async function showWho() {
+  plist = await api.profiles();
+  $('whotiles').innerHTML = plist.profiles.map((p) => `<button class="tile" data-id="${esc(p.id)}"><div class="av" style="background:${esc(p.color || '#C8102E')}">${avHtml(p)}${managing ? '<div class="edit">✎</div>' : ''}</div>${esc(p.name)}</button>`).join('')
+    + (managing ? '' : `<button class="tile add" id="whoadd"><div class="av">+</div>Add profile</button>`);
+  $('whomanage').textContent = managing ? 'DONE' : 'MANAGE PROFILES';
+  $('who').hidden = false;
+}
+$('whotiles').addEventListener('click', async (e) => {
+  if (e.target.closest('#whoadd')) { openPm(null); return; }
+  const t = e.target.closest('[data-id]'); if (!t) return;
+  const p = plist.profiles.find((x) => x.id === t.dataset.id);
+  if (managing) { openPm(p); return; }
+  const r = await api.use_profile(p.id);
+  if (!r.ok) { toast(r.msg); return; }
+  profile = r.profile; info = r.info;
+  $('who').hidden = true;
+  enterApp();
+});
+$('whomanage').onclick = () => { managing = !managing; showWho(); };
+$('whochip').onclick = () => { managing = false; showWho(); };
+function openPm(p) {
+  pmEditing = p;
+  $('pm-title').textContent = p ? 'Edit profile' : 'Add profile';
+  $('pm-name').value = p ? p.name : '';
+  $('pm-av').style.background = p ? (p.color || '#C8102E') : '#2563EB';
+  $('pm-av').innerHTML = p ? avHtml(p) : '<span>+</span>';
+  $('pm-pic').disabled = !p; $('pm-pic').title = p ? '' : 'Save the profile first, then add a picture';
+  $('pm-copyrow').hidden = !!p; $('pm-note').hidden = !!p;
+  $('pm-from').textContent = profile ? profile.name : (plist.profiles.find((x) => x.id === plist.last) || plist.profiles[0]).name;
+  $('pm-remove').hidden = !p || p.id === 'main';
+  $('pmodal').hidden = false; $('pm-name').focus();
+}
+$('pm-cancel').onclick = () => { $('pmodal').hidden = true; };
+$('pm-pic').onclick = async () => { if (!pmEditing) return; const uri = await api.profile_picture(pmEditing.id); if (uri) { pmEditing.avatar = uri; $('pm-av').innerHTML = avHtml(pmEditing); } };
+$('pm-save').onclick = async () => {
+  const name = $('pm-name').value.trim(); if (!name) { $('pm-name').focus(); return; }
+  if (pmEditing) await api.rename_profile(pmEditing.id, name);
+  else {
+    // copy from the profile in use; on the first screen that's the last one used
+    if (!profile) { const last = plist.profiles.find((x) => x.id === plist.last) || plist.profiles[0]; await api.use_profile(last.id); profile = last; }
+    const np = await api.add_profile(name, $('pm-copy').checked);
+    toast(`Added ${np.name}. Click ✎ in Manage profiles to add a picture.`);
+  }
+  $('pmodal').hidden = true; showWho(); renderWhoChip();
+};
+$('pm-remove').onclick = async () => {
+  if (!pmEditing || !confirm(`Remove ${pmEditing.name}'s profile? Their files are kept in a "_removed" folder, nothing is deleted.`)) return;
+  const r = await api.remove_profile(pmEditing.id);
+  if (!r.ok) { toast(r.msg); return; }
+  $('pmodal').hidden = true; showWho();
+};
+function renderWhoChip() {
+  if (!profile) return;
+  const p = (plist && plist.profiles.find((x) => x.id === profile.id)) || profile;
+  $('whoav').style.background = p.color || '#C8102E'; $('whoav').innerHTML = avHtml(p); $('whoname').textContent = p.name;
+}
+let entered = false;
+async function enterApp() {
+  renderWhoChip();
+  await refreshInfo();
+  week = null; cs = null; ps = null; lastRows = ''; pLastKey = ''; selected.clear(); pvIndex = null;
+  go('today');
+  loadWeek(0);
+  if (!entered) { entered = true; stickers(); checkUpdate(); }
+}
+
 /* ---------------- start */
 async function start() {
   api = window.pywebview.api;
   info = await api.info();
   $('logo').src = info.logo; $('ver').textContent = `v${info.version}`;
-  await refreshInfo();
-  stickers();
-  checkUpdate();
-  await loadToday();
-  loadWeek(0);
+  await showWho();               // "Who's logging in?" first, every time the app opens
 }
 if (window.pywebview && window.pywebview.api) start(); else window.addEventListener('pywebviewready', start);
 </script>
