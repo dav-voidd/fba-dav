@@ -52,6 +52,10 @@ def _folder_stats(page: dict, log: dict, today: str) -> dict:
 class Api:
     def __init__(self) -> None:
         self.settings = Settings.load()
+        self._window = None          # set by run(), for the folder picker
+
+    def attach(self, window) -> None:
+        self._window = window
 
     # ---------------------------------------------------------------- app info
 
@@ -169,6 +173,70 @@ class Api:
         s.pay_rate = max(0, int(rate))
         s.save()
         return s.pay_rate
+
+    # --------------------------------------------------------------- settings
+
+    def get_settings(self) -> dict:
+        s = self.settings = Settings.load()
+        key = s.gemini_api_key or ""
+        return {"pages": [{"id": p["id"], "name": p["name"], "code": p.get("code", ""), "folder": p.get("folder", ""),
+                           "connected": bool(p.get("token"))} for p in s.fb_pages],
+                "active": s.fb_page_id,
+                "gemini": bool(key), "gemini_hint": (key[:4] + "…" + key[-4:]) if len(key) > 10 else "",
+                "quality": s.quality, "numbered": s.numbered_filenames, "auto_scan": s.auto_scan,
+                "output_dir": s.output_dir, "rate": int(s.pay_rate or 30), "ad_account": s.ad_account,
+                "template": s.fb_template, "delay": int(s.fb_delay or 30)}
+
+    def save_settings(self, data: dict) -> dict:
+        """Saves only the fields sent. Page code/folder edits are matched by Page id."""
+        s = self.settings = Settings.load()
+        if "quality" in data and data["quality"] in ("balanced", "max"):
+            s.quality = data["quality"]
+        for key, attr in (("numbered", "numbered_filenames"), ("auto_scan", "auto_scan")):
+            if key in data:
+                setattr(s, attr, bool(data[key]))
+        if "rate" in data:
+            s.pay_rate = max(0, int(data["rate"] or 0))
+        if "delay" in data:
+            s.fb_delay = max(1, int(data["delay"] or 30))
+        if "ad_account" in data:
+            s.ad_account = str(data["ad_account"]).strip()
+        if "template" in data:
+            s.fb_template = str(data["template"])
+        for edit in data.get("pages", []):
+            page = next((p for p in s.fb_pages if p["id"] == edit.get("id")), None)
+            if not page:
+                continue
+            if "code" in edit:
+                page["code"] = "".join(ch for ch in str(edit["code"]) if ch.isalnum()).upper()
+            if "folder" in edit:
+                page["folder"] = str(edit["folder"])
+            if page["id"] == s.fb_page_id:
+                s.subid_code = page.get("code") or s.subid_code
+                s.output_dir = page.get("folder") or s.output_dir
+        s.save()
+        return self.get_settings()
+
+    def set_gemini_key(self, key: str) -> dict:
+        key = str(key or "").strip()
+        if key:
+            s = self.settings = Settings.load()
+            s.gemini_api_key = key
+            s.save()
+        return self.get_settings()
+
+    def pick_folder(self, start: str = "") -> str:
+        if not self._window:
+            return ""
+        import webview
+        picked = self._window.create_file_dialog(webview.FOLDER_DIALOG, directory=start or "")
+        return picked[0] if picked else ""
+
+    def open_folder(self, path: str) -> bool:
+        if path and os.path.isdir(path) and sys.platform == "win32":
+            os.startfile(path)   # noqa: S606 — opens Explorer on the user's own folder
+            return True
+        return False
 
     # ------------------------------------------------------------------- misc
 

@@ -91,6 +91,23 @@ h1{margin:4px 0 0;font-size:30px;font-weight:700}
 .toolcard .btn{width:100%;height:36px}
 .arrows{display:flex;gap:8px;align-items:center}
 .arrows .btn{width:40px;padding:0}
+.set{padding:20px 22px;display:flex;flex-direction:column;gap:14px}
+.set h2{margin:0;font-size:16px}.set .hint{font-size:12px;color:var(--muted)}
+.prow{display:grid;grid-template-columns:minmax(160px,1.2fr) 90px minmax(200px,2fr) auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid #FBEDEF;font-size:13px}
+.prow.head{border-top:0;padding:0;font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.06em}
+.prow .nm{font-weight:600}.prow .ok{font-size:11px;color:var(--green)}.prow .bad{font-size:11px;color:#B42318}
+.prow .act{font-size:10px;font-weight:700;color:#fff;background:var(--red);border-radius:6px;padding:2px 6px;margin-left:6px}
+input.t,textarea.t{height:36px;border:1px solid var(--line2);border-radius:9px;padding:0 10px;font:13px var(--font);color:var(--text);background:var(--bg);width:100%}
+textarea.t{height:76px;padding:8px 10px;resize:vertical;font-family:var(--mono);font-size:12px}
+input.t:focus,textarea.t:focus{outline:2px solid var(--soft2);border-color:var(--red)}
+.fold{display:flex;gap:6px;align-items:center;min-width:0}.fold .p{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:12px;color:var(--muted)}
+.fold .btn{height:32px;padding:0 10px;font-size:12px}
+.field{display:grid;grid-template-columns:200px 1fr;gap:14px;align-items:center;font-size:13px}
+.field label{color:var(--muted)}
+.chk{display:flex;gap:8px;align-items:center;font-size:13px}
+.seg2{justify-self:start;display:inline-flex;border:1px solid var(--line2);border-radius:9px;overflow:hidden}
+.seg2 button{height:34px;padding:0 14px;border:0;background:#fff;font-size:13px;color:var(--text)}
+.seg2 button.on{background:var(--red);color:#fff;font-weight:600}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--text);color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
 .loading{color:var(--muted)}
@@ -122,6 +139,7 @@ h1{margin:4px 0 0;font-size:30px;font-weight:700}
     <button class="tool" data-go="reels">Reel links by date</button>
   </div>
   <div class="sticker" id="stickerbox"><div class="frame" id="frame" title="Next sticker"></div></div>
+  <button class="btn" data-go="settings" style="height:34px;font-size:13px">⚙ Settings</button>
   <div class="foot" id="foot"></div>
 </nav>
 
@@ -197,6 +215,45 @@ h1{margin:4px 0 0;font-size:30px;font-weight:700}
     </div>
   </div>
 </main>
+
+<main id="view-settings" hidden>
+  <header class="top"><div><div class="sub">Saved right away · shared with the classic window</div><h1>Settings</h1></div></header>
+
+  <section class="card set">
+    <div><h2>Facebook Pages</h2><div class="hint">Each Page keeps its own sub ID code and videos folder. Picking IC / DT in the sidebar switches all of it.</div></div>
+    <div>
+      <div class="prow head"><span>PAGE</span><span>CODE</span><span>VIDEOS FOLDER</span><span></span></div>
+      <div id="s-pages"></div>
+    </div>
+    <div class="row" style="align-items:center;gap:10px">
+      <button class="btn" data-go="post" style="height:36px">Add or reconnect a Page ↗</button>
+      <span class="hint">Tokens are set up in Post to Pages → More → Page setup.</span>
+    </div>
+  </section>
+
+  <section class="card set">
+    <div><h2>Gemini (product scan)</h2><div class="hint" id="s-gem">…</div></div>
+    <div class="field"><label for="s-key">New API key</label>
+      <div class="row" style="gap:8px"><input class="t" id="s-key" type="password" placeholder="Paste a key from aistudio.google.com/apikey" autocomplete="off"><button class="btn primary" id="s-keysave" style="height:36px;white-space:nowrap">Save key</button></div></div>
+  </section>
+
+  <section class="card set">
+    <h2>Downloads</h2>
+    <div class="field"><label>Quality</label><div class="seg2" id="s-quality"><button data-q="balanced">Balanced</button><button data-q="max">Max quality</button></div></div>
+    <div class="field"><label></label><div style="display:flex;flex-direction:column;gap:8px">
+      <label class="chk"><input type="checkbox" id="s-numbered"> Number the files (001_, 002_…)</label>
+      <label class="chk"><input type="checkbox" id="s-autoscan"> Scan products with Gemini after downloading</label>
+    </div></div>
+  </section>
+
+  <section class="card set">
+    <h2>Posting &amp; pay</h2>
+    <div class="field"><label for="s-template">Reel caption</label><textarea class="t" id="s-template" placeholder="Dito mabibili: {link}"></textarea></div>
+    <div class="field"><label for="s-delay">Seconds between posts</label><input class="t" id="s-delay" type="number" min="1" style="width:120px"></div>
+    <div class="field"><label for="s-ad">Ad account label</label><input class="t" id="s-ad" style="width:240px"></div>
+    <div class="field"><label for="s-rate">₱ per post</label><input class="t" id="s-rate" type="number" min="0" style="width:120px"></div>
+  </section>
+</main>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -212,10 +269,10 @@ function toast(text) {
 }
 
 function go(where) {
-  if (where === 'today' || where === 'report') {
+  if (where === 'today' || where === 'report' || where === 'settings') {
     view = where;
-    $('view-today').hidden = where !== 'today';
-    $('view-report').hidden = where !== 'report';
+    ['today', 'report', 'settings'].forEach((v) => $('view-' + v).hidden = v !== where);
+    if (where === 'settings') loadSettings();
     document.querySelectorAll('.menu button').forEach((b) => b.classList.toggle('on', b.dataset.go === where));
     if (where === 'today') loadToday();
     if (where === 'report' && !week) loadWeek(0);
@@ -337,13 +394,59 @@ $('r-change').onclick = async () => {
   if (v && /^\d+$/.test(v.trim())) { await api.set_rate(parseInt(v, 10)); loadWeek(weekOffset); }
 };
 
+/* ---------------- settings */
+let saveTimer = null;
+async function save(data) { await api.save_settings(data); toast('Saved'); }
+function saveSoon(data) { clearTimeout(saveTimer); saveTimer = setTimeout(() => save(data), 500); }
+
+async function loadSettings() {
+  const st = await api.get_settings();
+  $('s-pages').innerHTML = st.pages.map((p) => `
+    <div class="prow" data-id="${esc(p.id)}">
+      <div><span class="nm">${esc(p.name)}</span>${p.id === st.active ? '<span class="act">ACTIVE</span>' : ''}<div class="${p.connected ? 'ok' : 'bad'}">${p.connected ? '✓ connected' : '✕ no token'}</div></div>
+      <input class="t code" value="${esc(p.code)}" maxlength="6" aria-label="Sub ID code for ${esc(p.name)}">
+      <div class="fold"><span class="p" title="${esc(p.folder)}">${esc(p.folder || 'no folder yet')}</span></div>
+      <div class="fold"><button class="btn pick">Change…</button><button class="btn open" ${p.folder ? '' : 'disabled'}>Open</button></div>
+    </div>`).join('') || '<div class="hint" style="padding:10px 0">No Pages yet.</div>';
+  $('s-pages').querySelectorAll('.prow').forEach((row) => {
+    const id = row.dataset.id;
+    row.querySelector('.code').oninput = (e) => saveSoon({ pages: [{ id, code: e.target.value }] });
+    row.querySelector('.pick').onclick = async () => {
+      const cur = row.querySelector('.p').title;
+      const picked = await api.pick_folder(cur);
+      if (picked) { await save({ pages: [{ id, folder: picked }] }); loadSettings(); refreshInfo(); }
+    };
+    row.querySelector('.open').onclick = () => api.open_folder(row.querySelector('.p').title);
+  });
+  $('s-gem').textContent = st.gemini ? `✓ Connected (key ${st.gemini_hint})` : '✕ No key yet — product scan needs one (free).';
+  document.querySelectorAll('#s-quality button').forEach((b) => {
+    b.classList.toggle('on', b.dataset.q === st.quality);
+    b.onclick = async () => { await save({ quality: b.dataset.q }); loadSettings(); };
+  });
+  $('s-numbered').checked = st.numbered; $('s-numbered').onchange = (e) => save({ numbered: e.target.checked });
+  $('s-autoscan').checked = st.auto_scan; $('s-autoscan').onchange = (e) => save({ auto_scan: e.target.checked });
+  $('s-template').value = st.template; $('s-template').oninput = (e) => saveSoon({ template: e.target.value });
+  $('s-delay').value = st.delay; $('s-delay').oninput = (e) => e.target.value && saveSoon({ delay: parseInt(e.target.value, 10) });
+  $('s-ad').value = st.ad_account; $('s-ad').oninput = (e) => saveSoon({ ad_account: e.target.value });
+  $('s-rate').value = st.rate; $('s-rate').oninput = (e) => e.target.value !== '' && saveSoon({ rate: parseInt(e.target.value, 10) });
+}
+$('s-keysave').onclick = async () => {
+  const k = $('s-key').value.trim(); if (!k) return;
+  await api.set_gemini_key(k); $('s-key').value = ''; toast('Gemini key saved'); loadSettings(); refreshInfo();
+};
+
+async function refreshInfo() {
+  info = await api.info();
+  renderPages();
+  $('foot').textContent = `Gemini ${info.gemini ? '✓' : '✕'} · ${info.pages.length} Page${info.pages.length === 1 ? '' : 's'} connected`;
+}
+
 /* ---------------- start */
 async function start() {
   api = window.pywebview.api;
   info = await api.info();
   $('logo').src = info.logo; $('ver').textContent = `v${info.version}`;
-  $('foot').textContent = `Gemini ${info.gemini ? '✓' : '✕'} · ${info.pages.length} Page${info.pages.length === 1 ? '' : 's'} connected`;
-  renderPages();
+  await refreshInfo();
   stickers();
   await loadToday();
   loadWeek(0);
