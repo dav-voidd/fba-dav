@@ -13,6 +13,7 @@ python -m pip install -U -r requirements.txt pyinstaller > build.log 2>&1 || got
 echo [2/3] Packing the app...
 python -m PyInstaller --noconfirm --clean --onefile --windowed --name "TikTok Downloader" ^
   --icon "tiktok_downloader\assets\logo.ico" --add-data "tiktok_downloader\assets;tiktok_downloader\assets" ^
+  --add-data "tiktok_downloader\web\ui;tiktok_downloader\web\ui" --collect-all webview ^
   --collect-data customtkinter --collect-all imageio_ffmpeg --collect-all playwright --collect-submodules yt_dlp main.py >> build.log 2>&1 || goto :fail
 if not exist "dist\TikTok Downloader.exe" goto :running
 echo TikTok Downloader is still open. Close it (or End task in Task Manager),

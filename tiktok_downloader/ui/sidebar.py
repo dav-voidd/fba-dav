@@ -152,7 +152,7 @@ class Sidebar(ctk.CTkFrame):
         """Only show the sticker when there is free space under the menu (never covers Tools)."""
         used = sum(w.winfo_reqheight() for w in (self._head_frame, self._update_slot, self._page_box, self._stats)
                    if w.winfo_manager())
-        used += self._nav.winfo_reqheight() + 70          # menu content + paddings
+        used += self._nav.winfo_reqheight() + 110          # menu content + paddings
         fits = self.winfo_height() >= used + 150
         if fits and not self._sticker_shown:
             self._stickers.pack(side="bottom", pady=(8, 0))
@@ -160,6 +160,12 @@ class Sidebar(ctk.CTkFrame):
         elif not fits and self._sticker_shown:
             self._stickers.pack_forget()
             self._sticker_shown = False
+
+    def add_footer_button(self, text: str, command: Action) -> None:
+        ctk.CTkButton(self, text=text, command=command, height=30, corner_radius=8, border_width=1,
+                      border_color=theme.BORDER_STRONG, fg_color=theme.SURFACE, hover_color=theme.SURFACE_HOVER,
+                      text_color=theme.ACCENT_TEXT, font=theme.font(12, "bold")).pack(
+            side="bottom", fill="x", padx=12, pady=(4, 0), before=self._stats)
 
     # ------------------------------------------------------------------ misc
 

@@ -11,6 +11,7 @@ REQUIRED = {
     "curl_cffi": "curl_cffi",  # lets yt-dlp look like a real browser to TikTok
     "imageio_ffmpeg": "imageio-ffmpeg",  # ffmpeg for the Cover tab
     "playwright": "playwright",  # drives your Chrome for Shopee link shortening
+    "webview": "pywebview",  # the new-look window (Edge WebView2, built into Windows 10/11)
 }  # import name -> pip name
 
 
@@ -29,9 +30,15 @@ def main() -> None:
     from tiktok_downloader.errors import LOG_PATH, install_crash_handlers, log_exception
 
     install_crash_handlers()
+    args = sys.argv[1:]
+    screen = args[args.index("--screen") + 1] if "--screen" in args and args.index("--screen") + 1 < len(args) else ""
     try:
+        if "--web" in args:
+            from tiktok_downloader.web import run as run_web   # new look (beta)
+            run_web()
+            return
         from tiktok_downloader.ui.app import run
-        run()
+        run(screen)
     except Exception as exc:  # last line of defence: explain instead of vanishing
         log_exception(exc, "fatal")
         try:

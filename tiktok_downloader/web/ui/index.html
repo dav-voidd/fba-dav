@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>fba-dav</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#FBF7F8;--card:#fff;--soft:#FFF1F3;--soft2:#FFE1E7;--line:#F2D9DE;--line2:#E6BCC4;--text:#22161A;--muted:#6E5A61;
+--red:#C8102E;--red-hover:#DE2341;--red-text:#B00E29;--green:#16803C;--amber:#B45309;--blue:#2563EB;
+--font:Inter,"Segoe UI",system-ui,sans-serif;--mono:"JetBrains Mono","Cascadia Mono",Consolas,monospace}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:var(--font);font-size:14px}
+button{font-family:var(--font);cursor:pointer}
+.app{display:flex;height:100vh}
+/* sidebar */
+nav.side{overflow-y:auto;width:248px;flex-shrink:0;background:#fff;border-right:1px solid var(--line);display:flex;flex-direction:column;padding:20px 14px 14px;gap:16px;min-height:0}
+.brand{display:flex;align-items:center;gap:10px;padding:0 6px}
+.brand img{width:36px;height:36px;border-radius:9px;object-fit:cover}
+.brand .n{font-weight:700;color:var(--red);font-size:17px}.brand .v{font-size:11px;color:var(--muted)}
+.pagebox{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px}
+.lbl{font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.06em}
+.seg{display:flex;gap:6px}
+.seg button{flex:1;height:34px;border-radius:8px;border:1px solid var(--line2);background:#fff;font-weight:600;font-size:13px;color:var(--text)}
+.seg button.on{background:var(--red);border-color:var(--red);color:#fff}
+.seg button:disabled{opacity:.5;cursor:default}
+.pagenote{font-size:11px;color:var(--muted);line-height:1.35}
+.menu{display:flex;flex-direction:column;gap:2px;overflow-y:auto;min-height:0;flex-shrink:0}
+.menu .sec{font-size:11px;font-weight:600;color:#A48E95;letter-spacing:.06em;padding:12px 10px 4px}
+.menu button{display:flex;justify-content:space-between;align-items:center;text-align:left;border:0;background:transparent;padding:8px 10px;border-radius:9px;font-size:14px;color:var(--text)}
+.menu button:hover{background:var(--soft)}
+.menu button.on{background:var(--soft2);color:var(--red-text);font-weight:600}
+.menu button.tool{font-size:13px;color:var(--muted);padding:7px 10px}
+.menu .ext{font-size:10px;color:#A48E95}
+.sticker{flex:1 1 auto;min-height:0;display:flex;align-items:flex-end;justify-content:center;overflow:hidden}
+.sticker .frame{position:relative;width:140px;height:140px;cursor:pointer}
+.sticker img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transition:opacity .45s ease;opacity:0}
+.sticker img.show{opacity:1}
+.foot{font-size:11px;color:var(--muted);padding:0 6px}
+/* main */
+main[hidden]{display:none!important}
+main{flex:1;min-width:0;overflow-y:auto;padding:28px 32px;display:flex;flex-direction:column;gap:18px}
+header.top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.sub{font-size:13px;color:var(--muted)}
+h1{margin:4px 0 0;font-size:30px;font-weight:700}
+.btn{height:40px;padding:0 16px;border-radius:10px;border:1px solid var(--line2);background:#fff;font-weight:500;font-size:14px;color:var(--text)}
+.btn:hover{background:var(--soft)}
+.btn.primary{border:0;background:var(--red);color:#fff;font-weight:600}
+.btn.primary:hover{background:var(--red-hover)}
+.btn.big{height:44px}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px}
+.row{display:flex;gap:16px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.next{padding:20px 22px;display:flex;align-items:center;gap:20px}
+.badge{width:48px;height:48px;border-radius:12px;background:var(--soft2);color:var(--red);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:20px;flex-shrink:0}
+.eyebrow{font-size:12px;font-weight:600;color:var(--red-text);letter-spacing:.06em}
+.next .t{font-size:18px;font-weight:600;margin-top:2px}.next .d{font-size:13px;color:var(--muted);margin-top:4px}
+.pg{padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+.pg .h{display:flex;justify-content:space-between;align-items:center}
+.pg .nm{font-weight:700;font-size:16px}.pg .fd{font-size:12px;color:var(--muted)}
+.pg .big{font-size:26px;font-weight:700;color:var(--red)}
+.bar{display:grid;grid-template-columns:120px 1fr 64px;align-items:center;gap:10px;font-size:13px}
+.bar .k{color:var(--muted)}.bar .v{text-align:right;font-family:var(--mono);font-size:12px}
+.track{height:8px;border-radius:4px;background:var(--soft);overflow:hidden}
+.track i{display:block;height:8px;border-radius:4px;background:var(--red)}
+.track i.done{background:var(--green)}
+.recent{padding:16px 20px;min-width:290px}
+.recent .r{display:grid;grid-template-columns:64px 1fr 40px;gap:8px;font-size:13px;padding:5px 0;border-top:1px solid #FBEDEF}
+.recent .r:first-of-type{border-top:0}
+.recent .day{font-family:var(--mono);font-size:12px}.recent .p{color:var(--muted)}.recent .n{text-align:right;font-weight:600}
+.week{padding:16px 20px;display:flex;align-items:center;gap:28px}
+.days{display:flex;gap:4px;flex:1;justify-content:space-around}
+.days .d{text-align:center}.days .d .w{font-size:11px;color:var(--muted)}.days .d .c{font-weight:600;font-size:15px}
+.days .d.today .c{color:var(--red)}
+.money{text-align:right}.money .m{font-weight:700;font-size:22px}.money .s{font-size:12px;color:var(--muted)}
+/* report */
+.stat{padding:18px 20px}.stat .v{font-size:34px;font-weight:700;margin-top:6px}.stat .s{font-size:13px;color:var(--muted)}
+.stat.red{background:var(--red);border-color:var(--red);color:#fff}.stat.red .lbl,.stat.red .s{color:var(--soft2)}
+.linkbtn{border:0;background:none;color:var(--red-text);font-size:13px;padding:0}
+.perday{padding:16px 20px;display:flex;flex-direction:column;gap:9px;flex:1;min-width:0}
+.pd{display:grid;grid-template-columns:64px 1fr 44px;gap:12px;align-items:center;font-size:13px}
+.pd .l{font-family:var(--mono);font-size:12px}.pd .n{text-align:right;font-weight:600}
+.stack{height:14px;border-radius:4px;background:var(--soft);display:flex;overflow:hidden}
+.stack i{display:block;height:14px}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--muted)}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:var(--c)}
+.side-col{width:320px;display:flex;flex-direction:column;gap:12px;flex-shrink:0}
+.toolcard{padding:16px 18px;display:flex;flex-direction:column;gap:8px}
+.toolcard .ttl{font-weight:600}.toolcard .tx{font-size:13px;color:var(--muted)}
+.toolcard .btn{width:100%;height:36px}
+.arrows{display:flex;gap:8px;align-items:center}
+.arrows .btn{width:40px;padding:0}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--text);color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+.loading{color:var(--muted)}
+@media (max-width:1100px){.side-col{width:260px}.recent{min-width:240px}}
+</style>
+</head>
+<body>
+<div class="app">
+<nav class="side" aria-label="Main">
+  <div class="brand"><img id="logo" alt="" src=""><div><div class="n">fba-dav</div><div class="v" id="ver">…</div></div></div>
+  <div class="pagebox">
+    <div class="lbl">PAGE</div>
+    <div class="seg" id="pages"></div>
+    <div class="pagenote" id="pagenote"></div>
+  </div>
+  <div class="menu" id="menu">
+    <button data-go="today" class="on">Today</button>
+    <div class="sec">DAILY FLOW</div>
+    <button data-go="collect">1 · Collect videos <span class="ext">↗</span></button>
+    <button data-go="gdrive">1 · Google Drive <span class="ext">↗</span></button>
+    <button data-go="subids">2 · Sub IDs & shops <span class="ext">↗</span></button>
+    <button data-go="excel">3 · Boss file <span class="ext">↗</span></button>
+    <button data-go="post">4 · Post to Pages <span class="ext">↗</span></button>
+    <button data-go="report">5 · Report & pay</button>
+    <div class="sec">TOOLS</div>
+    <button class="tool" data-go="cover">Cover a name / logo</button>
+    <button class="tool" data-go="check">Check posts</button>
+    <button class="tool" data-go="postids">Post IDs by date</button>
+    <button class="tool" data-go="reels">Reel links by date</button>
+  </div>
+  <div class="sticker" id="stickerbox"><div class="frame" id="frame" title="Next sticker"></div></div>
+  <div class="foot" id="foot"></div>
+</nav>
+
+<main id="view-today">
+  <header class="top">
+    <div><div class="sub" id="date">…</div><h1 id="batch">Today</h1></div>
+    <div class="row" style="gap:8px">
+      <button class="btn" data-go="subids">Change date</button>
+      <button class="btn" id="refresh">↻ Refresh</button>
+    </div>
+  </header>
+  <section class="card next" aria-label="Next step">
+    <div class="badge" id="stepn">1</div>
+    <div style="flex:1;min-width:0">
+      <div class="eyebrow">NEXT STEP</div>
+      <div class="t" id="stept">…</div>
+      <div class="d" id="stepd"></div>
+    </div>
+    <button class="btn big" id="step2" hidden></button>
+    <button class="btn primary big" id="step1">…</button>
+  </section>
+  <div class="row" style="align-items:stretch">
+    <div class="grid2" id="pagecards" style="flex:1;min-width:0"></div>
+    <section class="card recent" aria-label="Recent progress">
+      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px">
+        <div class="lbl">RECENT PROGRESS</div><button class="linkbtn" data-go="report">Report ›</button>
+      </div>
+      <div id="recent" class="loading">…</div>
+    </section>
+  </div>
+  <section class="card week" aria-label="This week">
+    <div class="lbl">THIS WEEK</div>
+    <div class="days" id="weekdays"><span class="loading">Counting posts on Facebook…</span></div>
+    <div class="money"><div class="m" id="weekpay">…</div><div class="s" id="weekposts"></div></div>
+  </section>
+</main>
+
+<main id="view-report" hidden>
+  <header class="top">
+    <div><div class="sub" id="source">Counted live from Facebook</div><h1>Report & pay</h1></div>
+    <div class="arrows">
+      <button class="btn" id="prev" aria-label="Previous week">‹</button>
+      <div style="font-weight:600;min-width:200px;text-align:center" id="range">…</div>
+      <button class="btn" id="next" aria-label="Next week">›</button>
+      <button class="btn" id="recount" aria-label="Count again">↻</button>
+    </div>
+  </header>
+  <div class="grid3">
+    <section class="card stat"><div class="lbl">POSTS THIS WEEK</div><div class="v" id="r-total">…</div><div class="s" id="r-split"></div></section>
+    <section class="card stat"><div class="lbl">RATE</div><div class="v" id="r-rate">…</div><button class="linkbtn" id="r-change">per post · change</button></section>
+    <section class="card stat red"><div class="lbl">WEEKLY PAY</div><div class="v" id="r-pay">…</div><div class="s" id="r-posts"></div></section>
+  </div>
+  <div class="row" style="align-items:flex-start">
+    <section class="card perday">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <div style="font-weight:600">Per day</div><button class="btn" id="copysum" style="height:34px">Copy summary</button>
+      </div>
+      <div id="perday" style="display:flex;flex-direction:column;gap:9px"></div>
+      <div class="legend" id="legend"></div>
+    </section>
+    <div class="side-col">
+      <section class="card toolcard">
+        <div class="ttl">Ads sheet &amp; post IDs</div>
+        <div class="tx">Copying the ads-sheet rows needs the list you posted, so it opens in Post to Pages.</div>
+        <button class="btn primary" data-go="post">Open Post to Pages ↗</button>
+      </section>
+      <section class="card toolcard">
+        <div class="ttl">Also here</div>
+        <button class="btn" data-go="postids">Post IDs by date ↗</button>
+        <button class="btn" data-go="reels">Reel links by date ↗</button>
+        <button class="btn" data-go="check">Check posts ↗</button>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const COLORS = ['#C8102E', '#2563EB', '#16803C', '#B45309'];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let api = null, info = null, week = null, weekOffset = 0, view = 'today';
+
+function toast(text) {
+  const t = $('toast'); t.textContent = text; t.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+function go(where) {
+  if (where === 'today' || where === 'report') {
+    view = where;
+    $('view-today').hidden = where !== 'today';
+    $('view-report').hidden = where !== 'report';
+    document.querySelectorAll('.menu button').forEach((b) => b.classList.toggle('on', b.dataset.go === where));
+    if (where === 'today') loadToday();
+    if (where === 'report' && !week) loadWeek(0);
+    return;
+  }
+  api.open_classic(where);
+  toast('Opening in the classic window…');
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-go]');
+  if (b) go(b.dataset.go);
+});
+
+/* ---------------- sidebar */
+function renderPages() {
+  const box = $('pages'); box.innerHTML = '';
+  if (!info.pages.length) { box.innerHTML = '<button disabled>No Page yet</button>'; $('pagenote').textContent = ''; return; }
+  info.pages.forEach((p) => {
+    const b = document.createElement('button');
+    b.textContent = p.code || p.name.slice(0, 8);
+    b.title = p.name;
+    b.className = p.id === info.active ? 'on' : '';
+    b.onclick = async () => { info = await api.set_page(p.id); renderPages(); loadToday(); toast(`Switched to ${p.name}`); };
+    box.appendChild(b);
+  });
+  const a = info.pages.find((p) => p.id === info.active) || info.pages[0];
+  const folder = (a.folder || '').split(/[\\/]/).pop() || 'no folder';
+  $('pagenote').textContent = `${a.name} · ${folder}`;
+}
+
+async function stickers() {
+  const list = await api.stickers();
+  const frame = $('frame');
+  if (!list.length) { $('stickerbox').hidden = true; return; }
+  for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+  const imgs = [document.createElement('img'), document.createElement('img')];
+  imgs.forEach((im) => { im.alt = ''; frame.appendChild(im); });
+  let i = 0, front = 0;
+  const show = () => {
+    const back = 1 - front;
+    imgs[back].src = list[i % list.length]; i++;
+    imgs[back].classList.add('show'); imgs[front].classList.remove('show'); front = back;
+  };
+  show();
+  let timer = setInterval(show, 3500);
+  frame.onclick = () => { clearInterval(timer); show(); timer = setInterval(show, 3500); };
+  // only show when it fits under the menu
+  const fit = () => { frame.style.display = $('stickerbox').clientHeight >= 120 ? '' : 'none'; };
+  new ResizeObserver(fit).observe($('stickerbox')); fit();
+}
+
+/* ---------------- today */
+async function loadToday() {
+  const t = await api.today();
+  $('date').textContent = t.date;
+  $('batch').textContent = `Batch ${t.batch}`;
+  const s = t.step;
+  $('stepn').textContent = s.n; $('stept').textContent = s.title; $('stepd').textContent = s.detail;
+  $('step1').textContent = s.go[0]; $('step1').onclick = () => go(s.go[1]);
+  $('step2').hidden = !s.second;
+  if (s.second) { $('step2').textContent = s.second[0]; $('step2').onclick = () => go(s.second[1]); }
+
+  const bar = (k, v, of) => {
+    const pct = of ? Math.min(100, Math.round(v / of * 100)) : 0;
+    return `<div class="bar"><span class="k">${k}</span><div class="track"><i class="${of && v >= of ? 'done' : ''}" style="width:${pct}%"></i></div><span class="v">${v}/${of}</span></div>`;
+  };
+  $('pagecards').innerHTML = t.pages.map((p) => `
+    <section class="card pg">
+      <div class="h"><div><div class="nm">${esc(p.name)}</div><div class="fd">${esc(p.code || '—')} · ${esc(p.folder_name)}</div></div><div class="big">${p.videos}</div></div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        ${bar('Videos in folder', p.videos, p.videos)}${bar('Sub IDs saved', p.subids, p.videos)}${bar('With shop', p.shops, p.videos)}${bar('Posted today', p.posted_today, p.videos)}
+      </div>
+    </section>`).join('') || '<div class="card pg"><div class="d">Connect your Facebook Pages in Post to Pages → More → Page setup.</div></div>';
+
+  $('recent').classList.remove('loading');
+  $('recent').innerHTML = t.recent.map((r) => `<div class="r"><span class="day">${esc(r.day)}</span><span class="p">${Object.entries(r.parts).map(([k, n]) => `${esc(k)} ${n}`).join(' · ')}</span><span class="n">${r.total}</span></div>`).join('')
+    || '<div class="sub">Nothing posted from this PC yet.</div>';
+}
+
+/* ---------------- week (Today strip + Report) */
+async function loadWeek(offset) {
+  weekOffset = Math.min(0, offset);
+  $('source').textContent = 'Counting posts on Facebook…';
+  ['r-total', 'r-pay'].forEach((id) => $(id).textContent = '…');
+  const w = await api.week(weekOffset);
+  if (w.offset !== weekOffset) return;            // an older answer
+  week = w;
+  renderReport(w);
+  if (w.offset === 0) renderStrip(w);
+}
+
+function renderStrip(w) {
+  $('weekdays').innerHTML = w.days.map((d) => `<div class="d ${d.today ? 'today' : ''}"><div class="w">${d.dow}</div><div class="c">${d.future ? '–' : d.total}</div></div>`).join('');
+  $('weekpay').textContent = `₱${w.pay.toLocaleString()}`;
+  $('weekposts').textContent = `${w.total} posts`;
+}
+
+function renderReport(w) {
+  $('source').textContent = `Counted from ${w.source}`;
+  $('range').textContent = w.range;
+  $('next').disabled = w.offset >= 0;
+  $('r-total').textContent = w.total;
+  $('r-split').textContent = w.per_page.map((p) => `${p.code} ${p.n}`).join(' · ');
+  $('r-rate').textContent = `₱${w.rate}`;
+  $('r-pay').textContent = `₱${w.pay.toLocaleString()}`;
+  $('r-posts').textContent = `${w.total} posts`;
+  const top = Math.max(1, ...w.days.map((d) => d.total));
+  $('perday').innerHTML = w.days.map((d) => `<div class="pd"><span class="l">${d.label}</span><div class="stack">${d.parts.map((p, i) => p.n ? `<i style="width:${p.n / top * 100}%;background:${COLORS[i % 4]}"></i>` : '').join('')}</div><span class="n">${d.future ? '–' : d.total}</span></div>`).join('');
+  $('legend').innerHTML = w.per_page.map((p, i) => `<span style="--c:${COLORS[i % 4]}">${esc(p.code)}</span>`).join('');
+}
+
+$('prev').onclick = () => loadWeek(weekOffset - 1);
+$('next').onclick = () => loadWeek(weekOffset + 1);
+$('recount').onclick = () => loadWeek(weekOffset);
+$('refresh').onclick = () => { loadToday(); loadWeek(0); toast('Refreshed'); };
+$('copysum').onclick = async () => { if (week && await api.copy(week.summary)) { $('copysum').textContent = 'Copied ✓'; setTimeout(() => $('copysum').textContent = 'Copy summary', 1500); } };
+$('r-change').onclick = async () => {
+  const v = prompt('₱ per post:', week ? week.rate : 30);
+  if (v && /^\d+$/.test(v.trim())) { await api.set_rate(parseInt(v, 10)); loadWeek(weekOffset); }
+};
+
+/* ---------------- start */
+async function start() {
+  api = window.pywebview.api;
+  info = await api.info();
+  $('logo').src = info.logo; $('ver').textContent = `v${info.version}`;
+  $('foot').textContent = `Gemini ${info.gemini ? '✓' : '✕'} · ${info.pages.length} Page${info.pages.length === 1 ? '' : 's'} connected`;
+  renderPages();
+  stickers();
+  await loadToday();
+  loadWeek(0);
+}
+if (window.pywebview && window.pywebview.api) start(); else window.addEventListener('pywebviewready', start);
+</script>
+</body>
+</html>
