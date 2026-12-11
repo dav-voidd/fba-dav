@@ -826,26 +826,9 @@ class FacebookPage(ctk.CTkFrame):
         self._say("Counting posts on Facebook…", theme.ACCENT_TEXT)
 
         def work() -> None:
-            counts: dict[str, dict[str, int]] = {}
-            source = "Facebook (every post on the Page, by hand or by the app)"
-            try:
-                for page in pages:
-                    client = facebook.FacebookClient(page["token"], page["id"])
-                    for day in days:
-                        self._schedule(lambda d=day, n=page["name"]: self._say(f"Counting {n}: {d}…",
-                                                                                theme.ACCENT_TEXT))
-                        counts.setdefault(str(day), {})[page["name"]] = len(client.posts_on_day(page["id"], day))
-            except Exception as exc:
-                log_line("posted count from Facebook failed", str(exc)[:200])
-                source = "this PC's posting log only (Facebook couldn't be reached)"
-                names = {p["id"]: p["name"] for p in pages}
-                counts = {}
-                for entry in facebook.load_log().values():
-                    day = entry.get("posted_at", "")[:10]
-                    if str(start) <= day <= str(end):
-                        name = names.get(entry.get("page_id", ""), "?")
-                        counts.setdefault(day, {}).setdefault(name, 0)
-                        counts[day][name] += 1
+            from ..products.weekly import count_posts
+            counts, source = count_posts(
+                pages, days, lambda text: self._schedule(lambda t=text: self._say(t, theme.ACCENT_TEXT)))
             self._schedule(lambda: show(counts, source))
 
         def show(counts: dict[str, dict[str, int]], source: str) -> None:

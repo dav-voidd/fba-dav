@@ -75,9 +75,9 @@ class App(ctk.CTk):
 
     # ---------------------------------------------------------------- layout
 
-    PAGE_TODAY, PAGE_REPORT = "⌂   Today", "5   Report & pay"
+    PAGE_TODAY, PAGE_REPORT = "Today", "5 · Report & pay"
     PAGE_DOWNLOADER, PAGE_GDRIVE, PAGE_SUBIDS, PAGE_EXCEL, PAGE_FACEBOOK = (
-        "1   TikTok links", "1   Google Drive", "2   Sub IDs & shops", "3   Boss file (Excel)", "4   Post to Pages")
+        "1 · TikTok links", "1 · Google Drive", "2 · Sub IDs & shops", "3 · Boss file", "4 · Post to Pages")
     PAGE_POSTIDS, PAGE_REELS, PAGE_CHECK, PAGE_COVER = (
         "Post IDs by date", "Reel links by date", "Check posts", "Cover a name / logo")
 
@@ -188,14 +188,15 @@ class App(ctk.CTk):
                    "subids": lambda: go(self.PAGE_SUBIDS), "excel": lambda: go(self.PAGE_EXCEL),
                    "post": lambda: go(self.PAGE_FACEBOOK), "report": lambda: go(self.PAGE_REPORT)},
             on_count=self.facebook_page.show_counts, on_load_saved=self.load_saved,
-            on_change_date=lambda: go(self.PAGE_SUBIDS))
+            on_change_date=lambda: go(self.PAGE_SUBIDS), settings=self.settings)
         self.today_page.grid(row=0, column=1, sticky="nsew", padx=margin, pady=(20, 0))
         self.today_page.grid_remove()
 
         # Report & pay: counts, ads sheet rows, post ID tools
-        self.report_page = ReportPage(self, facebook_page=self.facebook_page, open_tool=go,
+        self.report_page = ReportPage(self, facebook_page=self.facebook_page, settings=self.settings, open_tool=go,
                                       tools={"Post IDs by date": self.PAGE_POSTIDS,
-                                             "Reel links by date": self.PAGE_REELS, "Check posts": self.PAGE_CHECK})
+                                             "Reel links by date": self.PAGE_REELS, "Check posts": self.PAGE_CHECK},
+                                      on_week=self.load_week)
         self.report_page.grid(row=0, column=1, sticky="nsew", padx=margin, pady=(20, 0))
         self.report_page.grid_remove()
 
@@ -205,6 +206,7 @@ class App(ctk.CTk):
                                    on_products=self.open_products)
         self.statusbar.grid(row=1, column=1, sticky="ew", padx=margin, pady=(12, 20))
         self.show_page(self.PAGE_TODAY)
+        self.after(1200, self.load_week)
 
     def _set_icon(self) -> None:
         """Window/taskbar icon = the fba-dav logo (CustomTkinter sets its own icon first, so apply after)."""
@@ -241,6 +243,7 @@ class App(ctk.CTk):
             self.products_window.refresh()
         if name == self.PAGE_TODAY:
             self.today_page.refresh()
+            self.today_page.refresh_pages()
 
     def _products_by_file(self) -> dict[str, str]:
         """Video file name -> product name ("Clothes Hanger") from the scan."""
@@ -397,14 +400,50 @@ class App(ctk.CTk):
     def _show_posting_page(self, page_id: str) -> None:
         """While posting a fused IC + DT file, the top switcher shows the Page being posted to."""
         labels, _active = self.facebook_page.page_labels()
+        self.topbar.short_names = self._page_shorts()
         self.topbar.set_pages(labels, self.facebook_page.label_for(page_id))
 
     def _pick_top_page(self, label: str) -> None:
         self.facebook_page.switch_to(label)
         self._refresh_page_menu()
 
+    def _page_shorts(self) -> dict[str, str]:
+        """Sidebar button text per Page label: its sub ID code (IC, DT) when it has one."""
+        return {self.facebook_page.label_for(p["id"]): (p.get("code") or p.get("name", "?")[:8])
+                for p in self.settings.fb_pages}
+
+    def load_week(self, offset: int = 0) -> None:
+        """Count a week's posts (Sunday to Saturday) from Facebook in the background, for Today and Report."""
+        import datetime as dt
+        from ..products import weekly
+        days = weekly.week_of(dt.date.today() + dt.timedelta(days=7 * offset))
+        pages = weekly.pages_with_tokens(self.settings)
+        week = {"offset": offset, "days": days, "names": [p["name"] for p in pages],
+                "codes": {p["name"]: p.get("code", "") for p in pages}, "counts": {}, "source": "", "loading": True}
+        self._week = week
+        self._show_week(week)
+        if not pages:
+            week.update(loading=False, source="nothing yet: connect a Page first")
+            self._show_week(week)
+            return
+
+        def work() -> None:
+            counts, source = weekly.count_posts(pages, days)
+            def done() -> None:
+                if self._week is week:          # a newer request didn't replace it
+                    week.update(counts=counts, source=source, loading=False)
+                    self._show_week(week)
+            self.call_soon(done)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _show_week(self, week: dict) -> None:
+        self.report_page.set_week(week)
+        if week.get("offset", 0) == 0:
+            self.today_page.set_week(week)
+
     def _refresh_page_menu(self) -> None:
         labels, active = self.facebook_page.page_labels()
+        self.topbar.short_names = self._page_shorts()
         self.topbar.set_pages(labels, active)
         page = self._active_page() or {}
         folder = page.get("folder") or self.output_dir.get()
@@ -413,6 +452,7 @@ class App(ctk.CTk):
         today = getattr(self, "today_page", None)
         if today is not None and today.winfo_ismapped():
             today.refresh()
+            today.refresh_pages()
 
     def _page_switched(self, first: bool = False) -> None:
         """A different Page was picked: its ID goes into every tab and its own sub ID code comes back."""
