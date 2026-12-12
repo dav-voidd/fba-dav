@@ -14,7 +14,7 @@ def ui_file() -> Path:
 
 def _own_taskbar_icon() -> None:
     """Run from source, Windows groups the window under python.exe (Python logo). Its own ID fixes that."""
-    if sys.platform == "win32":
+    if sys.platform == "win32" and not getattr(sys, "frozen", False):   # the .exe groups by itself (pins match)
         try:
             import ctypes
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("dav-voidd.fba-dav")
@@ -54,4 +54,5 @@ def run() -> None:
                                    maximized=True)
     api.attach(window)
     _use_logo(window)
+    api.first_run_shortcut()
     webview.start()

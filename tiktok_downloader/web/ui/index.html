@@ -517,6 +517,11 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
   </section>
 
   <section class="card set">
+    <div><h2>Shortcut</h2><div class="hint">Puts fba-dav on your Desktop and in the Start menu. To pin it: right-click the Desktop icon → Show more options → Pin to taskbar (or right-click the app on the taskbar while it's open → Pin to taskbar).</div></div>
+    <div><button class="btn primary" id="s-shortcut" style="height:36px">Create desktop shortcut</button></div>
+  </section>
+
+  <section class="card set">
     <h2>Downloads</h2>
     <div class="field"><label>Quality</label><div class="seg2" id="s-quality"><button data-q="balanced">Balanced</button><button data-q="max">Max quality</button></div></div>
     <div class="field"><label></label><div style="display:flex;flex-direction:column;gap:8px">
@@ -1209,6 +1214,7 @@ $('s-connect').onclick = async () => {
   toast(r.status); loadSettings(); refreshInfo();
 };
 $('s-guide').onclick = () => { api.open_url('https://developers.facebook.com/tools/explorer/'); alert('Tokens that don\'t expire, for all your Pages at once:\n1) Graph API Explorer → pick your app → User Token with pages_show_list, pages_read_engagement, pages_manage_posts, pages_manage_engagement → Generate Access Token.\n2) Click the blue (i) → Open in Access Token Tool → Extend Access Token → copy the long token.\n3) Paste it here and click Connect.'); };
+$('s-shortcut').onclick = async () => { const r = await api.make_shortcut(); toast(r.msg); };
 $('s-keysave').onclick = async () => {
   const k = $('s-key').value.trim(); if (!k) return;
   await api.set_gemini_key(k); $('s-key').value = ''; toast('Gemini key saved'); loadSettings(); refreshInfo();

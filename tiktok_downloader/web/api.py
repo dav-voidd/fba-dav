@@ -737,6 +737,57 @@ class Api:
         except Exception:
             return False
 
+    # --------------------------------------------------------------- shortcut
+
+    def make_shortcut(self) -> dict:
+        """fba-dav shortcut on the Desktop and in the Start menu (pin it from there: Windows doesn't let
+        apps pin themselves to the taskbar)."""
+        if sys.platform != "win32":
+            return {"ok": False, "msg": "Shortcuts are made on Windows only."}
+        if getattr(sys, "frozen", False):
+            target, args, icon = sys.executable, "", sys.executable
+            workdir = str(Path(sys.executable).parent)
+        else:
+            main_py = Path(__file__).resolve().parents[2] / "main.py"
+            exe = Path(sys.executable)
+            pythonw = exe.with_name("pythonw.exe") if exe.name.lower() == "python.exe" else exe
+            target, args, icon = str(pythonw), f'"{main_py}"', str(_asset("logo.ico"))
+            workdir = str(main_py.parent)
+
+        def ps(text: str) -> str:
+            return text.replace("'", "''")
+
+        script = (
+            "$sh = New-Object -ComObject WScript.Shell; "
+            "foreach ($dir in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) { "
+            "$s = $sh.CreateShortcut((Join-Path $dir 'fba-dav.lnk')); "
+            f"$s.TargetPath = '{ps(target)}'; $s.Arguments = '{ps(args)}'; $s.WorkingDirectory = '{ps(workdir)}'; "
+            f"$s.IconLocation = '{ps(icon)}'; $s.Description = 'fba-dav'; $s.Save() }}")
+        try:
+            out = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
+                                 capture_output=True, text=True, timeout=30, creationflags=NO_WINDOW)
+            if out.returncode != 0:
+                self.log(f"shortcut: {out.stderr[:300]}")
+                return {"ok": False, "msg": "Couldn't make the shortcut (details in error.log)."}
+        except Exception as exc:
+            self.log(f"shortcut: {exc}")
+            return {"ok": False, "msg": "Couldn't make the shortcut (details in error.log)."}
+        return {"ok": True, "msg": "Shortcut added to your Desktop and Start menu ✓"}
+
+    def first_run_shortcut(self) -> None:
+        """The .exe adds its Desktop shortcut once, the first time it opens (later deleting it is respected)."""
+        if sys.platform != "win32" or not getattr(sys, "frozen", False):
+            return
+        from . import profiles
+        flag = profiles.ROOT / "shortcut_made.txt"
+        if flag.exists():
+            return
+        if self.make_shortcut().get("ok"):
+            try:
+                flag.write_text(sys.executable, encoding="utf-8")
+            except OSError:
+                pass
+
     # ----------------------------------------------------------------- updates
 
     def check_update(self) -> dict | None:
