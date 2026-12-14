@@ -53,12 +53,58 @@ def count_posts(pages: list[dict], days: list[dt.date],
     return counts, source
 
 
-TIKTOK_FILE = re.compile(r"_\d{17,20}\.mp4$", re.IGNORECASE)   # 029_elanfinds_7712294194961763592.mp4
+# The app's TikTok downloader names files <001_><author>_<video ID>.mp4, e.g. 029_elanfinds_7712294194961763592.mp4
+_DOWNLOADER_NAME = re.compile(r"^(?:\d{3}_)?(?P<author>.+)_(?P<id>\d{17,20})\.mp4$", re.IGNORECASE)
 
 
-def is_tiktok(path: str) -> bool:
-    """Downloaded by the app's TikTok downloader (ends in the TikTok video ID). Drive and preloaded videos don't."""
-    return bool(TIKTOK_FILE.search((path or "").replace("\\", "/").rsplit("/", 1)[-1]))
+def _record_path():
+    from ..config import _config_dir
+    return _config_dir() / "tiktok_downloads.json"       # shared by every profile
+
+
+def _record() -> dict:
+    import json
+    try:
+        data = json.loads(_record_path().read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def remember_download(path: str) -> None:
+    """Called by the downloader for every TikTok video it saves: from then on the rate comes from this list,
+    not from guessing by file name."""
+    import json
+    data = _record()
+    data.setdefault("since", dt.datetime.now().isoformat(timespec="seconds"))
+    files = data.setdefault("files", {})
+    files[str(path).replace("\\", "/").rsplit("/", 1)[-1].lower()] = dt.date.today().isoformat()
+    try:
+        _record_path().parent.mkdir(parents=True, exist_ok=True)
+        tmp = _record_path().with_suffix(".tmp")
+        tmp.write_text(json.dumps(data), encoding="utf-8")
+        tmp.replace(_record_path())
+    except OSError:
+        pass
+
+
+def looks_downloaded(name: str) -> bool:
+    """Name check for posts made before the list existed: author + TikTok ID. A Drive file named only by its
+    ID (022_7700430615232990485.mp4) or with extras (…_7704477276687109394_hd.mp4) doesn't count."""
+    match = _DOWNLOADER_NAME.match(name)
+    return bool(match) and any(not ch.isdigit() for ch in match.group("author"))
+
+
+def is_tiktok(path: str, posted_at: str = "", record: dict | None = None) -> bool:
+    """Downloaded by the app's TikTok downloader -> the TikTok rate. Drive, preloaded and anything else -> the other rate."""
+    name = (path or "").replace("\\", "/").rsplit("/", 1)[-1].lower()
+    record = _record() if record is None else record
+    if name in record.get("files", {}):
+        return True
+    since = record.get("since", "")
+    if since and posted_at and posted_at >= since:
+        return False            # posted after the list started and not on it: not a TikTok download
+    return looks_downloaded(name)
 
 
 def tiktok_counts(pages: list[dict], days: list[dt.date]) -> dict[str, dict[str, int]]:
@@ -66,10 +112,11 @@ def tiktok_counts(pages: list[dict], days: list[dt.date]) -> dict[str, dict[str,
     names = {p["id"]: p["name"] for p in pages}
     first, last = str(days[0]), str(days[-1])
     out: dict[str, dict[str, int]] = {}
+    record = _record()
     for path, entry in facebook.load_log().items():
         day = entry.get("posted_at", "")[:10]
         name = names.get(entry.get("page_id", ""))
-        if name and first <= day <= last and is_tiktok(path):
+        if name and first <= day <= last and is_tiktok(path, entry.get("posted_at", ""), record):
             out.setdefault(day, {}).setdefault(name, 0)
             out[day][name] += 1
     return out

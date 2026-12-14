@@ -97,6 +97,11 @@ class Downloader:
             try:
                 item.saved_path = str(self._download(item, output_dir, prefix, report))
                 item.status, item.progress = Status.DONE, 1.0
+                try:
+                    from .products.weekly import remember_download
+                    remember_download(item.saved_path)      # TikTok rate for this video when it's posted
+                except Exception:
+                    pass
                 succeeded += 1
             except Exception as exc:  # any failure only affects this one link
                 item.status = Status.FAILED
