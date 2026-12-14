@@ -535,7 +535,8 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
     <div class="field"><label for="s-template">Reel caption</label><textarea class="t" id="s-template" placeholder="Dito mabibili: {link}"></textarea></div>
     <div class="field"><label for="s-delay">Seconds between posts</label><input class="t" id="s-delay" type="number" min="1" style="width:120px"></div>
     <div class="field"><label for="s-ad">Ad account label</label><input class="t" id="s-ad" style="width:240px"></div>
-    <div class="field"><label for="s-rate">₱ per post</label><input class="t" id="s-rate" type="number" min="0" style="width:120px"></div>
+    <div class="field"><label for="s-rate">₱ per TikTok-downloaded post</label><input class="t" id="s-rate" type="number" min="0" style="width:120px"></div>
+    <div class="field"><label for="s-rate2">₱ per preloaded / GDrive post</label><input class="t" id="s-rate2" type="number" min="0" style="width:120px"></div>
   </section>
 </main>
 </div>
@@ -708,10 +709,10 @@ function renderReport(w) {
   $('range').textContent = w.range;
   $('next').disabled = w.offset >= 0;
   $('r-total').textContent = w.total;
-  $('r-split').textContent = w.per_page.map((p) => `${p.code} ${p.n}`).join(' · ');
-  $('r-rate').textContent = `₱${w.rate}`;
+  $('r-split').textContent = `TikTok ${w.tiktok} · Preloaded + GDrive ${w.other}  ·  ` + w.per_page.map((p) => `${p.code} ${p.n}`).join(' · ');
+  $('r-rate').innerHTML = `₱${w.rate} <span style="font-size:15px;font-weight:500;color:var(--muted)">TikTok</span> · ₱${w.rate_other} <span style="font-size:15px;font-weight:500;color:var(--muted)">other</span>`;
   $('r-pay').textContent = `₱${w.pay.toLocaleString()}`;
-  $('r-posts').textContent = `${w.total} posts`;
+  $('r-posts').textContent = `${w.tiktok} × ₱${w.rate} + ${w.other} × ₱${w.rate_other} · ${w.total} posts`;
   const top = Math.max(1, ...w.days.map((d) => d.total));
   $('perday').innerHTML = w.days.map((d) => `<div class="pd"><span class="l">${d.label}</span><div class="stack">${d.parts.map((p, i) => p.n ? `<i style="width:${p.n / top * 100}%;background:${colorOf(p.code, i)}"></i>` : '').join('')}</div><span class="n">${d.future ? '–' : d.total}</span></div>`).join('');
   $('legend').innerHTML = w.per_page.map((p, i) => `<span style="--c:${colorOf(p.code, i)}">${esc(p.code)}</span>`).join('');
@@ -723,8 +724,11 @@ $('recount').onclick = () => loadWeek(weekOffset);
 $('refresh').onclick = () => { loadToday(); loadWeek(0); toast('Refreshed'); };
 $('copysum').onclick = async () => { if (week && await api.copy(week.summary)) { $('copysum').textContent = 'Copied ✓'; setTimeout(() => $('copysum').textContent = 'Copy summary', 1500); } };
 $('r-change').onclick = async () => {
-  const v = prompt('₱ per post:', week ? week.rate : 30);
-  if (v && /^\d+$/.test(v.trim())) { await api.set_rate(parseInt(v, 10)); loadWeek(weekOffset); }
+  const v = prompt('₱ per TikTok-downloaded post:', week ? week.rate : 30);
+  if (v === null || !/^\d+$/.test(v.trim())) return;
+  const o = prompt('₱ per preloaded / GDrive post:', week ? week.rate_other : 20);
+  if (o === null || !/^\d+$/.test(o.trim())) return;
+  await api.set_rate(parseInt(v, 10), parseInt(o, 10)); loadWeek(weekOffset);
 };
 
 /* ---------------- collect + sub IDs */
@@ -1206,6 +1210,7 @@ async function loadSettings() {
   $('s-delay').value = st.delay; $('s-delay').oninput = (e) => e.target.value && saveSoon({ delay: parseInt(e.target.value, 10) });
   $('s-ad').value = st.ad_account; $('s-ad').oninput = (e) => saveSoon({ ad_account: e.target.value });
   $('s-rate').value = st.rate; $('s-rate').oninput = (e) => e.target.value !== '' && saveSoon({ rate: parseInt(e.target.value, 10) });
+  $('s-rate2').value = st.rate_other; $('s-rate2').oninput = (e) => e.target.value !== '' && saveSoon({ rate_other: parseInt(e.target.value, 10) });
 }
 $('s-connect').onclick = async () => {
   const t = $('s-token').value.trim(); if (!t) return;

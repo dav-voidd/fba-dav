@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 from typing import Callable
 
 from . import facebook
@@ -52,9 +53,46 @@ def count_posts(pages: list[dict], days: list[dt.date],
     return counts, source
 
 
-def summary(counts: dict[str, dict[str, int]], days: list[dt.date], names: list[str], rate: int) -> str:
-    """The copyable text: DEC06 - 30 … Total: 194 x 30 = 5,820"""
-    per_day = [(day, sum(counts.get(str(day), {}).get(n, 0) for n in names)) for day in days]
-    total = sum(n for _d, n in per_day)
-    text = "\n".join(f"{day.strftime('%b%d').upper()} - {n}" for day, n in per_day)
-    return text + f"\n\nTotal: {total} x {rate} = {total * rate:,}"
+TIKTOK_FILE = re.compile(r"_\d{17,20}\.mp4$", re.IGNORECASE)   # 029_elanfinds_7712294194961763592.mp4
+
+
+def is_tiktok(path: str) -> bool:
+    """Downloaded by the app's TikTok downloader (ends in the TikTok video ID). Drive and preloaded videos don't."""
+    return bool(TIKTOK_FILE.search((path or "").replace("\\", "/").rsplit("/", 1)[-1]))
+
+
+def tiktok_counts(pages: list[dict], days: list[dt.date]) -> dict[str, dict[str, int]]:
+    """From this PC's posting log: TikTok-downloaded videos posted per day per Page ({day: {page name: n}})."""
+    names = {p["id"]: p["name"] for p in pages}
+    first, last = str(days[0]), str(days[-1])
+    out: dict[str, dict[str, int]] = {}
+    for path, entry in facebook.load_log().items():
+        day = entry.get("posted_at", "")[:10]
+        name = names.get(entry.get("page_id", ""))
+        if name and first <= day <= last and is_tiktok(path):
+            out.setdefault(day, {}).setdefault(name, 0)
+            out[day][name] += 1
+    return out
+
+
+def split(counts: dict, tiktok: dict, days: list[dt.date], names: list[str]) -> list[tuple[dt.date, int, int]]:
+    """(day, TikTok posts, preloaded + Drive posts). Everything that isn't a TikTok download counts as the other."""
+    rows = []
+    for day in days:
+        total = sum(counts.get(str(day), {}).get(n, 0) for n in names)
+        tt = min(total, sum(tiktok.get(str(day), {}).get(n, 0) for n in names))
+        rows.append((day, tt, total - tt))
+    return rows
+
+
+def summary(counts: dict[str, dict[str, int]], days: list[dt.date], names: list[str], rate: int,
+            tiktok: dict | None = None, rate_other: int = 20) -> str:
+    """The copyable text: DEC06 - 30 … then TikTok x 30, preloaded + Drive x 20, total."""
+    rows = split(counts, tiktok or {}, days, names)
+    text = "\n".join(f"{day.strftime('%b%d').upper()} - {tt + other}" for day, tt, other in rows)
+    tt = sum(r[1] for r in rows)
+    other = sum(r[2] for r in rows)
+    return (text + "\n\nTotal:"
+            f"\nTikTok downloads: {tt} x {rate} = {tt * rate:,}"
+            f"\nPreloaded + GDrive: {other} x {rate_other} = {other * rate_other:,}"
+            f"\nTotal = {tt + other} posts = {tt * rate + other * rate_other:,}")

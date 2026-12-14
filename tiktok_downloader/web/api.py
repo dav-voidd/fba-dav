@@ -231,23 +231,33 @@ class Api:
         counts, source = weekly.count_posts(pages, days) if pages else ({}, "nothing yet: connect a Page first")
         names = [p["name"] for p in pages]
         codes = {p["name"]: (p.get("code") or p["name"]) for p in pages}
-        rate = int(s.pay_rate or 30)
+        rate = int(s.pay_rate if s.pay_rate is not None else 30)
+        rate_other = int(s.pay_rate_other if s.pay_rate_other is not None else 20)
+        tiktok = weekly.tiktok_counts(pages, days) if pages else {}
+        split = {str(d): (tt, other) for d, tt, other in weekly.split(counts, tiktok, days, names)}
         today = dt.date.today()
         rows = []
         for day in days:
             c = counts.get(str(day), {})
+            tt, other = split[str(day)]
             rows.append({"label": day.strftime("%b%d").upper(), "dow": day.strftime("%a").upper(),
-                         "future": day > today, "today": day == today,
+                         "future": day > today, "today": day == today, "tiktok": tt, "other": other,
                          "parts": [{"code": codes[n], "n": c.get(n, 0)} for n in names], "total": sum(c.values())})
         total = sum(r["total"] for r in rows)
+        tt_total = sum(r["tiktok"] for r in rows)
+        other_total = total - tt_total
         per_page = [{"code": codes[n], "n": sum(counts.get(str(d), {}).get(n, 0) for d in days)} for n in names]
         return {"offset": offset, "range": f"{days[0].strftime('%a %b %d')} – {days[-1].strftime('%a %b %d')}",
-                "days": rows, "per_page": per_page, "total": total, "rate": rate, "pay": total * rate,
-                "source": source, "summary": weekly.summary(counts, days, names, rate)}
+                "days": rows, "per_page": per_page, "total": total, "rate": rate, "rate_other": rate_other,
+                "tiktok": tt_total, "other": other_total, "pay": tt_total * rate + other_total * rate_other,
+                "source": source,
+                "summary": weekly.summary(counts, days, names, rate, tiktok, rate_other)}
 
-    def set_rate(self, rate: int) -> int:
+    def set_rate(self, rate: int, other=None) -> int:
         s = self.settings = Settings.load()
         s.pay_rate = max(0, int(rate))
+        if other is not None:
+            s.pay_rate_other = max(0, int(other))
         s.save()
         return s.pay_rate
 
@@ -671,6 +681,7 @@ class Api:
                 "gemini": bool(key), "gemini_hint": (key[:4] + "…" + key[-4:]) if len(key) > 10 else "",
                 "quality": s.quality, "numbered": s.numbered_filenames, "auto_scan": s.auto_scan,
                 "output_dir": s.output_dir, "rate": int(s.pay_rate or 30), "ad_account": s.ad_account,
+                "rate_other": int(s.pay_rate_other if s.pay_rate_other is not None else 20),
                 "template": s.fb_template, "delay": int(s.fb_delay or 30)}
 
     def save_settings(self, data: dict) -> dict:
@@ -683,6 +694,8 @@ class Api:
                 setattr(s, attr, bool(data[key]))
         if "rate" in data:
             s.pay_rate = max(0, int(data["rate"] or 0))
+        if "rate_other" in data:
+            s.pay_rate_other = max(0, int(data["rate_other"] or 0))
         if "delay" in data:
             s.fb_delay = max(1, int(data["delay"] or 30))
         if "ad_account" in data:
