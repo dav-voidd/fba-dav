@@ -88,7 +88,7 @@ class Engine:
     def add(self, text: str) -> dict:
         """TikTok links go in the list right away; Drive folder links are read in the background."""
         self.reload_settings()
-        links = extract_links(text, keep_repeats=True)   # a link twice in the list = 2 rows, so 2 videos
+        links = all_links = extract_links(text, keep_repeats=True)   # a link twice in the list = 2 rows, so 2 videos
         known = Counter(i.url for i in self.items)
         added = 0
         with self._lock:
@@ -112,10 +112,14 @@ class Engine:
         if not links and not drive and not files:
             self._say("No TikTok or Google Drive links found in the box.", True)
         else:
+            repeats = [u for u, n in Counter(all_links).items() if n > 1]
+            names = ", ".join(sorted({"@" + u.split("/@")[1].split("/")[0] if "/@" in u else u[-19:] for u in repeats}))
             parts = ([f"Added {added} TikTok video(s)."] if links else []) + \
+                    ([f"⚠ {len(repeats)} link(s) are in your list twice ({names}): each one is kept as its own "
+                      "video, so the count matches your Excel."] if repeats else []) + \
                     ([f"Reading {len(drive)} Drive folder(s)…"] if drive else []) + \
                     ([f"Reading {len(files)} Drive video link(s)…"] if files else [])
-            self._say(" ".join(parts))
+            self._say(" ".join(parts), bool(repeats))
         return {"tiktok": added, "drive": len(drive)}
 
     def _read_drive(self, links: list[str], file_ids: list[str] | None = None) -> None:
