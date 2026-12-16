@@ -838,7 +838,10 @@ function renderList(force) {
   $('c-go').textContent = s.busy ? 'Working…' : (s.pending ? `Download ${s.pending} video${s.pending > 1 ? 's' : ''}` : 'Download');
   $('c-go').disabled = s.busy && !s.pending;
   $('c-stop').hidden = !(s.downloading || s.drive_running);
-  $('c-retry').hidden = !s.failed || s.busy;
+  const retryable = (s.downloading ? 0 : s.failed) + (s.scanning ? 0 : s.scan_failed);
+  $('c-retry').hidden = !retryable;
+  $('c-retry').textContent = s.failed && s.scan_failed && !s.downloading && !s.scanning ? `Retry ${retryable} failed`
+    : (s.failed && !s.downloading ? `Retry ${s.failed} failed download${s.failed > 1 ? 's' : ''}` : `Retry ${s.scan_failed} failed scan${s.scan_failed > 1 ? 's' : ''}`);
   $('c-count').textContent = s.total || s.drive.length ? `· ${s.total} in list${s.drive.length ? ` · ${s.drive.length} from Drive` : ''}` : '';
   statusTo('c', s); statusTo('s2', s);
   $('s2-scan').textContent = s.scanning ? 'Scanning…' : 'Scan with Gemini'; $('s2-scan').disabled = s.scanning;

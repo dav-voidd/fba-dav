@@ -90,6 +90,10 @@ class Engine:
         known = {i.url for i in self.items}
         added = 0
         with self._lock:
+            for item in self.items:                   # pasting a failed link again = try it again
+                if item.url in links and item.status is Status.FAILED:
+                    item.reset()
+                    added += 1
             for url in links:
                 if url not in known:
                     self.items.append(QueueItem(index=self._next, url=url))
@@ -189,10 +193,15 @@ class Engine:
         self._say("Stopping after the current video…")
 
     def retry_failed(self) -> dict:
+        """Failed downloads go back in the queue (works while Gemini is still scanning the others).
+        Failed scans are sent to Gemini again."""
         for item in self.items:
             if item.status is Status.FAILED:
                 item.reset()
-        return self.start()
+        state = self.start() if any(i.status is Status.WAITING for i in self.items) else self.state()
+        if any(i.status is Status.DONE and not i.product and i.scan_error for i in self.items):
+            state = self.scan()
+        return state
 
     def clear(self) -> None:
         if self.downloader.is_running or self.scanner.is_running or self.drive_running:
@@ -443,6 +452,7 @@ class Engine:
                 "pending": sum(1 for i in self.items if i.status is Status.WAITING)
                 + sum(1 for r in self.drive_files if r["state"] in ("waiting", "failed")),
                 "failed": sum(1 for i in self.items if i.status is Status.FAILED),
+                "scan_failed": sum(1 for i in self.items if i.status is Status.DONE and not i.product and i.scan_error),
                 "date": self.date, "code": self.settings.subid_code, "folder": str(self.folder),
                 "quality": self.settings.quality, "auto_scan": self.settings.auto_scan,
                 "gemini": bool(self.settings.gemini_api_key)}
