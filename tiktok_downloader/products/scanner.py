@@ -128,9 +128,14 @@ class Scanner:
             while True:
                 if self._stop:
                     return None
-                idle = (self._pending and time.monotonic() - self._last_add > IDLE_FLUSH
-                        and all(self._uploads[id(i)].done() for i in self._pending if id(i) in self._uploads))
-                if len(self._pending) >= BATCH_SIZE or (self._flush and self._pending) or idle:
+                if self._pending and not self._flush and time.monotonic() - self._last_add > IDLE_FLUSH:
+                    # Nothing new for a while: send the videos that finished uploading; slow ones go next round.
+                    ready = [i for i in self._pending if id(i) not in self._uploads or self._uploads[id(i)].done()]
+                    if ready:
+                        self._pending = [i for i in self._pending if i not in ready]
+                        self._last_add = time.monotonic()
+                        return ready[:BATCH_SIZE]
+                if len(self._pending) >= BATCH_SIZE or (self._flush and self._pending):
                     batch, self._pending = self._pending[:BATCH_SIZE], self._pending[BATCH_SIZE:]
                     return batch  # once flushed, stay flushed until the queue is empty
                 if self._flush and not self._pending:
