@@ -12,7 +12,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from ..config import Settings
-from ..downloader import Downloader
+from ..downloader import assign_numbers, Downloader
 from ..links import extract_links
 from ..models import Quality, QueueItem, Status
 from ..network import NO_INTERNET, has_internet
@@ -203,6 +203,15 @@ class Engine:
         if not has_internet():
             self._say(NO_INTERNET, True)
             return self.state()
+        if pending and drive_jobs and not self.downloader.is_running and not self.drive_running \
+                and self.settings.numbered_filenames and self.drive_save == self.folder:
+            # One number line for both, in list order: TikTok videos first, then the Drive videos after them
+            # (each used to count from the folder on its own, so both started at the same number).
+            assign_numbers(pending, self.folder)
+            after = max(i.file_number or 0 for i in pending) + 1
+            for row in self.drive_files:
+                if row["state"] == "waiting":
+                    row["number"], after = after, after + 1
         if pending and not self.downloader.is_running:
             self.progress = 0.0
             self._say(f"Downloading {len(pending)} TikTok video(s)…")
