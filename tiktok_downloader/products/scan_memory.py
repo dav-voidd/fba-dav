@@ -1,10 +1,13 @@
-"""Remembers every Gemini scan (also written as sub_ids.txt next to the videos, a notepad you can open) (product name + shop + edited sub ID) per video file,
-so a folder can be loaded again later without scanning it again.
+"""Remembers every Gemini scan (product name + shop + edited sub ID + sub ID) per video, in the app's own
+data file (scans.json, one per profile), so a folder can be loaded again later without scanning it again.
 
-A video is recognised by its file name + size, so moving the folder doesn't lose it."""
+A video is recognised by its file name + size + a fingerprint of its first 64 KB, so a NEW 01.mp4 never gets
+an old 01.mp4's sub ID, and moving the folder doesn't lose anything. Nothing is written into the videos
+folders any more (old sub_ids.txt notepads are ignored and can be deleted or kept)."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -19,7 +22,26 @@ NOTE_HEAD = ("# fba-dav sub IDs, updated after every scan. Load saved reads this
 LIMIT = 5000   # oldest entries are dropped past this
 
 
+_PRINTS: dict[tuple, str] = {}
+
+
+def _print(path: str | Path) -> str | None:
+    """name|size|content fingerprint — the same video, wherever it is; a different video, even with the same name."""
+    try:
+        p = Path(path)
+        st = p.stat()
+        cache = (str(p).lower(), st.st_size, st.st_mtime)
+        if cache not in _PRINTS:
+            with open(p, "rb") as f:
+                digest = hashlib.sha1(f.read(65536)).hexdigest()[:12]
+            _PRINTS[cache] = f"v2|{p.name.lower()}|{st.st_size}|{digest}"
+        return _PRINTS[cache]
+    except OSError:
+        return None
+
+
 def _key(path: str | Path) -> str | None:
+    """Older key (folder/name|size), still read so scans saved before this version come back."""
     try:
         p = Path(path)
         return f"{p.parent.name.lower()}/{p.name.lower()}|{p.stat().st_size}"
@@ -36,59 +58,32 @@ def _load() -> dict:
 
 
 def _read_note(folder: Path) -> dict[str, list[str]]:
+    """Saved scans for the videos in ``folder``: {file name: [video, product, short name, shop, own edit, sub ID]}.
+    Read from the app's data file (matched by the video itself), not from a notepad."""
+    data = _load()
+    rows: dict[str, list[str]] = {}
     try:
-        lines = (folder / NOTE).read_text(encoding="utf-8").splitlines()
+        videos = [p for p in Path(folder).iterdir() if p.is_file() and p.suffix.lower() in (".mp4", ".mov", ".m4v")]
     except OSError:
-        return {}
-    rows = {}
-    for line in lines:
-        if line.startswith("#") or "|" not in line:
-            continue
-        cols = [c.strip() for c in line.split("|")] + [""] * 6
-        if cols[0] and cols[1]:
-            rows[cols[0].lower()] = cols
+        return rows
+    for video in videos:
+        entry = data.get(_print(video) or "") or data.get(_key(video) or "")
+        if entry and entry.get("name"):
+            rows[video.name.lower()] = [video.name, entry["name"], entry.get("short_name", ""), entry.get("shop", ""),
+                                        entry.get("custom_sub_id", ""), entry.get("sub_id", "")]
     return rows
-
-
-def _write_notes(items) -> None:
-    """sub_ids.txt in each videos folder: one line per scanned video, in order."""
-    folders: dict[Path, list] = {}
-    for item in items:
-        if getattr(item, "product", None) and getattr(item, "saved_path", None):
-            path = Path(item.saved_path)
-            if path.is_file():
-                folders.setdefault(path.parent, []).append(item)
-    for folder, group in folders.items():
-        rows = _read_note(folder)   # keep videos that aren't in the list right now
-        for item in group:
-            p = item.product
-            key = Path(item.saved_path).name.lower()
-            old = rows.get(key)
-            if old and not p.shop and len(old) > 3 and old[3]:
-                p.shop = old[3]   # never wipe a shop name the file already has (e.g. added outside the app)
-            rows[key] = [Path(item.saved_path).name, p.name, p.short_name, p.shop, p.custom_sub_id, p.display_sub_id]
-
-        def order(cols):
-            match = re.match(r"\d+", cols[0])
-            return (0, int(match.group()), cols[0].lower()) if match else (1, 0, cols[0].lower())
-        body = "".join(" | ".join(cols[:6]) + "\n" for cols in sorted(rows.values(), key=order))
-        try:
-            (folder / NOTE).write_text(NOTE_HEAD + body, encoding="utf-8")
-        except OSError:
-            pass
 
 
 def remember(items) -> None:
     """Save the scan of every item that has one (call after scans, shop changes and edits)."""
-    _write_notes(items)
     data, changed = _load(), False
     for item in items:
         product, path = getattr(item, "product", None), getattr(item, "saved_path", None)
-        key = _key(path) if product and path else None
+        key = _print(path) if product and path else None
         if not key:
             continue
         entry = {"name": product.name, "short_name": product.short_name, "confidence": product.confidence,
-                 "custom_sub_id": product.custom_sub_id, "shop": product.shop}
+                 "custom_sub_id": product.custom_sub_id, "shop": product.shop, "sub_id": product.display_sub_id}
         if data.get(key) != entry:
             data.pop(key, None)
             data[key] = entry   # re-inserted = newest
@@ -107,14 +102,11 @@ def remember(items) -> None:
 
 
 def restore(item) -> bool:
-    """Give the item its saved product (sub_ids.txt first, then the app's memory). True when found."""
-    if item.saved_path:
-        cols = _read_note(Path(item.saved_path).parent).get(Path(item.saved_path).name.lower())
-        if cols:
-            item.product = Product(cols[1], cols[2] or cols[1], 1.0, custom_sub_id=cols[4], shop=cols[3])
-            return True
-    key = _key(item.saved_path) if item.saved_path else None
-    entry = _load().get(key) if key else None
+    """Give the item its saved product (matched by the video itself). True when found."""
+    if not item.saved_path:
+        return False
+    data = _load()
+    entry = data.get(_print(item.saved_path) or "") or data.get(_key(item.saved_path) or "")
     if not entry or not entry.get("name"):
         return False
     item.product = Product(entry["name"], entry.get("short_name") or entry["name"],
