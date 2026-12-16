@@ -151,8 +151,36 @@ class Engine:
 
     # ------------------------------------------------------------------ downloading
 
+    def _folder_first(self, folder: Path | None = None) -> list[QueueItem]:
+        """Put the videos already in the folder (preloaded, Drive, earlier downloads) at the top of the list, in
+        their 001_ number order, with their saved scans; links still to download come after them. Returns the
+        folder videos that still need a Gemini scan."""
+        folder = folder or self.folder
+        videos = video_files(folder) if folder.is_dir() else []
+        with self._lock:
+            known = {str(Path(i.saved_path)).lower(): i for i in self.items if i.saved_path}
+            ordered = []
+            for video in videos:
+                item = known.pop(str(video).lower(), None)
+                if item is None:
+                    item = QueueItem(index=0, url=video.as_uri(), status=Status.DONE, progress=1.0,
+                                     title=video.stem, saved_path=str(video))
+                    scan_memory.restore(item)
+                ordered.append(item)
+            in_folder = {id(i) for i in ordered}
+            rest = [i for i in self.items if id(i) not in in_folder]
+            self.items = ordered + rest
+            for number, item in enumerate(self.items, 1):
+                item.index = number
+            self._next = len(self.items) + 1
+        self.refresh_subids()
+        return [i for i in ordered if not i.product and Path(i.saved_path).exists()]
+
     def start(self) -> dict:
         self.reload_settings()
+        unscanned = self._folder_first() if not self.downloader.is_running else []
+        if unscanned and self.settings.auto_scan and self.settings.gemini_api_key:
+            self.scan(items=unscanned, flush=False)      # the folder's own videos are scanned first
         pending = [i for i in self.items if i.status is Status.WAITING]
         drive_jobs = [r for r in self.drive_files if r["state"] in ("waiting", "failed")]
         if not pending and not drive_jobs:
@@ -193,8 +221,12 @@ class Engine:
             return
         self._say("Drive videos saved." + (f" {failed} failed: press Download again to retry." if failed else ""),
                   bool(failed))
-        if self.settings.auto_scan and not self.downloader.is_running:
-            self.scan_folder(str(folder), replace=True)     # load them as the list and scan for sub IDs
+        if folder == self.folder:
+            unscanned = self._folder_first(folder)         # in number order with what's already there
+            if self.settings.auto_scan and unscanned:
+                self.scan(items=unscanned, flush=not self.downloader.is_running)
+        elif self.settings.auto_scan and not self.downloader.is_running:
+            self.scan_folder(str(folder), replace=True)     # a folder's own subfolder: load it and scan
 
     def stop(self) -> None:
         self.downloader.stop()
