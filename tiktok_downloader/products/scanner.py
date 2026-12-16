@@ -9,6 +9,7 @@ download finishes (``flush``).
 from __future__ import annotations
 
 import threading
+import time
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import Protocol
@@ -23,6 +24,7 @@ from .shrink import small_copy
 BATCH_SIZE = 10         # videos per Gemini request (the Gemini limit is 10): half the requests, so the free limit lasts twice as long
 PARALLEL_BATCHES = 2    # requests in flight at once
 PARALLEL_UPLOADS = 3
+IDLE_FLUSH = 20        # seconds with nothing new queued and every upload done: scan what's there
 
 
 class ScanListener(Protocol):
@@ -41,6 +43,7 @@ class Scanner:
         self._uploads: dict[int, Future] = {}
         self._flush = False
         self._stop = False
+        self._last_add = 0.0
         self._active = False
         self._pool: ThreadPoolExecutor | None = None
         self._client: GeminiClient | None = None
@@ -64,6 +67,7 @@ class Scanner:
                 item.scan_stage, item.scan_error = "uploading", None
                 self._uploads[id(item)] = self._pool.submit(self._upload, item)
             self._flush = self._flush or flush
+            self._last_add = time.monotonic()
             self._cond.notify_all()
 
     def flush(self) -> None:
@@ -124,7 +128,9 @@ class Scanner:
             while True:
                 if self._stop:
                     return None
-                if len(self._pending) >= BATCH_SIZE or (self._flush and self._pending):
+                idle = (self._pending and time.monotonic() - self._last_add > IDLE_FLUSH
+                        and all(self._uploads[id(i)].done() for i in self._pending if id(i) in self._uploads))
+                if len(self._pending) >= BATCH_SIZE or (self._flush and self._pending) or idle:
                     batch, self._pending = self._pending[:BATCH_SIZE], self._pending[BATCH_SIZE:]
                     return batch  # once flushed, stay flushed until the queue is empty
                 if self._flush and not self._pending:

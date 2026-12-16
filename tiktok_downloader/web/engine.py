@@ -184,6 +184,10 @@ class Engine:
         pending = [i for i in self.items if i.status is Status.WAITING]
         drive_jobs = [r for r in self.drive_files if r["state"] in ("waiting", "failed")]
         if not pending and not drive_jobs:
+            if unscanned and self.scanner.is_running:
+                self.scanner.flush()
+                self._say(f"Scanning {len(unscanned)} video(s) already in the folder…")
+                return self.state()
             self._say("Nothing to download. Paste some links first.")
             return self.state()
         if not has_internet():
@@ -268,6 +272,8 @@ class Engine:
                   bool(failed))
         if self.settings.auto_scan and succeeded:
             self.scan()
+        elif self.scanner.is_running:
+            self.scanner.flush()                          # nothing new: scan the folder videos already queued
 
     # ------------------------------------------------------------------ scanning / sub IDs
 

@@ -170,7 +170,7 @@ class GeminiClient:
     # ------------------------------------------------------------- analysis
 
     def identify_batch(self, videos: list[tuple[int, str, UploadedVideo]],
-                       timeout: float = 40) -> dict[int, dict]:
+                       timeout: float = 90) -> dict[int, dict]:
         """``videos`` = [(number, caption, upload)]. Returns {number: result}."""
         parts: list[dict] = []
         for number, caption, video in videos:
