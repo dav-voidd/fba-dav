@@ -314,7 +314,6 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
         <div class="pb"><span class="dot t"></span><span class="k">TikTok downloads</span><span class="m" id="pb-tt">…</span></div>
         <div class="pb"><span class="dot o"></span><span class="k">Preloaded + GDrive</span><span class="m" id="pb-ot">…</span></div>
         <div class="pbar"><i class="t" id="pb-bar-t"></i><i class="o" id="pb-bar-o"></i></div>
-        <details id="pb-more"><summary>Per day</summary><div id="pb-days"></div></details>
       </section>
       <section class="card toolcard">
         <div class="ttl">Also here</div>
@@ -748,7 +747,6 @@ function renderReport(w) {
   $('pb-ot').textContent = `${w.other} × ₱${w.rate_other} = ₱${(w.other * w.rate_other).toLocaleString()}`;
   $('pb-bar-t').style.width = `${w.total ? w.tiktok / w.total * 100 : 0}%`;
   $('pb-bar-o').style.width = `${w.total ? w.other / w.total * 100 : 0}%`;
-  $('pb-days').innerHTML = w.days.filter((d) => !d.future).map((d) => `<div class="pdr"><span>${d.label}</span><span><b class="t">${d.tiktok}</b> TikTok</span><span><b class="o">${d.other}</b> other</span></div>`).join('');
 }
 
 $('prev').onclick = () => loadWeek(weekOffset - 1);
