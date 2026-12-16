@@ -13,6 +13,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 import threading
+from concurrent.futures import ThreadPoolExecutor
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -363,9 +364,28 @@ class Poster:
         self.running = True
         self._stop.clear()
 
+        def finish(client: facebook.FacebookClient, job: Job, video_id: str, page_id: str, text: str) -> None:
+            try:
+                result = client.after_publish(video_id, text)
+            except Exception as exc:     # published already: never mark it failed (that would re-post it)
+                log_line("after publish failed", f"{job.video.name}: {exc}")
+                job.text, job.text_cls = "✓ Posted · post ID pending (press Fix post IDs)", "warn"
+                return
+            job.post_id = result.post_id
+            facebook.save_to_log(job.video, video_id, result.post_id, page_id)
+            number = facebook.split_id(result.post_id)[1] if result.post_id else ""
+            if number:
+                job.url = facebook.post_url(page_id, number) if page_id else f"https://www.facebook.com/{number}"
+            job.text = f"✓ Posted · {number}" if number else "✓ Posted · post ID pending"
+            job.text_cls = "ok"
+            if result.note:
+                job.text, job.text_cls = f"{job.text} · ⚠ {result.note}", "warn"
+
         def work() -> None:
             clients: dict[str, facebook.FacebookClient] = {}
             posting_page = None
+            after = ThreadPoolExecutor(max_workers=3)
+            followups = []
 
             def client_for(job: Job) -> facebook.FacebookClient:
                 page_id = job.page_id or s.fb_page_id
@@ -381,20 +401,19 @@ class Poster:
                     posting_page = job.page_id
                     self._say(f"Now posting {excel.code_of(job.sub_id) or ''} rows to {job.page_name}…", "run")
                 job.state, job.text, job.text_cls = "working", "Starting…", "run"
+                stage = (lambda st, j=job: (setattr(j, "text", st), setattr(j, "text_cls", "run")))
                 try:
-                    result = client_for(job).post_reel(
-                        job.video, captions[i], captions[i] if comment else "",
-                        on_stage=lambda st, j=job: (setattr(j, "text", st), setattr(j, "text_cls", "run")))
-                    job.post_id, job.state, job.video_id = result.post_id, "done", result.video_id
+                    client = client_for(job)
+                    video_id = client.publish_reel(job.video, captions[i], on_stage=stage)
+                    # Published: log it NOW so it can never be posted twice, even if the app closes.
                     page_id = job.page_id or s.fb_page_id
-                    facebook.save_to_log(job.video, result.video_id, result.post_id, page_id)
-                    number = facebook.split_id(result.post_id)[1] if result.post_id else ""
-                    job.url = (facebook.post_url(page_id, number) if page_id else f"https://www.facebook.com/{number}") \
-                        if number else f"https://www.facebook.com/reel/{result.video_id}"
-                    job.text = f"✓ Posted · {number}" if number else "✓ Posted · post ID pending"
-                    job.text_cls = "ok"
-                    if result.note:
-                        job.text, job.text_cls = f"{job.text} · ⚠ {result.note}", "warn"
+                    job.state, job.video_id = "done", video_id
+                    facebook.save_to_log(job.video, video_id, "", page_id)
+                    job.url = f"https://www.facebook.com/reel/{video_id}"
+                    job.text, job.text_cls = "✓ Published · Facebook is processing it…", "ok"
+                    # Processing + post ID + link comment run in the background; the next Reel doesn't wait.
+                    followups.append(after.submit(finish, client, job, video_id, page_id,
+                                                  captions[i] if comment else ""))
                 except facebook.FacebookError as exc:
                     job.state, job.text, job.text_cls = "failed", f"✕ {exc}", "bad"
                     if "token" in str(exc).lower() or "permission" in str(exc).lower():
@@ -407,6 +426,10 @@ class Poster:
                     self._say(f"Posted {done} of {len(self.jobs)}. Waiting {delay}s before the next post "
                               "(keeps your Page safe from spam limits)…")
                     self._stop.wait(delay)
+            self._say("Waiting for Facebook to finish the last Reel(s) and comment the links…", "run")
+            for future in followups:
+                future.exception()
+            after.shutdown(wait=True)
             for client in clients.values():
                 self._fix_missing_ids(client)
             self.running = False

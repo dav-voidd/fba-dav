@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+
 import datetime as dt
 import re
 from typing import Callable
@@ -22,22 +24,33 @@ def pages_with_tokens(settings) -> list[dict]:
         if settings.fb_token else [])
 
 
+_PAST_DAYS: dict[tuple[str, str], int] = {}
+
+
 def count_posts(pages: list[dict], days: list[dt.date],
                 progress: Callable[[str], None] | None = None) -> tuple[dict[str, dict[str, int]], str]:
     """({"2026-12-09": {"Inday Cart PH": 56, ...}}, where the numbers came from). Runs in a thread."""
     counts: dict[str, dict[str, int]] = {}
     source = "Facebook (every post on the Page, by hand or by the app)"
     today = dt.date.today()
+    def one(page: dict, day: dt.date) -> int:
+        if day > today:
+            return 0
+        key = (page["id"], str(day))
+        if day < today and key in _PAST_DAYS:      # a past day doesn't change: ask Facebook once per session
+            return _PAST_DAYS[key]
+        if progress:
+            progress(f"Counting {page['name']}: {day}…")
+        n = len(facebook.FacebookClient(page["token"], page["id"]).posts_on_day(page["id"], day))
+        if day < today:
+            _PAST_DAYS[key] = n
+        return n
+
     try:
-        for page in pages:
-            client = facebook.FacebookClient(page["token"], page["id"])
-            for day in days:
-                if day > today:
-                    counts.setdefault(str(day), {})[page["name"]] = 0
-                    continue
-                if progress:
-                    progress(f"Counting {page['name']}: {day}…")
-                counts.setdefault(str(day), {})[page["name"]] = len(client.posts_on_day(page["id"], day))
+        with ThreadPoolExecutor(max_workers=7) as pool:    # all days of all Pages at once, not one by one
+            jobs = {(page["name"], str(day)): pool.submit(one, page, day) for page in pages for day in days}
+            for (name, day), job in jobs.items():
+                counts.setdefault(day, {})[name] = job.result()
     except Exception as exc:
         log_line("posted count from Facebook failed", str(exc)[:200])
         source = "this PC's posting log only (Facebook couldn't be reached)"

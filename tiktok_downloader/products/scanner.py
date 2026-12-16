@@ -24,7 +24,7 @@ from .shrink import small_copy
 BATCH_SIZE = 10         # videos per Gemini request (the Gemini limit is 10): half the requests, so the free limit lasts twice as long
 PARALLEL_BATCHES = 2    # requests in flight at once
 PARALLEL_UPLOADS = 3
-IDLE_FLUSH = 20        # seconds with nothing new queued and every upload done: scan what's there
+IDLE_FLUSH = 10        # seconds with nothing new queued and every upload done: scan what's there
 
 
 class ScanListener(Protocol):

@@ -15,10 +15,13 @@ import time
 
 import re
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable, Protocol
 
 from . import tikwm
+
+PARALLEL_DOWNLOADS = 3   # files at once; tikwm lookups are still spaced out by its own throttle
 from .errors import log_exception, log_line
 from .models import Post, Quality, QueueItem, Status
 from .network import NO_INTERNET, looks_offline
@@ -77,21 +80,24 @@ class Downloader:
 
     def _run(self, items: list[QueueItem], output_dir: Path, numbered: bool) -> None:
         total = len(items)
-        succeeded = failed = 0
+        counts = {"ok": 0, "failed": 0}
+        lock = threading.Lock()
         if numbered:
             assign_numbers(items, output_dir)
 
-        for position, item in enumerate(items):
-            if self._stop.is_set():
-                break
+        def overall() -> None:
+            self._listener.on_queue_progress(sum(i.progress for i in items) / total)
 
+        def one(item: QueueItem) -> None:
+            if self._stop.is_set():
+                return
             item.status, item.progress = Status.DOWNLOADING, 0.0
             self._listener.on_item_started(item)
 
-            def report(fraction: float, item: QueueItem = item, position: int = position) -> None:
+            def report(fraction: float, item: QueueItem = item) -> None:
                 item.progress = fraction
                 self._listener.on_item_progress(item)
-                self._listener.on_queue_progress((position + fraction) / total)
+                overall()
 
             prefix = f"{item.file_number:03d}_" if numbered and item.file_number else ""
             try:
@@ -102,16 +108,20 @@ class Downloader:
                     remember_download(item.saved_path)      # TikTok rate for this video when it's posted
                 except Exception:
                     pass
-                succeeded += 1
+                with lock:
+                    counts["ok"] += 1
             except Exception as exc:  # any failure only affects this one link
                 item.status = Status.FAILED
                 item.error = _friendly_error(exc)
-                failed += 1
-
+                with lock:
+                    counts["failed"] += 1
             self._listener.on_item_finished(item)
-            self._listener.on_queue_progress((position + 1) / total)
+            overall()
 
-        self._listener.on_all_finished(succeeded, failed)
+        with ThreadPoolExecutor(max_workers=PARALLEL_DOWNLOADS) as pool:
+            for future in [pool.submit(one, item) for item in items]:
+                future.result()
+        self._listener.on_all_finished(counts["ok"], counts["failed"])
 
     def _guarded_run(self, items: list[QueueItem], output_dir: Path, numbered: bool) -> None:
         try:

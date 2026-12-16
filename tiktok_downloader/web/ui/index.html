@@ -803,7 +803,7 @@ async function addLinks() {
   return true;
 }
 $('c-add').onclick = addLinks;
-$('c-go').onclick = async () => { await addLinks(); setTimeout(async () => { cs = await api.c_start(); renderList(true); }, 300); };
+$('c-go').onclick = async () => { await addLinks(); cs = await api.c_start(); renderList(true); pollList(false); };
 $('c-stop').onclick = async () => { cs = await api.c_stop(); renderList(); };
 $('c-retry').onclick = async () => { cs = await api.c_retry(); renderList(true); };
 $('c-load').onclick = async () => { cs = await api.c_load_saved(); renderList(true); };

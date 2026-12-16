@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -72,14 +73,25 @@ def load_log() -> dict[str, dict]:
         return {}
 
 
+_LOG_LOCK = threading.Lock()
+
+
 def save_to_log(video: Path, video_id: str, post_id: str, page_id: str) -> None:
+    with _LOG_LOCK:
+        _save_to_log(video, video_id, post_id, page_id)
+
+
+def _save_to_log(video: Path, video_id: str, post_id: str, page_id: str) -> None:
     log = load_log()
     try:
         size = video.stat().st_size
     except OSError:
         size = 0
-    log[str(video.resolve()).lower()] = {"video_id": video_id, "post_id": post_id, "page_id": page_id,
-                                         "posted_at": time.strftime("%Y-%m-%d %H:%M"), "size": size}
+    key = str(video.resolve()).lower()
+    earlier = log.get(key) or {}
+    posted_at = earlier.get("posted_at") if earlier.get("video_id") == video_id else None
+    log[key] = {"video_id": video_id, "post_id": post_id, "page_id": page_id,
+                "posted_at": posted_at or time.strftime("%Y-%m-%d %H:%M"), "size": size}
     path = _log_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(".tmp")
@@ -227,7 +239,29 @@ class FacebookClient:
         on_stage("Publishing…")
         self._call("POST", reels, {"upload_phase": "finish", "video_id": video_id,
                                    "video_state": "PUBLISHED", "description": text})
+        return self.after_publish(video_id, comment, on_stage)
 
+    def publish_reel(self, video: Path, text: str, on_stage: Callable[[str], None] = lambda _s: None) -> str:
+        """Upload + publish only. Returns the video ID; run ``after_publish`` for the post ID and comment."""
+        if not self.page_id:
+            self.connect()
+        reels = f"{GRAPH}/{self.page_id}/video_reels"
+        on_stage("Starting upload…")
+        start = self._call("POST", reels, {"upload_phase": "start"})
+        video_id, upload_url = start.get("video_id"), start.get("upload_url")
+        if not video_id or not upload_url:
+            raise FacebookError("Facebook didn't accept the upload.")
+        on_stage(f"Uploading {video.stat().st_size / 1_048_576:.1f} MB…")
+        data = video.read_bytes()
+        self._call("POST", upload_url, data=data, timeout=600, headers={
+            "Authorization": f"OAuth {self._token}", "offset": "0", "file_size": str(len(data))})
+        on_stage("Publishing…")
+        self._call("POST", reels, {"upload_phase": "finish", "video_id": video_id,
+                                   "video_state": "PUBLISHED", "description": text})
+        return video_id
+
+    def after_publish(self, video_id: str, comment: str,
+                      on_stage: Callable[[str], None] = lambda _s: None) -> "Posted":
         # From here on the Reel is published: problems below must NOT mark it failed,
         # or pressing Start again would post it twice.
         note = ""
