@@ -212,6 +212,7 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
 .paybox .pdr b.t{color:#C8102E;font-weight:600}.paybox .pdr b.o{color:#D97706;font-weight:600}
 .notice{display:flex;align-items:center;gap:14px;background:#22161A;color:#fff;border-radius:14px;padding:14px 16px}
 .notice[hidden]{display:none}
+.notice.dup{background:#C8102E;margin-bottom:14px}.notice.dup .ic{background:#fff;color:#C8102E;font-weight:800}.notice.dup .d{color:#FFE3E8;font-size:13px}
 .notice .ic{width:40px;height:40px;border-radius:10px;background:#3A2C31;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
 .notice .t{font-weight:600;font-size:14px}.notice .d{font-size:12px;color:#CDBFC4;margin-top:2px}
 .notice .btn:not(.primary){background:transparent;color:#fff;border-color:#6E5A61}
@@ -345,6 +346,7 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
       <div class="seg2" id="c-quality"><button data-q="balanced">Balanced</button><button data-q="max">Max</button></div>
     </div>
   </header>
+  <div class="notice dup" id="c-dup" hidden role="alert"><div class="ic">!</div><div><div class="t" id="c-dup-t">DUPLICATE!</div><div class="d" id="c-dup-d"></div></div></div>
   <section class="card paste">
     <div style="flex:1;display:flex;flex-direction:column;gap:8px;min-width:0">
       <label class="lbl" for="c-links">Paste TikTok links or Google Drive folder links</label>
@@ -790,7 +792,28 @@ function countLinks(text) {
   const df = (text.match(/(?:drive|docs)\.google\.com\/(?:file\/d\/|open\?id=|uc\?[^\s]*id=)[\w-]{20,}/gi) || []).length;
   return { tt, dr, df };
 }
+function duplicates(text) {
+  const seen = new Map();
+  text.split(/\r?\n/).forEach((line, n) => {
+    for (const url of line.match(/https?:\/\/(?:www\.|vt\.|vm\.|m\.)?tiktok\.com\/[^\s]+/gi) || []) {
+      const id = (url.match(/\/video\/(\d+)/) || [])[1] || url.replace(/[?#].*$/, '').replace(/[.,;)]+$/, '').toLowerCase();
+      const who = (url.match(/\/@([^/?\s]+)/) || [])[1];
+      if (!seen.has(id)) seen.set(id, { who: who ? '@' + who : url, lines: [] });
+      seen.get(id).lines.push(n + 1);
+    }
+  });
+  return [...seen.values()].filter((v) => v.lines.length > 1);
+}
+function showDuplicates() {
+  const dups = duplicates($('c-links').value);
+  $('c-dup').hidden = !dups.length;
+  if (!dups.length) return;
+  $('c-dup-t').textContent = `DUPLICATE! ${dups.length} link${dups.length > 1 ? 's are' : ' is'} in your list more than once`;
+  $('c-dup-d').innerHTML = dups.map((d) => `<b>${esc(d.who)}</b>: lines ${d.lines.join(', ')}`).join('<br>')
+    + '<br>If that\'s on purpose, each one becomes its own video. If not, fix the link before you press Download.';
+}
 $('c-links').addEventListener('input', () => {
+  showDuplicates();
   const { tt, dr, df } = countLinks($('c-links').value);
   $('c-chips').innerHTML = (tt ? `<span>${tt} TikTok link${tt > 1 ? 's' : ''}</span>` : '') + (dr ? `<span>${dr} Drive folder${dr > 1 ? 's' : ''}</span>` : '') + (df ? `<span>${df} Drive video${df > 1 ? 's' : ''}</span>` : '');
 });
@@ -799,7 +822,7 @@ async function addLinks() {
   if (!text.trim()) return false;
   cs = await api.c_add(text);
   $('c-links').value = ''; $('c-chips').innerHTML = '';
-  renderList(true);
+  renderList(true);   // the DUPLICATE! banner stays up until you paste again, so you still see it
   return true;
 }
 $('c-add').onclick = addLinks;

@@ -128,3 +128,24 @@ def parse_shop_counts(text: str) -> list[tuple[str, int]]:
         if tag and int(match.group(2)) > 0:
             out.append((tag, int(match.group(2))))
     return out
+
+
+def carry(renames: list[tuple[str, str]], before: dict[str, str | None]) -> None:
+    """After files were renamed, save each scan again under the new name. ``before`` = {old path: _print(old)}
+    taken before the rename."""
+    data = _load()
+    changed = False
+    for old, new in renames:
+        entry = data.get(before.get(old) or "") or None
+        key = _print(new)
+        if entry and key:
+            data[key] = dict(entry)
+            changed = True
+    if not changed:
+        return
+    try:
+        temp = PATH.with_suffix(".tmp")
+        temp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        temp.replace(PATH)
+    except OSError:
+        pass

@@ -12,11 +12,12 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from ..config import Settings
+from ..errors import log_exception
 from ..downloader import assign_numbers, Downloader
 from ..links import extract_links
 from ..models import Quality, QueueItem, Status
 from ..network import NO_INTERNET, has_internet
-from ..products import gdrive, scan_memory
+from ..products import renumber, gdrive, scan_memory
 from ..products.facebook import video_files
 from ..products.scanner import Scanner
 from ..products.shopee import search_url
@@ -68,6 +69,8 @@ class Engine:
         self.drive_files: list[dict] = []     # {file, folder_n, folder_name, number, state, pct}
         self.drive_save: Path | None = None
         self.drive_running = False
+        self._reading = False
+        self._go = False                  # Download pressed and not finished: Drive folders read later start too
         self._drive_stop = threading.Event()
         self._still_cache: dict[str, str] = {}
 
@@ -123,6 +126,13 @@ class Engine:
         return {"tiktok": added, "drive": len(drive)}
 
     def _read_drive(self, links: list[str], file_ids: list[str] | None = None) -> None:
+        self._reading = True
+        try:
+            self._read_drive_now(links, file_ids)
+        finally:
+            self._reading = False
+
+    def _read_drive_now(self, links: list[str], file_ids: list[str] | None = None) -> None:
         groups, errors = [], []
         for n, link in enumerate(links, 1):
             self._say(f"Reading Drive folder {n}/{len(links)}…")
@@ -145,6 +155,12 @@ class Engine:
             self._say("No videos found in those Drive links.", True)
             return
         number = gdrive.start_number(save, [f for f, _n, _name in files])
+        if save == self.folder and self.settings.numbered_filenames:
+            # Same number line as the TikTok links: they keep theirs (in list order), Drive goes after them,
+            # even when Download was pressed before this folder finished reading.
+            with self._lock:
+                assign_numbers([i for i in self.items if i.status is Status.WAITING], self.folder)
+                number = max([number] + [i.file_number + 1 for i in self.items if i.file_number])
         rows = []
         for f, n, name in files:
             have = gdrive.already_have(save, f)
@@ -156,16 +172,39 @@ class Engine:
         with self._lock:
             self.drive_files, self.drive_save = rows, save
         waiting = sum(1 for r in rows if r["state"] == "waiting")
+        if waiting and self._go and not self.drive_running:      # Download was already pressed: start them too
+            threading.Thread(target=self._download_drive, args=([r for r in rows if r["state"] == "waiting"],),
+                             daemon=True).start()
         self._say(f"{len(rows)} Drive videos from {len(groups)} folder(s), {waiting} to download"
                   + (f". {len(errors)} folder(s) couldn't be read (not shared?)." if errors else "."), bool(errors))
 
     # ------------------------------------------------------------------ downloading
+
+    def _repair_numbers(self, folder: Path) -> None:
+        """Two videos with the same number (an older version's bug): the later ones move to the end, in order."""
+        if self.downloader.is_running or self.drive_running:
+            return                       # files are still being written
+        try:
+            moved = renumber.fix(folder)
+        except Exception as exc:
+            log_exception(exc, "renumber")
+            return
+        if moved:
+            with self._lock:             # the list's paths follow the files
+                names = {str(folder / a).lower(): str(folder / b) for a, b in moved}
+                for item in self.items:
+                    if item.saved_path and item.saved_path.lower() in names:
+                        item.saved_path = names[item.saved_path.lower()]
+            first, last = moved[0][1][:3], moved[-1][1][:3]
+            self._say(f"Fixed numbering: {len(moved)} video(s) had the same number as another one. "
+                      f"They're now {first}–{last}, in order. Scans kept.", True)
 
     def _folder_first(self, folder: Path | None = None) -> list[QueueItem]:
         """Put the videos already in the folder (preloaded, Drive, earlier downloads) at the top of the list, in
         their 001_ number order, with their saved scans; links still to download come after them. Returns the
         folder videos that still need a Gemini scan."""
         folder = folder or self.folder
+        self._repair_numbers(folder)
         videos = video_files(folder) if folder.is_dir() else []
         with self._lock:
             known = {str(Path(i.saved_path)).lower(): i for i in self.items if i.saved_path}
@@ -188,12 +227,17 @@ class Engine:
 
     def start(self) -> dict:
         self.reload_settings()
+        self._go = True
         unscanned = self._folder_first() if not self.downloader.is_running else []
         if unscanned and self.settings.auto_scan and self.settings.gemini_api_key:
             self.scan(items=unscanned, flush=False)      # the folder's own videos are scanned first
         pending = [i for i in self.items if i.status is Status.WAITING]
         drive_jobs = [r for r in self.drive_files if r["state"] in ("waiting", "failed")]
+        if not pending and not drive_jobs and self._reading:
+            self._say("Reading the Drive folders… they start downloading as soon as they're read.")
+            return self.state()
         if not pending and not drive_jobs:
+            self._go = False
             if unscanned and self.scanner.is_running:
                 self.scanner.flush()
                 self._say(f"Scanning {len(unscanned)} video(s) already in the folder…")
@@ -239,6 +283,8 @@ class Engine:
                 failed += 1
                 row["state"], row["error"] = "failed", str(exc)[:120]
         self.drive_running = False
+        if not self.downloader.is_running:
+            self._go = False
         if self._drive_stop.is_set():
             self._say("Drive download stopped.")
             return
@@ -287,6 +333,7 @@ class Engine:
             self._say(f"#{item.index:02d} failed: {(item.error or 'unknown error')[:100]}", True)
 
     def _all_finished(self, succeeded: int, failed: int) -> None:
+        self._go = self._reading          # Drive folders still being read: they start when they're read
         self._say(f"Done. {succeeded} saved" + (f", {failed} failed. Press Retry failed." if failed else "."),
                   bool(failed))
         if self.settings.auto_scan and succeeded:
@@ -357,6 +404,7 @@ class Engine:
             self._say("Wait for the current download/scan to finish first.", True)
             return self.state()
         path = Path(folder or self.settings.output_dir)
+        self._repair_numbers(path)
         videos = video_files(path) if path.is_dir() else []
         if not videos:
             self._say(f"No .mp4 videos in {path.name or 'that folder'}.", True)
