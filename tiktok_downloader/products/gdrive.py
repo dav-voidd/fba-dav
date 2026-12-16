@@ -77,8 +77,37 @@ def parse_listing(page: str) -> tuple[str, list[DriveFile]]:
 
 def folder_links(text: str) -> list[str]:
     """Every Drive folder link in the text, in order, each once."""
-    ids = list(dict.fromkeys(m.group(1) for m in _FOLDER_ID.finditer(text or "")))
+    singles = set(file_ids(text))                  # open?id= / uc?id= video links aren't folders
+    ids = list(dict.fromkeys(m.group(1) for m in _FOLDER_ID.finditer(text or "") if m.group(1) not in singles))
     return [f"https://drive.google.com/drive/folders/{i}" for i in ids]
+
+
+_FILE_ID = re.compile(r"(?:drive|docs)\.google\.com/(?:file/d/|open\?id=|uc\?(?:[^\s]*?&)?id=)([\w-]{20,})"
+                      r"|drive\.usercontent\.google\.com/download\?(?:[^\s]*?&)?id=([\w-]{20,})")
+
+
+def file_ids(text: str) -> list[str]:
+    """IDs of single Drive file links (drive.google.com/file/d/<id>/view, open?id=, uc?id=), in order, each once."""
+    return list(dict.fromkeys(m.group(1) or m.group(2) for m in _FILE_ID.finditer(text or "")))
+
+
+def file_info(file_id: str) -> DriveFile:
+    """The file's real name from its Drive page (falls back to drive_<id>.mp4)."""
+    name = ""
+    try:
+        with _get(f"https://drive.google.com/file/d/{file_id}/view", timeout=20) as response:
+            page = response.read(400_000).decode("utf-8", "replace")
+        match = re.search(r'<meta property="og:title" content="([^"]+)"', page) or \
+            re.search(r"<title>(.*?)</title>", page, re.S)
+        if match:
+            name = re.sub(r"\s*[-–]\s*Google Drive\s*$", "", html.unescape(match.group(1))).strip()
+    except Exception:
+        pass
+    if not name or name.lower() in ("google drive", "sign in"):
+        name = f"drive_{file_id[:10]}.mp4"
+    if not name.lower().endswith(VIDEO_EXTENSIONS):
+        name += ".mp4"
+    return DriveFile(id=file_id, name=name)
 
 
 def list_folder(link: str) -> tuple[str, list[DriveFile]]:

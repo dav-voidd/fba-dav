@@ -100,17 +100,19 @@ class Engine:
                     self._next += 1
                     added += 1
         drive = gdrive.folder_links(text)
-        if drive:
-            threading.Thread(target=self._read_drive, args=(drive,), daemon=True).start()
-        if not links and not drive:
+        files = gdrive.file_ids(text)
+        if drive or files:
+            threading.Thread(target=self._read_drive, args=(drive, files), daemon=True).start()
+        if not links and not drive and not files:
             self._say("No TikTok or Google Drive links found in the box.", True)
         else:
             parts = ([f"Added {added} TikTok video(s)."] if links else []) + \
-                    ([f"Reading {len(drive)} Drive folder(s)…"] if drive else [])
+                    ([f"Reading {len(drive)} Drive folder(s)…"] if drive else []) + \
+                    ([f"Reading {len(files)} Drive video link(s)…"] if files else [])
             self._say(" ".join(parts))
         return {"tiktok": added, "drive": len(drive)}
 
-    def _read_drive(self, links: list[str]) -> None:
+    def _read_drive(self, links: list[str], file_ids: list[str] | None = None) -> None:
         groups, errors = [], []
         for n, link in enumerate(links, 1):
             self._say(f"Reading Drive folder {n}/{len(links)}…")
@@ -119,12 +121,19 @@ class Engine:
                 groups.append((name or f"Folder {n}", gdrive.sort_files(files, "name")))
             except gdrive.DriveError as exc:
                 errors.append(f"#{n}: {exc}")
+        if file_ids:                               # single video links, in the order pasted
+            self._say(f"Reading {len(file_ids)} Drive video link(s)…")
+            groups.append(("Drive videos", [gdrive.file_info(i) for i in file_ids]))
         if not groups:
             self._say("Couldn't read any Drive folder. " + (errors[0] if errors else ""), True)
             return
-        # one folder: its own subfolder (as before); many: straight into the Page's videos folder
-        save = self.folder / gdrive.default_folder_name(groups[0][0]) if len(groups) == 1 else self.folder
+        # one folder alone: its own subfolder (as before); anything else: straight into the Page's videos folder
+        save = self.folder / gdrive.default_folder_name(groups[0][0]) if len(groups) == 1 and not file_ids \
+            else self.folder
         files = [(f, n, name) for n, (name, fs) in enumerate(groups, 1) for f in fs]
+        if not files:
+            self._say("No videos found in those Drive links.", True)
+            return
         number = gdrive.start_number(save, [f for f, _n, _name in files])
         rows = []
         for f, n, name in files:

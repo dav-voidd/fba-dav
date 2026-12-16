@@ -787,11 +787,12 @@ let cs = null, lastRows = '', selected = new Set(), lastClicked = null, pvIndex 
 function countLinks(text) {
   const tt = (text.match(/https?:\/\/(?:www\.|vt\.|vm\.|m\.)?tiktok\.com\/[^\s]+/gi) || []).length;
   const dr = (text.match(/drive\.google\.com\/[^\s]*folders\/[\w-]+/gi) || []).length;
-  return { tt, dr };
+  const df = (text.match(/(?:drive|docs)\.google\.com\/(?:file\/d\/|open\?id=|uc\?[^\s]*id=)[\w-]{20,}/gi) || []).length;
+  return { tt, dr, df };
 }
 $('c-links').addEventListener('input', () => {
-  const { tt, dr } = countLinks($('c-links').value);
-  $('c-chips').innerHTML = (tt ? `<span>${tt} TikTok link${tt > 1 ? 's' : ''}</span>` : '') + (dr ? `<span>${dr} Drive folder${dr > 1 ? 's' : ''}</span>` : '');
+  const { tt, dr, df } = countLinks($('c-links').value);
+  $('c-chips').innerHTML = (tt ? `<span>${tt} TikTok link${tt > 1 ? 's' : ''}</span>` : '') + (dr ? `<span>${dr} Drive folder${dr > 1 ? 's' : ''}</span>` : '') + (df ? `<span>${df} Drive video${df > 1 ? 's' : ''}</span>` : '');
 });
 async function addLinks() {
   const text = $('c-links').value;
