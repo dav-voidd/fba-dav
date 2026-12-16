@@ -210,6 +210,11 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
 .paybox summary::before{content:"▸ "}.paybox details[open] summary::before{content:"▾ "}
 .paybox .pdr{display:grid;grid-template-columns:52px 1fr 1fr;gap:6px;padding:3px 0;font-family:var(--mono)}
 .paybox .pdr b.t{color:#C8102E;font-weight:600}.paybox .pdr b.o{color:#D97706;font-weight:600}
+.notice{display:flex;align-items:center;gap:14px;background:#22161A;color:#fff;border-radius:14px;padding:14px 16px}
+.notice[hidden]{display:none}
+.notice .ic{width:40px;height:40px;border-radius:10px;background:#3A2C31;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
+.notice .t{font-weight:600;font-size:14px}.notice .d{font-size:12px;color:#CDBFC4;margin-top:2px}
+.notice .btn:not(.primary){background:transparent;color:#fff;border-color:#6E5A61}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--text);color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
 .loading{color:var(--muted)}
@@ -246,6 +251,15 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
 </nav>
 
 <main id="view-today">
+  <div class="notice" id="oldnote" hidden role="status">
+    <div class="ic" aria-hidden="true">📦</div>
+    <div style="flex:1;min-width:0">
+      <div class="t" id="old-t">Your folders still have videos</div>
+      <div class="d" id="old-d"></div>
+    </div>
+    <button class="btn" id="old-later" style="height:36px">Not now</button>
+    <button class="btn primary" id="old-move" style="height:36px">Move all</button>
+  </div>
   <header class="top">
     <div><div class="sub" id="date">…</div><h1 id="batch">Today</h1></div>
     <div class="row" style="gap:8px">
@@ -545,6 +559,12 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
   <section class="card set">
     <div><h2>Shortcut</h2><div class="hint">Puts fba-dav on your Desktop and in the Start menu. To pin it: right-click the Desktop icon → Show more options → Pin to taskbar (or right-click the app on the taskbar while it's open → Pin to taskbar).</div></div>
     <div><button class="btn primary" id="s-shortcut" style="height:36px">Create desktop shortcut</button></div>
+  </section>
+
+  <section class="card set">
+    <div><h2>Old videos</h2><div class="hint">“Move all” puts each Page's videos in its “_old videos” folder. They're deleted for good 6 days after moving.</div></div>
+    <div class="hint" id="s-old">…</div>
+    <div><button class="btn" id="s-openold" style="height:34px">Open “_old videos”</button></div>
   </section>
 
   <section class="card set">
@@ -1230,6 +1250,10 @@ async function loadSettings() {
     row.querySelector('.open').onclick = () => api.open_folder(row.querySelector('.p').title);
     row.querySelector('.rm').onclick = async () => { if (confirm('Remove this Page from the app? (Nothing on Facebook changes.)')) { await api.p_remove_page(id); loadSettings(); refreshInfo(); } };
   });
+  api.old_status().then((o) => {
+    const lines = o.pages.map((p) => `${p.code}: ` + (p.kept.length ? p.kept.map((k) => `${k.videos} moved ${k.moved} (deleted ${k.deletes_on})`).join(' · ') : 'nothing waiting'));
+    $('s-old').textContent = lines.join('   |   ');
+  });
   $('s-gem').textContent = st.gemini ? `✓ Connected (key ${st.gemini_hint})` : '✕ No key yet — product scan needs one (free).';
   document.querySelectorAll('#s-quality button').forEach((b) => {
     b.classList.toggle('on', b.dataset.q === st.quality);
@@ -1250,6 +1274,7 @@ $('s-connect').onclick = async () => {
   toast(r.status); loadSettings(); refreshInfo();
 };
 $('s-guide').onclick = () => { api.open_url('https://developers.facebook.com/tools/explorer/'); alert('Tokens that don\'t expire, for all your Pages at once:\n1) Graph API Explorer → pick your app → User Token with pages_show_list, pages_read_engagement, pages_manage_posts, pages_manage_engagement → Generate Access Token.\n2) Click the blue (i) → Open in Access Token Tool → Extend Access Token → copy the long token.\n3) Paste it here and click Connect.'); };
+$('s-openold').onclick = async () => { if (!(await api.open_old())) toast('Nothing moved yet'); };
 $('s-shortcut').onclick = async () => { const r = await api.make_shortcut(); toast(r.msg); };
 $('s-keysave').onclick = async () => {
   const k = $('s-key').value.trim(); if (!k) return;
@@ -1340,6 +1365,34 @@ function renderWhoChip() {
   const p = (plist && plist.profiles.find((x) => x.id === profile.id)) || profile;
   $('whoav').style.background = p.color || '#C8102E'; $('whoav').innerHTML = avHtml(p); $('whoname').textContent = p.name;
 }
+async function checkOld() {
+  try {
+    const c = await api.old_cleanup();
+    if (c.deleted) toast(`Deleted ${c.deleted} old videos (moved 6+ days ago)`);
+    const st = await api.old_status();
+    let skip = '';
+    try { skip = localStorage.getItem('fba-old-later') || ''; } catch (e) { /* no storage: ask every time */ }
+    const today = new Date().toISOString().slice(0, 10);
+    const show = st.total > 0 && skip !== `${profile ? profile.id : ''}|${today}`;
+    $('oldnote').hidden = !show;
+    if (!show) return;
+    $('old-t').textContent = `Your folders still have ${st.total} video${st.total > 1 ? 's' : ''}: ` +
+      st.pages.filter((p) => p.videos).map((p) => `${p.code} ${p.videos}`).join(' · ');
+    $('old-d').textContent = `Move them to “_old videos” to start fresh. They're deleted for good ${st.days} days after moving.`;
+  } catch (e) { api.log('old videos: ' + e); }
+}
+$('old-later').onclick = () => {
+  try { localStorage.setItem('fba-old-later', `${profile ? profile.id : ''}|${new Date().toISOString().slice(0, 10)}`); } catch (e) { /* fine */ }
+  $('oldnote').hidden = true;
+};
+$('old-move').onclick = async () => {
+  $('old-move').disabled = true;
+  const r = await api.old_move();
+  $('old-move').disabled = false;
+  toast(r.msg);
+  if (r.ok) { $('oldnote').hidden = true; cs = null; lastRows = ''; loadToday(); }
+};
+
 let entered = false;
 async function enterApp() {
   renderWhoChip();
@@ -1347,6 +1400,7 @@ async function enterApp() {
   week = null; cs = null; ps = null; lastRows = ''; pLastKey = ''; selected.clear(); pvIndex = null;
   go('today');
   loadWeek(0);
+  checkOld();
   if (!entered) { entered = true; stickers(); checkUpdate(); }
 }
 

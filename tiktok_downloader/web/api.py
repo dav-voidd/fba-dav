@@ -94,6 +94,63 @@ class Api:
         self.poster = Poster(self.engine)
         return {"ok": True, "profile": profile, "info": self.info()}
 
+    # ------------------------------------------------------------ old videos
+
+    def _page_folders(self) -> list[tuple[dict, Path]]:
+        s = self.settings = Settings.load()
+        out, seen = [], set()
+        for p in _ordered(s.fb_pages):
+            folder = (p.get("folder") or "").strip()
+            if folder and Path(folder).is_dir() and folder.lower() not in seen:
+                seen.add(folder.lower())
+                out.append((p, Path(folder)))
+        return out
+
+    def old_cleanup(self) -> dict:
+        """On login: delete what was moved to _old videos 6+ days ago."""
+        from ..products import old_videos
+        deleted = 0
+        for _page, folder in self._page_folders():
+            try:
+                deleted += old_videos.clean(folder)
+            except Exception as exc:
+                self.log(f"old videos clean: {exc}")
+        return {"deleted": deleted}
+
+    def old_status(self) -> dict:
+        """For the banner: how many videos sit in each Page's folder right now."""
+        from ..products import old_videos
+        pages = [{"id": p["id"], "code": p.get("code") or p["name"], "name": p["name"], "folder": str(f),
+                  "videos": len(old_videos.videos_in(f)), "kept": old_videos.kept(f)} for p, f in self._page_folders()]
+        return {"pages": pages, "total": sum(p["videos"] for p in pages), "days": old_videos.KEEP_DAYS}
+
+    def old_move(self) -> dict:
+        from ..products import old_videos
+        if self.engine.downloader.is_running or self.engine.scanner.is_running or self.engine.drive_running \
+                or self.poster.running:
+            return {"ok": False, "msg": "Wait for the download, scan or posting to finish first."}
+        moved, parts = 0, []
+        for page, folder in self._page_folders():
+            try:
+                n = old_videos.move_all(folder)
+            except Exception as exc:
+                self.log(f"old videos move: {exc}")
+                return {"ok": False, "msg": f"Couldn't move {page.get('code') or page['name']}'s videos: {exc}"}
+            if n:
+                moved += n
+                parts.append(f"{page.get('code') or page['name']} {n}")
+        self.engine.clear()
+        return {"ok": True, "msg": f"Moved {moved} videos ({', '.join(parts)}) to “_old videos”. "
+                                   f"They're deleted for good in {old_videos.KEEP_DAYS} days." if moved
+                else "No videos to move."}
+
+    def open_old(self) -> bool:
+        from ..products import old_videos
+        for _page, folder in self._page_folders():
+            if (folder / old_videos.OLD).is_dir():
+                return self.open_path(str(folder / old_videos.OLD))
+        return False
+
     def add_profile(self, name: str, copy_current: bool) -> dict:
         from . import profiles
         current = getattr(self, "profile", None)
