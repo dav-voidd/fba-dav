@@ -150,7 +150,7 @@ class GeminiClient:
         self._wait_active(video, info.get("state"))
         return video
 
-    def _wait_active(self, video: UploadedVideo, state: str | None, limit: float = 180) -> None:
+    def _wait_active(self, video: UploadedVideo, state: str | None, limit: float = 300) -> None:
         deadline = time.monotonic() + limit
         while state != "ACTIVE":
             if state == "FAILED":

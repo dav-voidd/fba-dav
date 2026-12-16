@@ -22,7 +22,7 @@ from ..products.shopee import search_url
 from ..products.subid import assign_subids, date_prefix
 
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
-STAGE_TEXT = {"uploading": "Uploading to Gemini…", "uploaded": "Uploaded · waiting for Gemini",
+STAGE_TEXT = {"retry": "Gemini busy · retrying in a minute", "uploading": "Uploading to Gemini…", "uploaded": "Uploaded · waiting for Gemini",
               "analyzing": "Gemini is watching…"}
 
 
@@ -55,6 +55,7 @@ class Engine:
         self.items: list[QueueItem] = []
         self._next = 1
         self._lock = threading.RLock()
+        self._auto_retries: dict[int, int] = {}
         self.downloader = Downloader(_DownloadListener(self))
         self.scanner = Scanner(_ScanListener(self))
         self.status, self.status_error = "Paste TikTok links or Google Drive folder links.", False
@@ -308,6 +309,17 @@ class Engine:
         done = [i for i in self.items if i.status is Status.DONE]
         scanned = sum(1 for i in done if i.product)
         failed = sum(1 for i in done if i.scan_error)
+        retry = [i for i in done if i.scan_error and not i.product and i.scan_error != NO_INTERNET
+                 and "API key" not in i.scan_error and self._auto_retries.get(id(i), 0) < 2]
+        if retry and self.settings.auto_scan:
+            # Google busy/slow is usually over in a minute: try those again by themselves (twice at most).
+            for item in retry:
+                self._auto_retries[id(item)] = self._auto_retries.get(id(item), 0) + 1
+                item.scan_stage = "retry"
+            self.scan_status = ""
+            self._say(f"Google's Gemini is busy. Retrying {len(retry)} failed scan(s) in 60s…", False)
+            threading.Timer(60, lambda: self.scan(items=retry)).start()
+            return
         if not self.downloader.is_running:
             self._say(f"Sub IDs ready: {scanned} of {len(done)}" + (f", {failed} failed" if failed else ""),
                       bool(failed and not scanned))
