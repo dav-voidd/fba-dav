@@ -7,6 +7,7 @@ import base64
 import subprocess
 import sys
 import threading
+from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -87,19 +88,23 @@ class Engine:
     def add(self, text: str) -> dict:
         """TikTok links go in the list right away; Drive folder links are read in the background."""
         self.reload_settings()
-        links = extract_links(text)
-        known = {i.url for i in self.items}
+        links = extract_links(text, keep_repeats=True)   # a link twice in the list = 2 rows, so 2 videos
+        known = Counter(i.url for i in self.items)
         added = 0
         with self._lock:
             for item in self.items:                   # pasting a failed link again = try it again
                 if item.url in links and item.status is Status.FAILED:
                     item.reset()
                     added += 1
-            for url in links:
-                if url not in known:
+            seen: Counter = Counter()
+            for url in links:                             # in the list's order; pasting it again adds nothing
+                seen[url] += 1
+                if seen[url] > known[url]:
                     self.items.append(QueueItem(index=self._next, url=url))
                     self._next += 1
                     added += 1
+            if len(links) != len(set(links)):
+                links = list(dict.fromkeys(links))
         drive = gdrive.folder_links(text)
         files = gdrive.file_ids(text)
         if drive or files:
