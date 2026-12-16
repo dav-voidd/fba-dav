@@ -30,6 +30,9 @@ GUIDE = ("Tokens that don't expire, for all your Pages at once: 1) Graph API Exp
          "Extend Access Token → copy the new long token. 3) Paste it here and click Connect.")
 
 
+MIN_GAP = 60   # seconds between Reels at the least: about the pace the Pages have always posted at
+
+
 @dataclass
 class Job:
     video: Path
@@ -400,6 +403,7 @@ class Poster:
                 if job.page_id and job.page_id != posting_page:
                     posting_page = job.page_id
                     self._say(f"Now posting {excel.code_of(job.sub_id) or ''} rows to {job.page_name}…", "run")
+                began = time.monotonic()
                 job.state, job.text, job.text_cls = "working", "Starting…", "run"
                 stage = (lambda st, j=job: (setattr(j, "text", st), setattr(j, "text_cls", "run")))
                 try:
@@ -423,9 +427,11 @@ class Poster:
                 done = sum(1 for j in self.jobs if j.state == "done")
                 self._say(f"Posted {done} of {len(self.jobs)}.")
                 if n < len(todo) - 1 and not self._stop.is_set():
-                    self._say(f"Posted {done} of {len(self.jobs)}. Waiting {delay}s before the next post "
+                    # Never faster than the Pages' usual pace: at least MIN_GAP from one Reel's start to the next.
+                    wait = max(delay, MIN_GAP - (time.monotonic() - began))
+                    self._say(f"Posted {done} of {len(self.jobs)}. Next Reel in {int(wait)}s "
                               "(keeps your Page safe from spam limits)…")
-                    self._stop.wait(delay)
+                    self._stop.wait(wait)
             self._say("Waiting for Facebook to finish the last Reel(s) and comment the links…", "run")
             for future in followups:
                 future.exception()
