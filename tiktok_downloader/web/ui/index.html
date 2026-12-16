@@ -201,6 +201,15 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
 .pd2{display:grid;grid-template-columns:64px 1fr 150px 40px;gap:12px;align-items:center;font-size:13px}
 .pd2 .l{font-family:var(--mono);font-size:12px}.pd2 .n{text-align:right;font-weight:700}
 .pd2 .k{font-size:12px;color:var(--muted);text-align:right;white-space:nowrap}.pd2 .k b.t{color:#C8102E}.pd2 .k b.o{color:#D97706}
+.paybox{gap:8px}
+.paybox .pb{display:grid;grid-template-columns:10px 1fr auto;gap:8px;align-items:center;font-size:13px}
+.paybox .dot{width:9px;height:9px;border-radius:3px}.paybox .dot.t,.pbar .t{background:#C8102E}.paybox .dot.o,.pbar .o{background:#D97706}
+.paybox .k{color:var(--muted)}.paybox .m{font-family:var(--mono);font-size:12px;white-space:nowrap}
+.pbar{display:flex;height:6px;border-radius:3px;overflow:hidden;background:var(--soft)}.pbar i{display:block;height:6px}
+.paybox details{font-size:12px;color:var(--muted)}.paybox summary{cursor:pointer;color:var(--red-text);font-weight:600;list-style:none}
+.paybox summary::before{content:"▸ "}.paybox details[open] summary::before{content:"▾ "}
+.paybox .pdr{display:grid;grid-template-columns:52px 1fr 1fr;gap:6px;padding:3px 0;font-family:var(--mono)}
+.paybox .pdr b.t{color:#C8102E;font-weight:600}.paybox .pdr b.o{color:#D97706;font-weight:600}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--text);color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
 .loading{color:var(--muted)}
@@ -281,29 +290,15 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
     </div>
   </header>
   <div class="grid3">
-    <section class="card kind tt">
-      <div class="kh"><span class="dot"></span><span class="lbl">TIKTOK DOWNLOADS</span><span class="rate" id="r-rate1">₱30 each</span></div>
-      <div class="v" id="r-tt">…</div>
-      <div class="sum" id="r-tt-sum"></div>
-      <div class="s">Saved by the app's TikTok downloader</div>
-    </section>
-    <section class="card kind ot">
-      <div class="kh"><span class="dot"></span><span class="lbl">PRELOADED + GDRIVE</span><span class="rate" id="r-rate2">₱20 each</span></div>
-      <div class="v" id="r-ot">…</div>
-      <div class="sum" id="r-ot-sum"></div>
-      <div class="s">Google Drive, videos already in the folder, or posted by hand</div>
-    </section>
-    <section class="card stat red"><div class="lbl">WEEKLY PAY</div><div class="v" id="r-pay">…</div><div class="s" id="r-posts"></div>
-      <button class="linkbtn" id="r-change" style="color:#fff;text-decoration:underline;margin-top:6px">change rates</button></section>
+    <section class="card stat"><div class="lbl">POSTS THIS WEEK</div><div class="v" id="r-total">…</div><div class="s" id="r-split"></div></section>
+    <section class="card stat"><div class="lbl">RATE</div><div class="v" id="r-rate">…</div><button class="linkbtn" id="r-change">per post · change</button></section>
+    <section class="card stat red"><div class="lbl">WEEKLY PAY</div><div class="v" id="r-pay">…</div><div class="s" id="r-posts"></div></section>
   </div>
   <div class="row" style="align-items:flex-start">
     <section class="card perday">
       <div class="row" style="justify-content:space-between;align-items:center">
         <div style="font-weight:600">Per day</div>
-        <div class="row" style="gap:8px;align-items:center">
-          <div class="seg2" id="r-by"><button data-by="source" class="on">By kind</button><button data-by="page">By Page</button></div>
-          <button class="btn" id="copysum" style="height:34px">Copy summary</button>
-        </div>
+        <button class="btn" id="copysum" style="height:34px">Copy summary</button>
       </div>
       <div id="perday" style="display:flex;flex-direction:column;gap:9px"></div>
       <div class="legend" id="legend"></div>
@@ -313,6 +308,13 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
         <div class="ttl">Ads sheet &amp; post IDs</div>
         <div class="tx">Copy the ads-sheet rows and post IDs from the list you posted, in Post to Pages.</div>
         <button class="btn primary" data-go="post">Open Post to Pages</button>
+      </section>
+      <section class="card toolcard paybox" aria-label="Pay breakdown">
+        <div class="ttl">Pay breakdown</div>
+        <div class="pb"><span class="dot t"></span><span class="k">TikTok downloads</span><span class="m" id="pb-tt">…</span></div>
+        <div class="pb"><span class="dot o"></span><span class="k">Preloaded + GDrive</span><span class="m" id="pb-ot">…</span></div>
+        <div class="pbar"><i class="t" id="pb-bar-t"></i><i class="o" id="pb-bar-o"></i></div>
+        <details id="pb-more"><summary>Per day</summary><div id="pb-days"></div></details>
       </section>
       <section class="card toolcard">
         <div class="ttl">Also here</div>
@@ -715,7 +717,7 @@ async function loadToday() {
 async function loadWeek(offset) {
   weekOffset = Math.min(0, offset);
   $('source').textContent = 'Counting posts on Facebook…';
-  ['r-tt', 'r-ot', 'r-pay'].forEach((id) => $(id).textContent = '…');
+  ['r-total', 'r-pay'].forEach((id) => $(id).textContent = '…');
   const w = await api.week(weekOffset);
   if (w.offset !== weekOffset) return;            // an older answer
   week = w;
@@ -729,34 +731,25 @@ function renderStrip(w) {
   $('weekposts').textContent = `${w.total} posts`;
 }
 
-let rBy = 'source';
 function renderReport(w) {
   $('source').textContent = `Counted from ${w.source}`;
   $('range').textContent = w.range;
   $('next').disabled = w.offset >= 0;
-  $('r-rate1').textContent = `₱${w.rate} each`; $('r-rate2').textContent = `₱${w.rate_other} each`;
-  $('r-tt').textContent = w.tiktok; $('r-ot').textContent = w.other;
-  $('r-tt-sum').textContent = `${w.tiktok} × ₱${w.rate} = ₱${(w.tiktok * w.rate).toLocaleString()}`;
-  $('r-ot-sum').textContent = `${w.other} × ₱${w.rate_other} = ₱${(w.other * w.rate_other).toLocaleString()}`;
+  $('r-total').textContent = w.total;
+  $('r-split').textContent = w.per_page.map((p) => `${p.code} ${p.n}`).join(' · ');
+  $('r-rate').innerHTML = `₱${w.rate}<span style="font-size:20px;color:var(--muted);font-weight:600"> / ₱${w.rate_other}</span>`;
   $('r-pay').textContent = `₱${w.pay.toLocaleString()}`;
-  $('r-posts').textContent = `${w.total} posts · ` + w.per_page.map((p) => `${p.code} ${p.n}`).join(' · ');
+  $('r-posts').textContent = `${w.total} posts`;
   const top = Math.max(1, ...w.days.map((d) => d.total));
-  if (rBy === 'source') {
-    $('perday').innerHTML = w.days.map((d) => `<div class="pd2"><span class="l">${d.label}</span>
-      <div class="stack">${d.tiktok ? `<i style="width:${d.tiktok / top * 100}%;background:#C8102E" title="TikTok ${d.tiktok}"></i>` : ''}${d.other ? `<i style="width:${d.other / top * 100}%;background:#D97706" title="Preloaded + GDrive ${d.other}"></i>` : ''}</div>
-      <span class="k">${d.future ? '' : `<b class="t">${d.tiktok}</b> TikTok · <b class="o">${d.other}</b> other`}</span>
-      <span class="n">${d.future ? '–' : d.total}</span></div>`).join('');
-    $('legend').innerHTML = `<span style="--c:#C8102E">TikTok download · ₱${w.rate}</span><span style="--c:#D97706">Preloaded + GDrive · ₱${w.rate_other}</span>`;
-  } else {
-    $('perday').innerHTML = w.days.map((d) => `<div class="pd2"><span class="l">${d.label}</span><div class="stack">${d.parts.map((p, i) => p.n ? `<i style="width:${p.n / top * 100}%;background:${colorOf(p.code, i)}"></i>` : '').join('')}</div>
-      <span class="k">${d.future ? '' : d.parts.map((p) => `${esc(p.code)} ${p.n}`).join(' · ')}</span><span class="n">${d.future ? '–' : d.total}</span></div>`).join('');
-    $('legend').innerHTML = w.per_page.map((p, i) => `<span style="--c:${colorOf(p.code, i)}">${esc(p.code)}</span>`).join('');
-  }
+  $('perday').innerHTML = w.days.map((d) => `<div class="pd"><span class="l">${d.label}</span><div class="stack">${d.parts.map((p, i) => p.n ? `<i style="width:${p.n / top * 100}%;background:${colorOf(p.code, i)}"></i>` : '').join('')}</div><span class="n">${d.future ? '–' : d.total}</span></div>`).join('');
+  $('legend').innerHTML = w.per_page.map((p, i) => `<span style="--c:${colorOf(p.code, i)}">${esc(p.code)}</span>`).join('');
+  // compact pay breakdown (right column)
+  $('pb-tt').textContent = `${w.tiktok} × ₱${w.rate} = ₱${(w.tiktok * w.rate).toLocaleString()}`;
+  $('pb-ot').textContent = `${w.other} × ₱${w.rate_other} = ₱${(w.other * w.rate_other).toLocaleString()}`;
+  $('pb-bar-t').style.width = `${w.total ? w.tiktok / w.total * 100 : 0}%`;
+  $('pb-bar-o').style.width = `${w.total ? w.other / w.total * 100 : 0}%`;
+  $('pb-days').innerHTML = w.days.filter((d) => !d.future).map((d) => `<div class="pdr"><span>${d.label}</span><span><b class="t">${d.tiktok}</b> TikTok</span><span><b class="o">${d.other}</b> other</span></div>`).join('');
 }
-document.querySelectorAll('#r-by button').forEach((b) => b.onclick = () => {
-  rBy = b.dataset.by; document.querySelectorAll('#r-by button').forEach((x) => x.classList.toggle('on', x === b));
-  if (week) renderReport(week);
-});
 
 $('prev').onclick = () => loadWeek(weekOffset - 1);
 $('next').onclick = () => loadWeek(weekOffset + 1);
