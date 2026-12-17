@@ -458,6 +458,7 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
       <div class="menu-pop" id="p-menu" hidden>
         <button data-act="ids">Copy post IDs only</button>
         <button data-act="fix">Fix missing post IDs</button>
+        <button data-act="vnames">Use video names in captions</button>
         <hr>
         <button data-act="update">Update links on posted Reels</button>
         <button data-act="delete">Delete a wrong batch…</button>
@@ -1112,6 +1113,7 @@ $('p-menu').addEventListener('click', async (e) => {
   const act = b.dataset.act;
   if (act === 'ids') { ps = await api.p_ids(); renderPost(); if (ps.copied) toast(`Copied ${ps.copied} post IDs`); }
   if (act === 'fix') { ps = await api.p_fix_ids(); renderPost(); pollPost(false); }
+  if (act === 'vnames') { ps = await api.p_video_names(); pLastKey = ''; renderPost(true); }
   if (act === 'update') {
     let plan = await api.p_update_plan('');
     if (plan.need_day) { const day = prompt('Which day were they posted? (YYYY-MM-DD)', new Date().toISOString().slice(0, 10)); if (!day) return; plan = await api.p_update_plan(day); }

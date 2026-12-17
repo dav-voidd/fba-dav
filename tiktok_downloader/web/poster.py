@@ -20,7 +20,8 @@ from pathlib import Path
 
 from ..config import Settings
 from ..errors import log_line
-from ..products import excel, facebook
+from ..models import QueueItem, Status
+from ..products import excel, facebook, scan_memory
 from ..products.gemini import nice_names
 from ..products.subid import caption_name, slug_from_subid, split_known, split_words
 
@@ -79,6 +80,28 @@ class Poster:
 
     def _active(self) -> dict | None:
         return next((p for p in self.settings.fb_pages if p["id"] == self.settings.fb_page_id), None)
+
+    def video_names(self) -> dict:
+        """Captions name the product each VIDEO shows (its own saved scan), not the Excel row's sub ID. For a file
+        whose sub IDs were made in the wrong order while the links follow the videos. Links and sub IDs stay as
+        converted."""
+        if self.running:
+            return self.state()
+        fixed = 0
+        for job in self.jobs:
+            if job.state == "done":
+                continue
+            item = QueueItem(index=0, url="", status=Status.DONE, saved_path=str(job.video))
+            if scan_memory.restore(item) and item.product.short_name:
+                name = item.product.short_name.title()
+                if name != job.product:
+                    job.product = name
+                    job.caption = facebook.caption(self.template, job.link, name)
+                    fixed += 1
+        self._refresh_ready()
+        self._say(f"Captions now use each video's own product name ({fixed} changed). Links and sub IDs are "
+                  "unchanged. Check a few captions, then Start posting.", "ok")
+        return self.state()
 
     def _names(self) -> tuple[dict[str, str], dict[str, str]]:
         by_file, by_slug = {}, {}

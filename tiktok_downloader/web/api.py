@@ -436,6 +436,9 @@ class Api:
     def p_stop(self) -> dict:
         return self.poster.stop()
 
+    def p_video_names(self) -> dict:
+        return self.poster.video_names()
+
     def p_fix_ids(self) -> dict:
         return self.poster.fix_post_ids()
 
