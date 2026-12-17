@@ -334,6 +334,8 @@ class Engine:
 
     def _all_finished(self, succeeded: int, failed: int) -> None:
         self._go = self._reading          # Drive folders still being read: they start when they're read
+        if not self.drive_running:
+            self._folder_first()          # videos that finished late go back to their number's place
         self._say(f"Done. {succeeded} saved" + (f", {failed} failed. Press Retry failed." if failed else "."),
                   bool(failed))
         if self.settings.auto_scan and succeeded:
