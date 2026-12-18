@@ -355,6 +355,14 @@ class Api:
                 "months": [{"label": dt.date.fromisoformat(k + "-01").strftime("%B %Y"), "posts": c[0] + c[1],
                             "pay": pay(c)} for k, c in sorted(months.items())]}
 
+    def money_hidden(self, hidden=None) -> bool:
+        """The eye button on Report & pay. None = just read it."""
+        s = self.settings = Settings.load()
+        if hidden is not None:
+            s.hide_money = bool(hidden)
+            s.save()
+        return bool(getattr(s, "hide_money", False))
+
     def set_rate(self, rate: int, other=None) -> int:
         s = self.settings = Settings.load()
         s.pay_rate = max(0, int(rate))

@@ -38,6 +38,7 @@ class Settings:
     fb_delay: int = 30         # seconds between posts
     ad_account: str = "ad account 4"   # first column of the ads sheet
     pay_rate: int = 30         # pesos per post made from a TikTok download, for the weekly summary
+    hide_money: bool = False   # Report & pay: the eye button hides the amounts
     pay_rate_other: int = 20   # pesos per post of a preloaded / Google Drive video
     fb_pages: list = field(default_factory=list)  # saved Pages: {"id", "name", "token"} (tokens encrypted)
 

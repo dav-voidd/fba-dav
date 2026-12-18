@@ -77,6 +77,10 @@ h1{margin:4px 0 0;font-size:30px;font-weight:700}
 .money{text-align:right}.money .m{font-weight:700;font-size:22px}.money .s{font-size:12px;color:var(--muted)}
 /* report */
 .stat{padding:18px 20px}.stat .v{font-size:34px;font-weight:700;margin-top:6px}.stat .s{font-size:13px;color:var(--muted)}
+.vrow{display:flex;align-items:center;gap:10px;margin-top:6px}.vrow .v{margin-top:0;font-variant-numeric:tabular-nums}
+.eye{width:32px;height:32px;border-radius:9px;border:0;background:rgba(255,255,255,.16);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
+.eye:hover{background:rgba(255,255,255,.26)}
+.eye svg{width:18px;height:18px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .stat.red{background:var(--red);border-color:var(--red);color:#fff}.stat.red .lbl,.stat.red .s{color:var(--soft2)}
 .linkbtn{border:0;background:none;color:var(--red-text);font-size:13px;padding:0}
 .perday{padding:16px 20px;display:flex;flex-direction:column;gap:9px;flex:1;min-width:0}
@@ -336,7 +340,7 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
   </header>
   <div id="r-all" hidden style="display:flex;flex-direction:column;gap:16px">
     <div class="grid3">
-      <section class="card stat red"><div class="lbl">Total earned</div><div class="v" id="o-pay">…</div><div class="s" id="o-since"></div></section>
+      <section class="card stat red"><div class="lbl">Total earned</div><div class="vrow"><div class="v money" id="o-pay">…</div><button class="eye" aria-label="Hide or show the amounts"></button></div><div class="s" id="o-since"></div></section>
       <section class="card stat"><div class="lbl">Reels posted</div><div class="v" id="o-posts">…</div><div class="s" id="o-split"></div></section>
       <section class="card stat"><div class="lbl">Average week</div><div class="v" id="o-avg">…</div><div class="s" id="o-best"></div></section>
     </div>
@@ -357,7 +361,7 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
   <div class="grid3">
     <section class="card stat"><div class="lbl">Posts this week</div><div class="v" id="r-total">…</div><div class="s" id="r-split"></div></section>
     <section class="card stat"><div class="lbl">Rate</div><div class="v" id="r-rate">…</div><button class="linkbtn" id="r-change">per post · change</button></section>
-    <section class="card stat red"><div class="lbl">Weekly pay</div><div class="v" id="r-pay">…</div><div class="s" id="r-posts"></div></section>
+    <section class="card stat red"><div class="lbl">Weekly pay</div><div class="vrow"><div class="v money" id="r-pay">…</div><button class="eye" aria-label="Hide or show the amounts"></button></div><div class="s" id="r-posts"></div></section>
   </div>
   <div class="row" style="align-items:flex-start">
     <section class="card perday">
@@ -699,6 +703,7 @@ function go(where) {
     document.querySelectorAll('.menu button').forEach((b) => b.classList.toggle('on', b.dataset.go === where));
     document.querySelector('.setbtn').classList.toggle('on', where === 'settings');
     if (where === 'today') loadToday();
+    if (where === 'report') loadMoneyHidden();
     if (where === 'report' && !week) loadWeek(0);
     return;
   }
@@ -811,7 +816,7 @@ function renderReport(w) {
   $('r-total').textContent = w.total;
   $('r-split').textContent = w.per_page.map((p) => `${p.code} ${p.n}`).join(' · ');
   $('r-rate').innerHTML = `₱${w.rate}<span style="font-size:20px;color:var(--muted);font-weight:600"> / ₱${w.rate_other}</span>`;
-  $('r-pay').textContent = `₱${w.pay.toLocaleString()}`;
+  setMoney('r-pay', `₱${w.pay.toLocaleString()}`);
   $('r-posts').textContent = `${w.total} posts`;
   const top = Math.max(1, ...w.days.map((d) => d.total));
   $('perday').innerHTML = w.days.map((d) => `<div class="pd"><span class="l">${d.label}</span><div class="stack">${d.parts.map((p, i) => p.n ? `<i style="width:${p.n / top * 100}%;background:${colorOf(p.code, i)}"></i>` : '').join('')}</div><span class="n">${d.future ? '–' : d.total}</span></div>`).join('');
@@ -823,6 +828,23 @@ function renderReport(w) {
   $('pb-bar-o').style.width = `${w.total ? w.other / w.total * 100 : 0}%`;
 }
 
+var moneyHidden = false;
+const EYE_OPEN = '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>', EYE_SHUT = '<svg viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.9 10.9 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.2M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.8 9.8 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+function masked(t) {                 // ₱33,910 -> ₱3•,•••  (first digit stays, the rest become centered dots)
+  let first = true;
+  return t.replace(/\d/g, (d) => { if (first) { first = false; return d; } return '•'; });
+}
+function setMoney(id, text) { $(id).dataset.amount = text; $(id).textContent = moneyHidden ? masked(text) : text; }
+function showMoney() {
+  document.querySelectorAll('.money').forEach((el) => { if (el.dataset.amount) el.textContent = moneyHidden ? masked(el.dataset.amount) : el.dataset.amount; });
+  document.querySelectorAll('.eye').forEach((b) => { b.innerHTML = moneyHidden ? EYE_SHUT : EYE_OPEN; b.title = moneyHidden ? 'Show the amounts' : 'Hide the amounts'; });
+}
+document.querySelectorAll('.eye').forEach((b) => b.onclick = async () => {
+  moneyHidden = !moneyHidden; showMoney();
+  try { await api.money_hidden(moneyHidden); } catch (e) {}
+});
+showMoney();
+async function loadMoneyHidden() { try { moneyHidden = !!(await api.money_hidden(null)); showMoney(); } catch (e) {} }
 const peso = (n) => '₱' + Number(n || 0).toLocaleString('en-PH');
 var rMode = 'week';
 document.querySelectorAll('#r-mode button').forEach((b) => b.onclick = () => setReportMode(b.dataset.m));
@@ -893,7 +915,7 @@ async function loadOverall() {
   $('source').textContent = 'Everything you posted with fba-dav';
   const o = await api.overall();
   if (!o) return;
-  $('o-pay').textContent = peso(o.pay);
+  setMoney('o-pay', peso(o.pay));
   $('o-since').textContent = o.since ? `since the week of ${new Date(o.since + 'T00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : 'nothing posted yet';
   $('o-posts').textContent = o.posts.toLocaleString();
   $('o-split').textContent = `${o.tiktok} TikTok · ${o.other} preloaded + GDrive`;
@@ -1567,6 +1589,7 @@ async function enterApp() {
 /* ---------------- start */
 async function start() {
   api = window.pywebview.api;
+  loadMoneyHidden();
   info = await api.info();
   $('logo').src = info.logo; $('ver').textContent = `v${info.version}`;
   await showWho();               // "Who's logging in?" first, every time the app opens
