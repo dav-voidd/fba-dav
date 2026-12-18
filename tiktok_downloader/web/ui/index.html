@@ -202,6 +202,18 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
 .pd2 .l{font-family:var(--mono);font-size:12px}.pd2 .n{text-align:right;font-weight:700}
 .pd2 .k{font-size:12px;color:var(--muted);text-align:right;white-space:nowrap}.pd2 .k b.t{color:#C8102E}.pd2 .k b.o{color:#D97706}
 .paybox{gap:8px}
+.ov-chart{padding:18px 20px;display:flex;flex-direction:column;gap:14px}
+.ov-bars{display:flex;align-items:flex-end;gap:14px;height:240px;padding-top:22px;border-bottom:1px solid var(--line)}
+.ov-col{flex:1;min-width:34px;max-width:150px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;position:relative}
+.ov-col .amt{font-family:var(--mono);font-size:12px;font-weight:600;margin-bottom:5px;white-space:nowrap}
+.ov-col .stack{width:100%;display:flex;flex-direction:column-reverse;border-radius:7px 7px 0 0;overflow:hidden;min-height:2px}
+.ov-col .stack i{display:block}.ov-col .stack .t{background:#C8102E}.ov-col .stack .o{background:#D97706}
+.ov-col.now .stack{opacity:.55}.ov-col.best .amt{color:var(--red-text)}
+.ov-labels{display:flex;gap:14px}.ov-labels span{flex:1;min-width:34px;max-width:150px;text-align:center;font-size:12px;color:var(--muted)}
+.ov-list{padding:16px 20px;display:flex;flex-direction:column;gap:10px;flex:1;min-width:0}
+.ov-list .r{display:grid;grid-template-columns:1fr auto auto;gap:16px;font-size:14px;align-items:center}
+.ov-list .r .n{color:var(--muted);font-size:13px}.ov-list .r b{font-family:var(--mono);font-weight:600}
+.ov-note{font-size:12px;color:var(--muted)}
 .paybox .pb{display:grid;grid-template-columns:10px 1fr auto;gap:8px;align-items:center;font-size:13px}
 .paybox .dot{width:9px;height:9px;border-radius:3px}.paybox .dot.t,.pbar .t{background:#C8102E}.paybox .dot.o,.pbar .o{background:#D97706}
 .paybox .k{color:var(--muted)}.paybox .m{font-family:var(--mono);font-size:12px;white-space:nowrap}
@@ -296,13 +308,37 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
 <main id="view-report" hidden>
   <header class="top">
     <div><div class="sub" id="source">Counted live from Facebook</div><h1>Report & pay</h1></div>
-    <div class="arrows">
+    <div class="row" style="align-items:center;gap:14px">
+    <div class="seg2" id="r-mode"><button data-m="week" class="on">This week</button><button data-m="all">Overall</button></div>
+    <div class="arrows" id="r-arrows">
       <button class="btn" id="prev" aria-label="Previous week">‹</button>
       <div style="font-weight:600;min-width:200px;text-align:center" id="range">…</div>
       <button class="btn" id="next" aria-label="Next week">›</button>
       <button class="btn" id="recount" aria-label="Count again">↻</button>
     </div>
+    </div>
   </header>
+  <div id="r-all" hidden style="display:flex;flex-direction:column;gap:16px">
+    <div class="grid3">
+      <section class="card stat red"><div class="lbl">Total earned</div><div class="v" id="o-pay">…</div><div class="s" id="o-since"></div></section>
+      <section class="card stat"><div class="lbl">Reels posted</div><div class="v" id="o-posts">…</div><div class="s" id="o-split"></div></section>
+      <section class="card stat"><div class="lbl">Average week</div><div class="v" id="o-avg">…</div><div class="s" id="o-best"></div></section>
+    </div>
+    <section class="card ov-chart">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <div style="font-weight:600">Pay per week</div>
+        <div class="legend"><span style="--c:#C8102E">TikTok downloads</span><span style="--c:#D97706">Preloaded + GDrive</span></div>
+      </div>
+      <div class="ov-bars" id="o-bars"></div>
+      <div class="ov-labels" id="o-labels"></div>
+    </section>
+    <div class="row" style="align-items:stretch">
+      <section class="card ov-list"><div style="font-weight:600">By Page</div><div id="o-pages"></div></section>
+      <section class="card ov-list"><div style="font-weight:600">By month</div><div id="o-months"></div></section>
+    </div>
+    <div class="ov-note" id="o-note"></div>
+  </div>
+  <div id="r-week" style="display:flex;flex-direction:column;gap:16px">
   <div class="grid3">
     <section class="card stat"><div class="lbl">Posts this week</div><div class="v" id="r-total">…</div><div class="s" id="r-split"></div></section>
     <section class="card stat"><div class="lbl">Rate</div><div class="v" id="r-rate">…</div><button class="linkbtn" id="r-change">per post · change</button></section>
@@ -336,6 +372,7 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
         <button class="btn" data-go="check">Check posts</button>
       </section>
     </div>
+  </div>
   </div>
 </main>
 
@@ -737,7 +774,7 @@ async function loadToday() {
 /* ---------------- week (Today strip + Report) */
 async function loadWeek(offset) {
   weekOffset = Math.min(0, offset);
-  $('source').textContent = 'Counting posts on Facebook…';
+  if (rMode === 'week') $('source').textContent = 'Counting posts on Facebook…';
   ['r-total', 'r-pay'].forEach((id) => $(id).textContent = '…');
   const w = await api.week(weekOffset);
   if (w.offset !== weekOffset) return;            // an older answer
@@ -753,7 +790,7 @@ function renderStrip(w) {
 }
 
 function renderReport(w) {
-  $('source').textContent = `Counted from ${w.source}`;
+  if (rMode === 'week') $('source').textContent = `Counted from ${w.source}`;
   $('range').textContent = w.range;
   $('next').disabled = w.offset >= 0;
   $('r-total').textContent = w.total;
@@ -771,6 +808,41 @@ function renderReport(w) {
   $('pb-bar-o').style.width = `${w.total ? w.other / w.total * 100 : 0}%`;
 }
 
+const peso = (n) => '₱' + Number(n || 0).toLocaleString('en-PH');
+var rMode = 'week';
+document.querySelectorAll('#r-mode button').forEach((b) => b.onclick = () => setReportMode(b.dataset.m));
+function setReportMode(m) {
+  rMode = m;
+  document.querySelectorAll('#r-mode button').forEach((b) => b.classList.toggle('on', b.dataset.m === m));
+  $('r-week').style.display = m === 'week' ? 'flex' : 'none';
+  $('r-all').hidden = m !== 'all'; $('r-all').style.display = m === 'all' ? 'flex' : 'none';
+  $('r-arrows').style.display = m === 'week' ? 'flex' : 'none';
+  if (m === 'all') loadOverall(); else if (week) $('source').textContent = week.source ? `Counted from ${week.source}` : '';
+}
+async function loadOverall() {
+  $('source').textContent = 'Everything you posted with fba-dav';
+  const o = await api.overall();
+  if (!o) return;
+  $('o-pay').textContent = peso(o.pay);
+  $('o-since').textContent = o.since ? `since the week of ${new Date(o.since + 'T00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : 'nothing posted yet';
+  $('o-posts').textContent = o.posts.toLocaleString();
+  $('o-split').textContent = `${o.tiktok} TikTok · ${o.other} preloaded + GDrive`;
+  $('o-avg').textContent = peso(o.average);
+  $('o-best').textContent = o.best ? `best: ${o.best.label}, ${peso(o.best.pay)}` : '';
+  const max = Math.max(1, ...o.weeks.map((w) => w.pay));
+  const last = o.weeks.length - 1;
+  $('o-bars').innerHTML = o.weeks.map((w, i) => {
+    const h = (w.pay / max) * 100, t = w.posts ? (w.tiktok * o.rate) / w.pay * 100 : 0;
+    const cls = (i === last ? ' now' : '') + (o.best && w.start === o.best.start ? ' best' : '');
+    return `<div class="ov-col${cls}" title="${esc(w.label)}: ${w.posts} posts · ${w.tiktok} TikTok × ₱${o.rate} + ${w.other} × ₱${o.rate_other}">
+      <div class="amt">${w.pay ? peso(w.pay) : ''}</div>
+      <div class="stack" style="height:calc(${h}% - 24px)"><i class="t" style="height:${t}%"></i><i class="o" style="height:${100 - t}%"></i></div></div>`;
+  }).join('');
+  $('o-labels').innerHTML = o.weeks.map((w, i) => `<span>${i === last ? 'This week' : esc(w.label)}</span>`).join('');
+  $('o-pages').innerHTML = o.pages.map((p) => `<div class="r"><span>${esc(p.code)}</span><span class="n">${p.posts} posts</span><b>${peso(p.pay)}</b></div>`).join('') || '<div class="ov-note">No posts yet.</div>';
+  $('o-months').innerHTML = o.months.map((m) => `<div class="r"><span>${esc(m.label)}</span><span class="n">${m.posts} posts</span><b>${peso(m.pay)}</b></div>`).join('') || '<div class="ov-note">No posts yet.</div>';
+  $('o-note').textContent = `Counted from the Reels posted with fba-dav on this PC, at ₱${o.rate} per TikTok download and ₱${o.rate_other} per preloaded/GDrive video. Reels posted by hand only show in This week (counted from Facebook). The faded bar is this week, still going.`;
+}
 $('prev').onclick = () => loadWeek(weekOffset - 1);
 $('next').onclick = () => loadWeek(weekOffset + 1);
 $('recount').onclick = () => loadWeek(weekOffset);

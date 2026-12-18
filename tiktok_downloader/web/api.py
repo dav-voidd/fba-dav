@@ -310,6 +310,51 @@ class Api:
                 "source": source,
                 "summary": weekly.summary(counts, days, names, rate, tiktok, rate_other)}
 
+    def overall(self) -> dict:
+        """Everything posted with the app (this profile's posting log): pay per week, per Page, per month."""
+        s = self.settings = Settings.load()
+        rate = int(s.pay_rate if s.pay_rate is not None else 30)
+        other_rate = int(s.pay_rate_other if s.pay_rate_other is not None else 20)
+        pages = {p["id"]: (p.get("code") or p["name"]) for p in s.fb_pages}
+        record = weekly._record()
+        weeks: dict[str, list[int]] = {}
+        per_page: dict[str, list[int]] = {}
+        months: dict[str, list[int]] = {}
+        for path, entry in facebook.load_log().items():
+            when = entry.get("posted_at", "")[:10]
+            try:
+                day = dt.date.fromisoformat(when)
+            except ValueError:
+                continue
+            tt = weekly.is_tiktok(path, entry.get("posted_at", ""), record)
+            col = 0 if tt else 1
+            sunday = str(weekly.week_of(day)[0])
+            for bucket, key in ((weeks, sunday), (per_page, pages.get(entry.get("page_id", ""), "Other")),
+                                (months, when[:7])):
+                bucket.setdefault(key, [0, 0])[col] += 1
+        if weeks:          # every week from the first one to this one, empty weeks too
+            first = dt.date.fromisoformat(min(weeks))
+            this = weekly.week_of(dt.date.today())[0]
+            while first <= this:
+                weeks.setdefault(str(first), [0, 0])
+                first += dt.timedelta(days=7)
+        pay = lambda c: c[0] * rate + c[1] * other_rate
+        week_rows = [{"start": k, "label": dt.date.fromisoformat(k).strftime("%b %d"), "tiktok": c[0], "other": c[1],
+                      "posts": c[0] + c[1], "pay": pay(c)} for k, c in sorted(weeks.items())]
+        tt = sum(r["tiktok"] for r in week_rows)
+        ot = sum(r["other"] for r in week_rows)
+        done = [r for r in week_rows[:-1]] or week_rows       # finished weeks, for the average
+        best = max(week_rows, key=lambda r: r["pay"]) if week_rows else None
+        order = {p.get("code") or p["name"]: i for i, p in enumerate(_ordered(s.fb_pages))}
+        return {"rate": rate, "rate_other": other_rate, "tiktok": tt, "other": ot, "posts": tt + ot,
+                "pay": tt * rate + ot * other_rate, "since": week_rows[0]["start"] if week_rows else "",
+                "weeks": week_rows, "average": round(sum(r["pay"] for r in done) / len(done)) if done else 0,
+                "best": best,
+                "pages": [{"code": k, "posts": c[0] + c[1], "pay": pay(c)}
+                          for k, c in sorted(per_page.items(), key=lambda kv: order.get(kv[0], 99))],
+                "months": [{"label": dt.date.fromisoformat(k + "-01").strftime("%B %Y"), "posts": c[0] + c[1],
+                            "pay": pay(c)} for k, c in sorted(months.items())]}
+
     def set_rate(self, rate: int, other=None) -> int:
         s = self.settings = Settings.load()
         s.pay_rate = max(0, int(rate))
