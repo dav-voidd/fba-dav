@@ -329,16 +329,16 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
   <header class="top">
     <div><div class="sub" id="source">Counted live from Facebook</div><h1>Report & pay</h1></div>
     <div class="row" style="align-items:center;gap:14px">
-    <div class="seg2" id="r-mode"><button data-m="week" class="on">This week</button><button data-m="all">Overall</button></div>
     <div class="arrows" id="r-arrows">
       <button class="btn" id="prev" aria-label="Previous week">‹</button>
       <div style="font-weight:600;min-width:200px;text-align:center" id="range">…</div>
       <button class="btn" id="next" aria-label="Next week">›</button>
       <button class="btn" id="recount" aria-label="Count again">↻</button>
     </div>
+    <div class="seg2" id="r-mode"><button data-m="week" class="on">This week</button><button data-m="all">Overall</button></div>
     </div>
   </header>
-  <div id="r-all" hidden style="display:flex;flex-direction:column;gap:16px">
+  <div id="r-all" style="display:none;flex-direction:column;gap:16px">
     <div class="grid3">
       <section class="card stat red"><div class="lbl">Total earned</div><div class="vrow"><div class="v money" id="o-pay">…</div><button class="eye" aria-label="Hide or show the amounts"></button></div><div class="s" id="o-since"></div></section>
       <section class="card stat"><div class="lbl">Reels posted</div><div class="v" id="o-posts">…</div><div class="s" id="o-split"></div></section>
@@ -852,7 +852,7 @@ function setReportMode(m) {
   rMode = m;
   document.querySelectorAll('#r-mode button').forEach((b) => b.classList.toggle('on', b.dataset.m === m));
   $('r-week').style.display = m === 'week' ? 'flex' : 'none';
-  $('r-all').hidden = m !== 'all'; $('r-all').style.display = m === 'all' ? 'flex' : 'none';
+  $('r-all').style.display = m === 'all' ? 'flex' : 'none';
   $('r-arrows').style.display = m === 'week' ? 'flex' : 'none';
   if (m === 'all') loadOverall(); else if (week) $('source').textContent = week.source ? `Counted from ${week.source}` : '';
 }
