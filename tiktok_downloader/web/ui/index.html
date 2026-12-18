@@ -214,6 +214,7 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
 .ov-list .r{display:grid;grid-template-columns:1fr auto auto;gap:16px;font-size:14px;align-items:center}
 .ov-list .r .n{color:var(--muted);font-size:13px}.ov-list .r b{font-family:var(--mono);font-weight:600}
 .ov-note{font-size:12px;color:var(--muted)}
+.ov-credit{align-self:flex-end;font-size:12px;color:#B79EA5;letter-spacing:.02em}
 .ov-line{position:relative;height:300px}
 .ov-line svg{display:block;width:100%;height:100%;overflow:visible}
 .ov-line .grid{stroke:#F2D9DE;stroke-width:1}
@@ -350,7 +351,7 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
       <section class="card ov-list"><div style="font-weight:600">By Page</div><div id="o-pages"></div></section>
       <section class="card ov-list"><div style="font-weight:600">By month</div><div id="o-months"></div></section>
     </div>
-    <div class="ov-note" id="o-note"></div>
+    <div class="ov-credit">created by dav</div>
   </div>
   <div id="r-week" style="display:flex;flex-direction:column;gap:16px">
   <div class="grid3">
@@ -901,7 +902,6 @@ async function loadOverall() {
   ovData = o; drawLine();
   $('o-pages').innerHTML = o.pages.map((p) => `<div class="r"><span>${esc(p.code)}</span><span class="n">${p.posts} posts</span><b>${peso(p.pay)}</b></div>`).join('') || '<div class="ov-note">No posts yet.</div>';
   $('o-months').innerHTML = o.months.map((m) => `<div class="r"><span>${esc(m.label)}</span><span class="n">${m.posts} posts</span><b>${peso(m.pay)}</b></div>`).join('') || '<div class="ov-note">No posts yet.</div>';
-  $('o-note').textContent = `Counted from the Reels posted with fba-dav on this PC, at ₱${o.rate} per TikTok download and ₱${o.rate_other} per preloaded/GDrive video. Reels posted by hand only show in This week (counted from Facebook). The dashed end of the line is this week, still going. Point at a week to see the math.`;
 }
 $('prev').onclick = () => loadWeek(weekOffset - 1);
 $('next').onclick = () => loadWeek(weekOffset + 1);
