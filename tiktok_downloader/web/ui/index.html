@@ -214,6 +214,21 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
 .ov-list .r{display:grid;grid-template-columns:1fr auto auto;gap:16px;font-size:14px;align-items:center}
 .ov-list .r .n{color:var(--muted);font-size:13px}.ov-list .r b{font-family:var(--mono);font-weight:600}
 .ov-note{font-size:12px;color:var(--muted)}
+.ov-line{position:relative;height:300px}
+.ov-line svg{display:block;width:100%;height:100%;overflow:visible}
+.ov-line .grid{stroke:#F2D9DE;stroke-width:1}
+.ov-line .ylab{font-size:11px;fill:#9A8389;font-family:var(--mono)}
+.ov-line .xlab{font-size:12px;fill:#6E5A61}
+.ov-line .val{font-size:12px;font-weight:700;fill:#22161A;font-family:var(--mono)}
+.ov-line .val.best{fill:#B00E29}
+.ov-line .pt,.ov-line .pt2,.ov-line text{pointer-events:none}
+.ov-line .pt{fill:#fff;stroke:#C8102E;stroke-width:3;transition:r .15s}
+.ov-line .pt.now{stroke-dasharray:3 2}
+.ov-line .pt2{fill:#D97706}
+.ov-line .hit{fill:transparent;cursor:default}
+.ov-line .hit:hover+.pt{r:8}
+.ov-tip{position:absolute;pointer-events:none;background:#22161A;color:#fff;border-radius:10px;padding:8px 11px;font-size:12px;line-height:1.5;white-space:nowrap;transform:translate(-50%,-115%);opacity:0;transition:opacity .12s}
+.ov-tip b{font-family:var(--mono)}
 .paybox .pb{display:grid;grid-template-columns:10px 1fr auto;gap:8px;align-items:center;font-size:13px}
 .paybox .dot{width:9px;height:9px;border-radius:3px}.paybox .dot.t,.pbar .t{background:#C8102E}.paybox .dot.o,.pbar .o{background:#D97706}
 .paybox .k{color:var(--muted)}.paybox .m{font-family:var(--mono);font-size:12px;white-space:nowrap}
@@ -327,10 +342,9 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
     <section class="card ov-chart">
       <div class="row" style="justify-content:space-between;align-items:center">
         <div style="font-weight:600">Pay per week</div>
-        <div class="legend"><span style="--c:#C8102E">TikTok downloads</span><span style="--c:#D97706">Preloaded + GDrive</span></div>
+        <div class="legend"><span style="--c:#C8102E">Weekly pay</span><span style="--c:#D97706">from preloaded + GDrive</span></div>
       </div>
-      <div class="ov-bars" id="o-bars"></div>
-      <div class="ov-labels" id="o-labels"></div>
+      <div id="o-line" class="ov-line"></div>
     </section>
     <div class="row" style="align-items:stretch">
       <section class="card ov-list"><div style="font-weight:600">By Page</div><div id="o-pages"></div></section>
@@ -819,6 +833,61 @@ function setReportMode(m) {
   $('r-arrows').style.display = m === 'week' ? 'flex' : 'none';
   if (m === 'all') loadOverall(); else if (week) $('source').textContent = week.source ? `Counted from ${week.source}` : '';
 }
+var ovData = null;
+function smooth(pts) {               // Catmull-Rom through every point, as one SVG path
+  if (pts.length < 2) return pts.length ? `M${pts[0][0]},${pts[0][1]}` : '';
+  let d = `M${pts[0][0]},${pts[0][1]}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += ` C${c1[0]},${c1[1]} ${c2[0]},${c2[1]} ${p2[0]},${p2[1]}`;
+  }
+  return d;
+}
+function drawLine() {
+  const o = ovData, box = $('o-line');
+  if (!o || !box.clientWidth) return;
+  const W = box.clientWidth, H = box.clientHeight, L = 54, R = 30, T = 34, B = 34;
+  const n = o.weeks.length;
+  if (!n) { box.innerHTML = '<div class="ov-note" style="padding:20px">Nothing posted yet.</div>'; return; }
+  const top = Math.max(1000, ...o.weeks.map((w) => w.pay));
+  const step = top > 8000 ? 2500 : top > 4000 ? 1000 : 500;
+  const ymax = Math.ceil(top * 1.1 / step) * step;
+  const P = 36, x = (i) => n === 1 ? (L + W - R) / 2 : L + P + (i * (W - L - R - 2 * P)) / (n - 1);
+  const y = (v) => T + (H - T - B) * (1 - v / ymax);
+  const pay = o.weeks.map((w, i) => [x(i), y(w.pay)]);
+  const oth = o.weeks.map((w, i) => [x(i), y(w.other * o.rate_other)]);
+  const done = pay.slice(0, Math.max(1, n - 1)), last = pay.slice(Math.max(0, n - 2));
+  const area = smooth(pay) + ` L${x(n - 1)},${y(0)} L${x(0)},${y(0)} Z`;
+  let g = '';
+  for (let v = 0; v <= ymax; v += step) g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="ylab" x="${L - 10}" y="${y(v) + 4}" text-anchor="end">${v >= 1000 ? '₱' + v / 1000 + 'k' : '₱' + v}</text>`;
+  const pts = o.weeks.map((w, i) => {
+    const now = i === n - 1, best = o.best && w.start === o.best.start;
+    return `<text class="val${best ? ' best' : ''}" x="${x(i)}" y="${y(w.pay) - 14}" text-anchor="middle">${peso(w.pay)}</text>
+      <circle class="pt2" cx="${oth[i][0]}" cy="${oth[i][1]}" r="3.5"/>
+      <circle class="hit" cx="${x(i)}" cy="${y(w.pay)}" r="22" data-i="${i}"/>
+      <circle class="pt${now ? ' now' : ''}" cx="${x(i)}" cy="${y(w.pay)}" r="6"/>
+      <text class="xlab" x="${x(i)}" y="${H - 8}" text-anchor="middle">${now ? 'This week' : esc(w.label)}</text>`;
+  }).join('');
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}">
+    <defs><linearGradient id="ovfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C8102E" stop-opacity=".22"/><stop offset="1" stop-color="#C8102E" stop-opacity="0"/></linearGradient></defs>
+    ${g}
+    <path d="${area}" fill="url(#ovfill)"/>
+    <path d="${smooth(oth)}" fill="none" stroke="#D97706" stroke-width="2" stroke-linecap="round" opacity=".9"/>
+    <path d="${smooth(done)}" fill="none" stroke="#C8102E" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    ${n > 1 ? `<path d="${smooth(last)}" fill="none" stroke="#C8102E" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="7 6"/>` : ''}
+    ${pts}</svg><div class="ov-tip" id="ov-tip"></div>`;
+  box.querySelectorAll('.hit').forEach((c) => {
+    c.onmouseenter = () => {
+      const w = o.weeks[+c.dataset.i], tip = $('ov-tip');
+      tip.innerHTML = `<b>${peso(w.pay)}</b> · ${w.posts} Reels<br>${w.tiktok} TikTok × ₱${o.rate} = <b>${peso(w.tiktok * o.rate)}</b><br>${w.other} preloaded × ₱${o.rate_other} = <b>${peso(w.other * o.rate_other)}</b>`;
+      tip.style.left = c.getAttribute('cx') + 'px'; tip.style.top = c.getAttribute('cy') + 'px'; tip.style.opacity = 1;
+    };
+    c.onmouseleave = () => { $('ov-tip').style.opacity = 0; };
+  });
+}
+window.addEventListener('resize', () => { if (rMode === 'all') drawLine(); });
 async function loadOverall() {
   $('source').textContent = 'Everything you posted with fba-dav';
   const o = await api.overall();
@@ -829,19 +898,10 @@ async function loadOverall() {
   $('o-split').textContent = `${o.tiktok} TikTok · ${o.other} preloaded + GDrive`;
   $('o-avg').textContent = peso(o.average);
   $('o-best').textContent = o.best ? `best: ${o.best.label}, ${peso(o.best.pay)}` : '';
-  const max = Math.max(1, ...o.weeks.map((w) => w.pay));
-  const last = o.weeks.length - 1;
-  $('o-bars').innerHTML = o.weeks.map((w, i) => {
-    const h = (w.pay / max) * 100, t = w.posts ? (w.tiktok * o.rate) / w.pay * 100 : 0;
-    const cls = (i === last ? ' now' : '') + (o.best && w.start === o.best.start ? ' best' : '');
-    return `<div class="ov-col${cls}" title="${esc(w.label)}: ${w.posts} posts · ${w.tiktok} TikTok × ₱${o.rate} + ${w.other} × ₱${o.rate_other}">
-      <div class="amt">${w.pay ? peso(w.pay) : ''}</div>
-      <div class="stack" style="height:calc(${h}% - 24px)"><i class="t" style="height:${t}%"></i><i class="o" style="height:${100 - t}%"></i></div></div>`;
-  }).join('');
-  $('o-labels').innerHTML = o.weeks.map((w, i) => `<span>${i === last ? 'This week' : esc(w.label)}</span>`).join('');
+  ovData = o; drawLine();
   $('o-pages').innerHTML = o.pages.map((p) => `<div class="r"><span>${esc(p.code)}</span><span class="n">${p.posts} posts</span><b>${peso(p.pay)}</b></div>`).join('') || '<div class="ov-note">No posts yet.</div>';
   $('o-months').innerHTML = o.months.map((m) => `<div class="r"><span>${esc(m.label)}</span><span class="n">${m.posts} posts</span><b>${peso(m.pay)}</b></div>`).join('') || '<div class="ov-note">No posts yet.</div>';
-  $('o-note').textContent = `Counted from the Reels posted with fba-dav on this PC, at ₱${o.rate} per TikTok download and ₱${o.rate_other} per preloaded/GDrive video. Reels posted by hand only show in This week (counted from Facebook). The faded bar is this week, still going.`;
+  $('o-note').textContent = `Counted from the Reels posted with fba-dav on this PC, at ₱${o.rate} per TikTok download and ₱${o.rate_other} per preloaded/GDrive video. Reels posted by hand only show in This week (counted from Facebook). The dashed end of the line is this week, still going. Point at a week to see the math.`;
 }
 $('prev').onclick = () => loadWeek(weekOffset - 1);
 $('next').onclick = () => loadWeek(weekOffset + 1);
