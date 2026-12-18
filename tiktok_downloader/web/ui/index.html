@@ -326,9 +326,9 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
 </main>
 
 <main id="view-report" hidden>
-  <header class="top">
-    <div><div class="sub" id="source">Counted live from Facebook</div><h1>Report & pay</h1></div>
-    <div class="row" style="align-items:center;gap:14px">
+  <header class="top" style="flex-wrap:nowrap">
+    <div style="min-width:0;flex:1"><div class="sub" id="source" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Counted live from Facebook</div><h1>Report & pay</h1></div>
+    <div class="row" style="align-items:center;gap:14px;flex-shrink:0;height:40px">
     <div class="arrows" id="r-arrows">
       <button class="btn" id="prev" aria-label="Previous week">‹</button>
       <div style="font-weight:600;min-width:200px;text-align:center" id="range">…</div>
@@ -363,13 +363,13 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
     <section class="card stat"><div class="lbl">Rate</div><div class="v" id="r-rate">…</div><button class="linkbtn" id="r-change">per post · change</button></section>
     <section class="card stat red"><div class="lbl">Weekly pay</div><div class="vrow"><div class="v money" id="r-pay">…</div><button class="eye" aria-label="Hide or show the amounts"></button></div><div class="s" id="r-posts"></div></section>
   </div>
-  <div class="row" style="align-items:flex-start">
+  <div class="row" style="align-items:stretch">
     <section class="card perday">
       <div class="row" style="justify-content:space-between;align-items:center">
         <div style="font-weight:600">Per day</div>
         <button class="btn" id="copysum" style="height:34px">Copy summary</button>
       </div>
-      <div id="perday" style="display:flex;flex-direction:column;gap:9px"></div>
+      <div id="perday" style="display:flex;flex-direction:column;gap:9px;flex:1;justify-content:space-evenly"></div>
       <div class="legend" id="legend"></div>
     </section>
     <div class="side-col">
@@ -853,6 +853,9 @@ function setReportMode(m) {
   document.querySelectorAll('#r-mode button').forEach((b) => b.classList.toggle('on', b.dataset.m === m));
   $('r-week').style.display = m === 'week' ? 'flex' : 'none';
   $('r-all').style.display = m === 'all' ? 'flex' : 'none';
+  const shown = $(m === 'all' ? 'r-all' : 'r-week');
+  if (shown.animate) shown.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }],
+                                   { duration: 200, easing: 'cubic-bezier(.2,.7,.2,1)' });
   $('r-arrows').style.display = m === 'week' ? 'flex' : 'none';
   if (m === 'all') loadOverall(); else if (week) $('source').textContent = week.source ? `Counted from ${week.source}` : '';
 }
