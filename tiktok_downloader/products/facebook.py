@@ -89,6 +89,11 @@ def _save_to_log(video: Path, video_id: str, post_id: str, page_id: str) -> None
         size = 0
     key = str(video.resolve()).lower()
     earlier = log.get(key) or {}
+    if earlier.get("video_id") and earlier.get("video_id") != video_id:
+        # the same file name was used again (01.mp4 every day): keep the older post in the history
+        hist = _history()
+        hist.append({"path": key, **earlier})
+        _write_json(_log_path().with_name("facebook_posts_history.json"), hist)
     posted_at = earlier.get("posted_at") if earlier.get("video_id") == video_id else None
     log[key] = {"video_id": video_id, "post_id": post_id, "page_id": page_id,
                 "posted_at": posted_at or time.strftime("%Y-%m-%d %H:%M"), "size": size}
@@ -97,6 +102,25 @@ def _save_to_log(video: Path, video_id: str, post_id: str, page_id: str) -> None
     temp = path.with_suffix(".tmp")
     temp.write_text(json.dumps(log, indent=1), encoding="utf-8")
     temp.replace(path)
+
+
+def _history() -> list[dict]:
+    try:
+        data = json.loads(_log_path().with_name("facebook_posts_history.json").read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def _write_json(path: Path, data) -> None:
+    temp = path.with_suffix(".tmp")
+    temp.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    temp.replace(path)
+
+
+def all_posts() -> list[tuple[str, dict]]:
+    """Every post ever made from this PC, also the older ones whose file name was used again later."""
+    return [(h.get("path", ""), h) for h in _history()] + list(load_log().items())
 
 
 def forget_posts(post_numbers: set[str]) -> int:

@@ -57,7 +57,7 @@ def count_posts(pages: list[dict], days: list[dt.date],
         names = {p["id"]: p["name"] for p in pages}
         counts = {}
         first, last = str(days[0]), str(days[-1])
-        for entry in facebook.load_log().values():
+        for _p, entry in facebook.all_posts():
             day = entry.get("posted_at", "")[:10]
             if first <= day <= last:
                 name = names.get(entry.get("page_id", ""), "?")
@@ -126,7 +126,7 @@ def tiktok_counts(pages: list[dict], days: list[dt.date]) -> dict[str, dict[str,
     first, last = str(days[0]), str(days[-1])
     out: dict[str, dict[str, int]] = {}
     record = _record()
-    for path, entry in facebook.load_log().items():
+    for path, entry in facebook.all_posts():
         day = entry.get("posted_at", "")[:10]
         name = names.get(entry.get("page_id", ""))
         if name and first <= day <= last and is_tiktok(path, entry.get("posted_at", ""), record):

@@ -8,6 +8,7 @@ sub_ids.txt), so connections, tokens and saved scans are shared.
 from __future__ import annotations
 
 import base64
+import re
 import datetime as dt
 import os
 import subprocess
@@ -320,7 +321,7 @@ class Api:
         weeks: dict[str, list[int]] = {}
         per_page: dict[str, list[int]] = {}
         months: dict[str, list[int]] = {}
-        for path, entry in facebook.load_log().items():
+        for path, entry in facebook.all_posts():
             when = entry.get("posted_at", "")[:10]
             try:
                 day = dt.date.fromisoformat(when)
@@ -593,14 +594,21 @@ class Api:
             when = dt.date.fromisoformat(str(day).strip())
         except ValueError:
             return {"ok": False, "msg": "Type the date like 2026-12-11."}
-        page = "".join(ch for ch in str(page_id or s.fb_page_id) if ch.isdigit())
-        token = next((p.get("token") for p in s.fb_pages if p.get("id") == page and p.get("token")), None) or s.fb_token
-        if not token or not page:
+        if str(page_id) == "both":
+            targets = [(p["id"], p.get("token"), p.get("name", "")) for p in _ordered(s.fb_pages) if p.get("token")]
+        else:
+            page = "".join(ch for ch in str(page_id or s.fb_page_id) if ch.isdigit())
+            token = next((p.get("token") for p in s.fb_pages if p.get("id") == page and p.get("token")), None) or s.fb_token
+            targets = [(page, token, next((p.get("name", "") for p in s.fb_pages if p.get("id") == page), ""))]
+        if not targets or not all(t[0] and t[1] for t in targets):
             return {"ok": False, "msg": "Connect your Page first (Settings)."}
+        posts = []
         try:
-            posts = facebook.FacebookClient(token, page).posts_on_day(page, when)
+            for page, token, name in targets:
+                posts += [{**p, "page_name": name} for p in facebook.FacebookClient(token, page).posts_on_day(page, when)]
         except facebook.FacebookError as exc:
             return {"ok": False, "msg": f"Couldn't get the posts: {exc}"}
+        posts.sort(key=lambda p: p["created"])
 
         def key(url: str) -> str:
             return url.strip().rstrip("/").split("?")[0].lower().replace("http://", "https://")
@@ -618,7 +626,7 @@ class Api:
             for link, sub_id in rows:
                 post = by_link.get(key(link)) if link else None
                 out.append({**post, "sub_id": sub_id} if post else
-                           {"id": "", "time": "", "link": "", "sub_id": sub_id,
+                           {"id": "", "time": "", "link": "", "sub_id": sub_id, "page_name": "",
                             "message": f"NOT FOUND · {link or '(no link)'}\n{sub_id}"})
         else:
             out = [dict(p) for p in posts]
@@ -627,12 +635,138 @@ class Api:
             pid, post = facebook.split_id(p.get("id", "")) if p.get("id") else ("", "")
             shop = re.search(r"https?://\S+", p.get("message", ""))
             rows_out.append({"id": p.get("id", ""), "time": p.get("time", ""), "link": p.get("link", ""),
+                             "page_name": p.get("page_name", ""),
                              "message": p.get("message", ""), "sub_id": p.get("sub_id", ""),
                              "shop": shop_from_subid(p.get("sub_id", "")),
                              "has_link": "http" in p.get("message", "").lower(),
                              "url": (p.get("link") or facebook.post_url(pid, post)) if p.get("id") else "",
                              "shop_link": shop.group(0) if shop else ""})
         return {"ok": True, "posts": rows_out, "excel": bool(sheet)}
+
+    # ---------------------------------------------------------------- fill the day (IC)
+
+    def _reload_fill_items(self) -> None:
+        """The list keeps each video's product in memory: re-read the fill videos' saved scans (new date)."""
+        e = self.engine
+        with e._lock:
+            for item in e.items:
+                if item.saved_path and "_fill_" in Path(item.saved_path).name:
+                    scan_memory.restore(item)
+        e.refresh_subids()
+
+    def f_info(self) -> dict:
+        from ..products import fill
+        s = self.settings = Settings.load()
+        e = self.engine
+        idle = not getattr(self, "_fill", {}).get("busy") and not e.downloader.is_running \
+            and not e.drive_running and not e.scanner.is_running
+        if idle and fill.keep_last(s):
+            ic = fill.ic_page(s)
+            if ic and Path(ic.get("folder") or "") == e.folder:
+                e.scan_folder(str(e.folder))  # fill videos moved after the boss's: reload the list in order
+        if idle and fill.redate(s, e.date):
+            self._reload_fill_items()        # old-dated fill sub IDs were just moved to today's date
+        c = fill.counts(s)
+        c["ic"] = bool(fill.ic_page(s))
+        st = getattr(self, "_fill", None) or {}
+        return {**c, **{k: st.get(k) for k in ("busy", "msg", "done", "result", "errors")}, "steps": st.get("total")}
+
+    def f_run(self, n: int) -> dict:
+        from ..products import fill
+        if getattr(self, "_fill", {}).get("busy"):
+            return self.f_info()
+        s = self.settings = Settings.load()
+        n = max(0, min(30, int(n or 0)))
+        if not n:
+            return {**self.f_info(), "msg": "Nothing to fill: you're already at 30."}
+        self._fill = {"busy": True, "msg": "Ranking your IC Reels…", "done": 0, "total": n, "result": [], "errors": []}
+
+        def progress(done, total, msg):
+            if msg:
+                self._fill.update(done=done, total=total, msg=msg)
+
+        def work():
+            try:
+                res = fill.run(s, n, progress, prefix=self.engine.date)
+                ok = len(res["done"])
+                rebuilt = sum(1 for d in res["done"] if not d.get("exact"))
+                note = (f" {rebuilt} had no saved sub ID, so it was rebuilt from the product (the link is still "
+                        "the original).") if rebuilt else ""
+                self._fill.update(busy=False, result=res["done"], errors=res["errors"],
+                                  msg=(f"Filled {ok} video(s) into the IC folder. Sub IDs and links are ready; "
+                                       "Post to Pages adds them after the boss's IC rows." + note) if ok else
+                                      ("Nothing filled. " + " ".join(res["errors"])))
+                ic = fill.ic_page(Settings.load())
+                if ok and ic and Path(ic.get("folder") or "") == self.engine.folder:
+                    self.engine._folder_first()          # show them in the Collect list
+            except Exception as exc:
+                from ..errors import log_exception
+                log_exception(exc, "fill")
+                self._fill.update(busy=False, msg=f"Fill stopped: {exc}", errors=[str(exc)])
+
+        threading.Thread(target=work, daemon=True).start()
+        return self.f_info()
+
+    # ---------------------------------------------------------------- best videos to repost
+
+    def b_run(self, days: int = 60, page_id: str = "", one_per_product: bool = True) -> dict:
+        """Read the numbers of your posted Reels (background) and rank them. Poll with b_state()."""
+        from ..products import best
+        if getattr(self, "_best", {}).get("busy"):
+            return self.b_state()
+        s = self.settings = Settings.load()
+        pages = [p for p in s.fb_pages if p.get("id") and (not page_id or p["id"] == page_id)]
+        if not pages:
+            return {"busy": False, "msg": "Connect your Pages first (Settings).", "rows": [], "error": True}
+        self._best = {"busy": True, "msg": "Starting…", "done": 0, "total": 0, "rows": [], "errors": []}
+
+        def progress(done, total, msg):
+            self._best.update(done=done, total=total, msg=msg)
+
+        def work():
+            try:
+                days_n = max(7, min(365, int(days or 60)))
+                got = best.refresh(pages, days_n, progress)
+                ranked = best.rank(pages, days_n, bool(one_per_product))
+                n = len(ranked["rows"])
+                msg = (f"Ranked {n} {'products' if one_per_product else 'Reels'} from {ranked['counted']} Reels "
+                       f"(last {days_n} days).")
+                if ranked["too_new"]:
+                    msg += f" {ranked['too_new']} posted in the last 2 days are left out (still growing)."
+                self._best.update(busy=False, rows=ranked["rows"], errors=got["errors"],
+                                  msg=msg if n else "No Reels with numbers yet. " + " ".join(got["errors"]))
+            except Exception as exc:
+                from ..errors import log_exception
+                log_exception(exc, "best videos")
+                self._best.update(busy=False, msg=f"Couldn't rank the Reels: {exc}", error=True)
+
+        threading.Thread(target=work, daemon=True).start()
+        return self.b_state()
+
+    def b_state(self) -> dict:
+        b = getattr(self, "_best", None) or {"busy": False, "msg": "", "rows": []}
+        out = {k: b.get(k) for k in ("busy", "msg", "done", "total", "rows", "errors", "error")}
+        out["template"] = self.settings.fb_template or facebook.DEFAULT_TEMPLATE
+        return out
+
+    def b_download(self, index: int) -> dict:
+        """Save that Reel into the Videos folder of the Page picked in the sidebar (next number)."""
+        from ..products import best
+        rows = (getattr(self, "_best", None) or {}).get("rows") or []
+        if not 0 <= int(index) < len(rows):
+            return {"ok": False, "msg": "Rank the videos first."}
+        r = rows[int(index)]
+        s = self.settings = Settings.load()
+        src = next((p for p in s.fb_pages if p.get("id") == r["page_id"]), None)
+        dest = next((p for p in s.fb_pages if p.get("id") == s.fb_page_id), None) or src
+        if not src or not src.get("token"):
+            return {"ok": False, "msg": "That Page isn't connected anymore."}
+        folder = Path((dest or {}).get("folder") or s.output_dir)
+        try:
+            path = best.download(src["token"], src["id"], r["video_id"], folder, r["product"])
+        except Exception as exc:
+            return {"ok": False, "msg": f"Couldn't download it: {exc}"}
+        return {"ok": True, "msg": f"Saved to {dest.get('name', 'your')} folder as {path.name}", "path": str(path)}
 
     def v_load(self, folder: str = "") -> dict:
         from ..products import cover
@@ -692,7 +826,44 @@ class Api:
     def x_info(self) -> dict:
         e = self.engine
         e.reload_settings()
-        return {"name": f"{e.date}{e.settings.subid_code}", "subids": e.all_subids(), "folder": e.settings.output_dir}
+        from ..products import fill
+        skip = fill.today_subids()   # fill videos come in with the "Add fill" button, with their links
+        subids = "\n".join(x for x in e.all_subids().splitlines() if x not in skip)
+        return {"name": f"{e.date}{e.settings.subid_code}", "subids": subids, "folder": e.settings.output_dir}
+
+    def x_other(self) -> dict:
+        """The other Page's sub IDs (e.g. DT while IC is picked), from its videos folder in video order."""
+        s = self.settings = Settings.load()
+        other = next((p for p in _ordered(s.fb_pages) if p.get("id") != s.fb_page_id), None)
+        if not other:
+            return {"code": "", "subids": [], "msg": "Only one Page is connected."}
+        folder = Path(other.get("folder") or "")
+        if not other.get("folder") or not folder.is_dir():
+            return {"code": other.get("code", ""), "subids": [], "msg": f"Set {other.get('name')}'s videos folder first."}
+        from ..models import QueueItem, Status
+        from ..products.subid import assign_subids, clean_code
+        code = clean_code(other.get("code") or "")
+        items = []
+        for n, v in enumerate(facebook.video_files(folder), 1):
+            item = QueueItem(index=n, url=v.as_uri(), status=Status.DONE, saved_path=str(v))
+            scan_memory.restore(item)
+            if item.product and item.product.custom_sub_id:
+                # an own edit made under the wrong Page code (DEC21IC… in the DT folder): put the Page's code in
+                item.product.custom_sub_id = re.sub(r"^([A-Za-z]{3}\d{1,2})[A-Z]+(?=[a-z0-9])", r"\1" + code,
+                                                    item.product.custom_sub_id)
+            items.append(item)
+        assign_subids(items, code, prefix=self.engine.date)     # this Page's code, today's date
+        subs = [i.product.display_sub_id if i.product else "" for i in items]
+        missing = sum(1 for x in subs if not x)
+        return {"code": other.get("code") or other.get("name", ""), "subids": [x for x in subs if x],
+                "msg": f"{missing} {other.get('code')} video(s) have no sub ID yet: scan them first." if missing else ""}
+
+    def x_fill(self) -> dict:
+        """Today's fill videos as (link, sub ID), IC video order."""
+        from ..products import fill
+        rows = fill.today_rows(Settings.load(), self.engine.date)
+        self._reload_fill_items()            # Collect / Sub IDs show the new dates too
+        return {"rows": [{"link": l, "sub_id": sb} for l, sb in rows]}
 
     def x_create(self, links_text: str, subs_text: str, name: str) -> dict:
         import webview
@@ -758,6 +929,49 @@ class Api:
         except Exception as exc:
             return {"ok": False, "msg": f"Couldn't split: {exc}"}
 
+    def x_shorten(self, links: list) -> dict:
+        """Send raw links to the fba-dav shortener extension in your logged-in Chrome (Custom Link page)."""
+        from ..products import chrome_profile, shortener_bridge as bridge
+        links = [str(l).strip() for l in links if str(l).strip()]
+        if not links:
+            return {"ok": False, "msg": "No links to shorten (they're all s.shopee.ph already)."}
+        err = bridge.start()
+        if err:
+            return {"ok": False, "msg": err}
+        bridge.new_job(links)
+        s = self.settings = Settings.load()
+        ok, who = chrome_profile.open_url(s.shopee_chrome_email, chrome_profile.CUSTOM_LINK)
+        if not ok:
+            bridge.cancel()
+            return {"ok": False, "msg": who}
+        return {"ok": True, "msg": f"Opened Custom Link in Chrome ({who}). Shortening {len(links)} links…"}
+
+    def x_shorten_state(self) -> dict:
+        from ..products import shortener_bridge as bridge
+        return bridge.state()
+
+    def x_shorten_cancel(self) -> bool:
+        from ..products import shortener_bridge as bridge
+        bridge.cancel()
+        return True
+
+    def x_install_ext(self) -> dict:
+        """One-time: write the extension, open its folder and Chrome's extensions page in the Shopee profile."""
+        from ..products import chrome_profile, shortener_bridge as bridge
+        folder = bridge.install_files()
+        self.open_path(str(folder))
+        s = self.settings = Settings.load()
+        chrome_profile.open_url(s.shopee_chrome_email, "chrome://extensions/")
+        return {"ok": True, "folder": str(folder),
+                "msg": "In Chrome: turn on Developer mode (top right) → Load unpacked → pick the folder that just "
+                       "opened (chrome-extension). Done once; after that Shorten links works by itself."}
+
+    def x_open_shopee(self) -> dict:
+        from ..products.chrome_profile import open_custom_link
+        s = self.settings = Settings.load()
+        ok, msg = open_custom_link(s.shopee_chrome_email)
+        return {"ok": ok, "msg": msg}
+
     def x_shortener(self) -> str:
         from ..products.console_helper import setup_page
         page = setup_page(Path(self.engine.settings.output_dir or Path.home()) / "fba-dav shortener setup.html")
@@ -795,7 +1009,9 @@ class Api:
                 "quality": s.quality, "numbered": s.numbered_filenames, "auto_scan": s.auto_scan,
                 "output_dir": s.output_dir, "rate": int(s.pay_rate or 30), "ad_account": s.ad_account,
                 "rate_other": int(s.pay_rate_other if s.pay_rate_other is not None else 20),
-                "template": s.fb_template, "delay": int(s.fb_delay or 30)}
+                "template": s.fb_template, "delay": int(s.fb_delay or 30), "shopee_email": s.shopee_chrome_email,
+                "chrome_profiles": [p["email"] for p in __import__("tiktok_downloader.products.chrome_profile",
+                                    fromlist=["profiles"]).profiles() if p["email"]]}
 
     def save_settings(self, data: dict) -> dict:
         """Saves only the fields sent. Page code/folder edits are matched by Page id."""
@@ -815,6 +1031,8 @@ class Api:
             s.ad_account = str(data["ad_account"]).strip()
         if "template" in data:
             s.fb_template = str(data["template"])
+        if "shopee_email" in data:
+            s.shopee_chrome_email = str(data["shopee_email"]).strip().lower()
         for edit in data.get("pages", []):
             page = next((p for p in s.fb_pages if p["id"] == edit.get("id")), None)
             if not page:

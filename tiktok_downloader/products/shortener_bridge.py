@@ -1,0 +1,213 @@
+"""App <-> Chrome extension bridge for shortening links on Shopee's Custom Link page.
+
+The app keeps one job (raw links, in order). A tiny server on 127.0.0.1 (this PC only) hands the job to the
+"fba-dav shortener" extension running in your logged-in Chrome, and takes back progress and the short links.
+The extension only works on affiliate.shopee.ph/offer/custom_link, and only when the app has a job waiting."""
+
+from __future__ import annotations
+
+import json
+import secrets
+import shutil
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from ..config import CONFIG_PATH
+
+PORT = 48231
+EXT_DIR = CONFIG_PATH.parent / "chrome-extension"
+
+
+class _State:
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.job: dict | None = None     # {"token", "links", "taken", "done", "total", "msg", "captcha", "result"}
+        self.server: ThreadingHTTPServer | None = None
+
+
+S = _State()
+
+
+class _Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args) -> None:   # quiet
+        pass
+
+    def _send(self, code: int, data) -> None:
+        body = json.dumps(data).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self) -> None:
+        if self.path.startswith("/job"):
+            with S.lock:
+                j = S.job
+                if j and j.get("result") is None:
+                    j["taken"] = True
+                    j["msg"] = j.get("msg") or "Chrome is shortening…"
+                    return self._send(200, {"token": j["token"], "links": j["links"]})
+            return self._send(204, {})
+        if self.path.startswith("/ping"):
+            return self._send(200, {"ok": True})
+        self._send(404, {})
+
+    def do_POST(self) -> None:
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            data = json.loads(self.rfile.read(min(n, 2_000_000)) or b"{}")
+        except (ValueError, OSError):
+            return self._send(400, {})
+        with S.lock:
+            j = S.job
+            if not j or data.get("token") != j["token"]:
+                return self._send(409, {})
+            if self.path.startswith("/progress"):
+                j.update(done=int(data.get("done") or 0), total=int(data.get("total") or len(j["links"])),
+                         msg=str(data.get("msg") or ""), captcha=bool(data.get("captcha")))
+            elif self.path.startswith("/result"):
+                links = [str(x) for x in (data.get("links") or [])]
+                j.update(result=links, done=len(links), captcha=False,
+                         msg=f"Shortened {sum(1 for x in links if not x.startswith('FAILED'))} of {len(links)}.")
+            else:
+                return self._send(404, {})
+        self._send(200, {"ok": True})
+
+
+def start() -> str:
+    """Start the local server once. Returns "" or an error."""
+    if S.server:
+        return ""
+    try:
+        S.server = ThreadingHTTPServer(("127.0.0.1", PORT), _Handler)
+    except OSError as exc:
+        return f"Couldn't start the shortener bridge on port {PORT}: {exc}"
+    threading.Thread(target=S.server.serve_forever, daemon=True).start()
+    return ""
+
+
+def new_job(links: list[str]) -> dict:
+    with S.lock:
+        S.job = {"token": secrets.token_hex(8), "links": links, "taken": False, "done": 0, "total": len(links),
+                 "msg": "Opening Chrome…", "captcha": False, "result": None}
+    return state()
+
+
+def cancel() -> None:
+    with S.lock:
+        S.job = None
+
+
+def state() -> dict:
+    with S.lock:
+        j = S.job
+        if not j:
+            return {"active": False}
+        return {"active": True, "taken": j["taken"], "done": j["done"], "total": j["total"], "msg": j["msg"],
+                "captcha": j["captcha"], "result": j["result"], "links": j["links"]}
+
+
+# --------------------------------------------------------------------------- the extension files
+
+MANIFEST = {
+    "manifest_version": 3,
+    "name": "fba-dav shortener",
+    "version": "1.0",
+    "description": "Shortens the links the fba-dav app on this PC sends, on Shopee's Custom Link page.",
+    "host_permissions": [f"http://127.0.0.1:{PORT}/*"],
+    "background": {"service_worker": "bg.js"},
+    "content_scripts": [{"matches": ["https://affiliate.shopee.ph/offer/custom_link*"],
+                         "js": ["content.js"], "run_at": "document_idle"}],
+}
+
+BG_JS = """const BASE = 'http://127.0.0.1:%d';
+chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (m.t === 'job') {
+    fetch(BASE + '/job').then((r) => r.status === 200 ? r.json() : null).then(reply).catch(() => reply(null));
+  } else {
+    fetch(BASE + '/' + m.t, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(m.body) })
+      .then(() => { reply(true); if (m.t === 'result' && sender.tab) setTimeout(() => chrome.tabs.remove(sender.tab.id), 1500); })
+      .catch(() => reply(false));
+  }
+  return true;
+});
+""" % PORT
+
+CONTENT_JS = r"""(async () => {
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const ask = (t, body) => new Promise((res) => chrome.runtime.sendMessage({ t, body }, res));
+const job = await ask('job');
+if (!job || !job.links || !job.links.length) return;            // no job from the app: normal browsing
+for (let i = 0; i < 80 && !document.querySelector('textarea.ant-input'); i++) await sleep(250);
+const P = document.createElement('div');
+P.style.cssText = 'position:fixed;right:16px;top:80px;z-index:99999;background:#fff;border:2px solid #C8102E;border-radius:12px;padding:12px 14px;width:340px;font:14px sans-serif;box-shadow:0 8px 30px #0003';
+P.innerHTML = '<b style="color:#C8102E">fba-dav shortener</b><div id="fbaS" style="margin-top:6px;color:#444"></div>';
+document.body.appendChild(P);
+const st = (t) => { document.getElementById('fbaS').textContent = t; };
+const setVal = (el, v) => { const p = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(p, 'value').set.call(el, v);
+  el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+const vis = (e) => { const r = e.getBoundingClientRect(); const c = getComputedStyle(e);
+  return r.width > 40 && r.height > 40 && c.visibility !== 'hidden' && c.display !== 'none' && c.opacity !== '0'; };
+const captchaUp = () => [...document.querySelectorAll('iframe,div,section,img,canvas')].filter((e) => !P.contains(e)).some((e) => {
+    const t = ((e.id || '') + ' ' + (typeof e.className === 'string' ? e.className : '') + ' ' + (e.src || '')).toLowerCase();
+    return /captcha|anti-?bot|anti-?crawler|slider-?verify/.test(t) && vis(e); })
+  || /verify (you are|that you're) (a )?human|drag the slider|slide to verify|security check|i'?m not a robot/i.test(document.body.innerText.slice(0, 20000));
+let actx = null;
+const beep = () => { try { actx = actx || new AudioContext(); [0, 0.25, 0.5].forEach((t) => { const o = actx.createOscillator(), g = actx.createGain();
+  o.frequency.value = 1200; o.connect(g); g.connect(actx.destination); g.gain.setValueAtTime(0.3, actx.currentTime + t);
+  o.start(actx.currentTime + t); o.stop(actx.currentTime + t + 0.15); }); } catch (e) {} };
+let done = 0;
+const progress = (msg, captcha) => ask('progress', { token: job.token, done, total: job.links.length, msg, captcha: !!captcha });
+const waitCaptcha = async () => {
+  if (!captchaUp()) return false;
+  const T = document.title; let n = 0;
+  const B = document.createElement('div');
+  B.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:100000;background:#C8102E;color:#fff;font:bold 18px sans-serif;padding:14px;text-align:center';
+  B.textContent = 'CAPTCHA: solve it below. fba-dav waits and continues by itself.'; document.body.appendChild(B);
+  progress('Captcha! Solve it in Chrome.', true);
+  while (captchaUp()) { if (n % 5 === 0) beep(); document.title = n % 2 ? 'CAPTCHA!' : T; st('paused: captcha'); n++; await sleep(1000); }
+  B.remove(); document.title = T; progress('Captcha solved, going on…'); await sleep(1500); return true;
+};
+const cache = {}, out = [];
+for (let i = 0; i < job.links.length; i++) {
+  const link = job.links[i].split('#')[0].trim();
+  st((i + 1) + ' / ' + job.links.length + '…');
+  if (!cache[link]) {
+    let s = '';
+    for (let a = 0; a < 2 && !s; a++) {
+      if (await waitCaptcha()) a = 0;
+      document.querySelector('.ant-modal-close')?.click(); await sleep(400);
+      const box = document.querySelector('textarea.ant-input:not([disabled])');
+      if (!box) { await sleep(1000); continue; }
+      setVal(box, link);
+      const sub = document.getElementById('customLink_sub_id1'); if (sub) setVal(sub, '');
+      await sleep(300);
+      const before = (document.querySelector('.success-modal-content textarea') || {}).value || '';
+      [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Get Link')?.click();
+      for (let k = 0; k < 60; k++) { await sleep(250); if (captchaUp()) break;
+        const o = document.querySelector('.success-modal-content textarea');
+        if (o && o.value.trim() && o.value !== before) { s = o.value.trim(); break; } }
+      if (!s && await waitCaptcha()) { a = -1; continue; }
+      document.querySelector('.ant-modal-close')?.click(); await sleep(1200);
+    }
+    cache[link] = s || ('FAILED ' + link);
+  }
+  out.push(cache[link]); done = out.length; progress('Shortening ' + done + ' / ' + job.links.length + '…');
+}
+st('Done. Sending back to fba-dav…');
+await ask('result', { token: job.token, links: out });
+st('Done. This tab closes now.');
+})();
+"""
+
+
+def install_files() -> Path:
+    """Write the extension into the app's data folder (Load unpacked → pick this folder)."""
+    EXT_DIR.mkdir(parents=True, exist_ok=True)
+    (EXT_DIR / "manifest.json").write_text(json.dumps(MANIFEST, indent=2), encoding="utf-8")
+    (EXT_DIR / "bg.js").write_text(BG_JS, encoding="utf-8")
+    (EXT_DIR / "content.js").write_text(CONTENT_JS, encoding="utf-8")
+    return EXT_DIR

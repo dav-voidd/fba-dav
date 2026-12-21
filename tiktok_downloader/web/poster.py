@@ -182,6 +182,28 @@ class Poster:
         except Exception as exc:
             self._say(f"Couldn't read the Excel file: {exc}", "bad")
             return self.state()
+        from ..products.subid import date_prefix
+        sheet_day = excel._date([[sb] for _l, sb in pairs])
+        def _folder_days() -> set:
+            from ..products import scan_memory
+            days = set()
+            for pg in self.settings.fb_pages:
+                if pg.get("folder") and Path(pg["folder"]).is_dir():
+                    for cols in scan_memory._read_note(Path(pg["folder"])).values():
+                        days.add(excel._date([[cols[5]]]))
+            return days
+        if sheet_day and sheet_day != date_prefix() and sheet_day not in _folder_days():   # e.g. after midnight: fine
+            self._say(f"This Excel is for {sheet_day}, but no video in the folders is from {sheet_day}, so they "
+                      "can't match. For an older day's ads rows use Tools → Post IDs by date: pick that date and Page, "
+                      "choose this Excel, Get posts, then Copy ads rows.", "bad")
+            self.jobs = []
+            return self.state()
+        from ..products import fill
+        ic = fill.ic_page(self.settings)
+        fill.keep_last(self.settings)
+        fill.redate(self.settings)
+        pairs, filled = fill.add_rows(pairs, Path(ic["folder"]) if ic and ic.get("folder") else None)
+        self._filled = filled
         by_file, by_slug = self._names()
         s = self.settings
         active = self._active() or {"id": s.fb_page_id, "token": s.fb_token, "name": s.fb_page_name,
@@ -243,6 +265,8 @@ class Poster:
             note += f"  ✓ {matched} match, {unknown} couldn't be checked (no saved sub ID)."
         missing = sum(1 for j in self.jobs if not j.product)
         hint = f"  {missing} without a product name: type it in the caption." if missing else ""
+        if getattr(self, "_filled", 0):
+            hint += f"  {self._filled} fill video(s) added after the IC rows (links from the old posts)."
         self._say(f"{len(self.jobs)} videos loaded. Check the captions, then Start posting.{note}{hint}",
                   "bad" if "⚠" in note else ("ok" if "✓" in note else "wait"))
         self._restore_posted()

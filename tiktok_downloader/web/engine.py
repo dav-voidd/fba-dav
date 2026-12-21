@@ -147,9 +147,8 @@ class Engine:
         if not groups:
             self._say("Couldn't read any Drive folder. " + (errors[0] if errors else ""), True)
             return
-        # one folder alone: its own subfolder (as before); anything else: straight into the Page's videos folder
-        save = self.folder / gdrive.default_folder_name(groups[0][0]) if len(groups) == 1 and not file_ids \
-            else self.folder
+        # always straight into the Page's videos folder, numbered with everything else (fill videos move after)
+        save = self.folder
         files = [(f, n, name) for n, (name, fs) in enumerate(groups, 1) for f in fs]
         if not files:
             self._say("No videos found in those Drive links.", True)

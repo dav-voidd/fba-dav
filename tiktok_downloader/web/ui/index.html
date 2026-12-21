@@ -252,6 +252,197 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
 .toast.show{opacity:1}
 .loading{color:var(--muted)}
 @media (max-width:1100px){.side-col{width:260px}.recent{min-width:240px}}
+
+/* ================= motion: high-craft micro-interactions (all off with reduced motion) ================= */
+:root{--spring:cubic-bezier(.34,1.56,.64,1);--ease:cubic-bezier(.22,1,.36,1)}
+.btn,.seg button,.seg2 button,.chip{transition:transform .18s var(--ease),background-color .2s,color .2s,box-shadow .2s}
+.btn:active:not(:disabled){transform:scale(.97)}
+/* 1 toggle squash: every checkbox is a switch; the knob stretches while pressed */
+label.chk input[type=checkbox]{appearance:none;-webkit-appearance:none;width:34px;height:20px;border-radius:999px;background:#E9DDE0;position:relative;cursor:pointer;flex-shrink:0;margin:0;transition:background-color .25s var(--ease)}
+label.chk input[type=checkbox]::before{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:999px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .32s var(--spring),width .18s var(--ease)}
+label.chk input[type=checkbox]:checked{background:var(--red)}
+label.chk input[type=checkbox]:checked::before{left:16px}
+label.chk input[type=checkbox]:active::before{width:22px}
+label.chk input[type=checkbox]:checked:active::before{left:10px}
+/* 2 hold to confirm: the button fills while held */
+.holdbtn{position:relative;overflow:hidden;isolation:isolate}
+.holdbtn::after{content:"";position:absolute;inset:0;width:var(--hold,0%);background:rgba(255,255,255,.28);z-index:-1;transition:width .12s linear}
+.btn:not(.primary).holdbtn::after{background:rgba(200,16,46,.16)}
+.holdbtn.holding{transform:scale(.97)}
+.holdbtn.held{animation:heldpop .35s var(--spring)}
+@keyframes heldpop{50%{transform:scale(1.04)}}
+/* 4 pill glide: one pill slides to the picked option */
+.seg,.seg2{position:relative}
+.glide{position:absolute;z-index:0;border-radius:8px;background:var(--red);transition:left .38s var(--spring),width .38s var(--spring),top .3s var(--ease),height .3s var(--ease),opacity .2s;pointer-events:none}
+.seg.has-glide button,.seg2.has-glide button{position:relative;z-index:1;background:transparent}
+.seg.has-glide button.on,.seg2.has-glide button.on{background:transparent}
+.seg2 .glide{border-radius:0}
+.menu{position:relative}
+.menu .glide{background:var(--soft2);border-radius:9px}
+.menu.has-glide button{position:relative;z-index:1}.menu.has-glide button.on{background:transparent}
+/* 5 skeleton handoff */
+.skel td{padding:12px 8px}
+.skel i{display:block;height:12px;border-radius:6px;background:linear-gradient(90deg,#F6ECEE 25%,#FDF7F8 50%,#F6ECEE 75%);background-size:300% 100%;animation:shimmer 1.2s linear infinite}
+@keyframes shimmer{to{background-position:-150% 0}}
+tr.fadein{animation:rowin .45s var(--ease) both}
+@keyframes rowin{from{opacity:0;transform:translateY(6px)}}
+/* 6 button -> progress */
+.btn.asprog{position:relative;overflow:hidden;isolation:isolate}
+.btn.asprog::before{content:"";position:absolute;inset:0;width:var(--p,0%);background:rgba(0,0,0,.22);z-index:-1;transition:width .5s var(--ease)}
+.btn.asprog.ok::before{width:100%;background:var(--green)}
+/* 7 origin-aware menus and popups */
+.menu-pop:not([hidden]){animation:popin .2s var(--ease);transform-origin:var(--ox,top right)}
+.modal:not([hidden]){animation:fade .2s}.modal:not([hidden]) .box{animation:popin .26s var(--spring);transform-origin:var(--ox,center)}
+@keyframes popin{from{opacity:0;transform:scale(.9)}}
+@keyframes fade{from{opacity:0}}
+/* 8 search expand */
+#d-search{transition:width .35s var(--spring),box-shadow .2s}
+#d-search:focus{width:320px!important;box-shadow:0 0 0 3px var(--soft2)}
+/* 9 velocity tilt slider */
+.tilt{position:relative;display:flex;align-items:center;width:150px;height:36px}
+.tilt input[type=range]{width:100%;accent-color:#FF6B81}
+.tilt .bub{position:absolute;bottom:30px;left:0;transform:translateX(-50%) rotate(var(--r,0deg));background:#fff;color:var(--text);font:700 12px var(--font);padding:3px 8px;border-radius:7px;transition:transform .25s var(--spring);pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+/* 10 liquid heart: batch done */
+.heartfx{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;z-index:50;pointer-events:none;animation:fade .3s}
+.heartfx svg{width:120px;height:120px;animation:beat 1s var(--spring)}
+.heartfx .lq{transform:translateY(100%);animation:fill 1.1s .15s var(--ease) forwards}
+.heartfx .t{font:700 18px var(--font);color:var(--red-text);background:#fff;padding:6px 14px;border-radius:999px;box-shadow:0 4px 18px rgba(0,0,0,.12)}
+@keyframes fill{to{transform:translateY(0)}}
+@keyframes beat{0%{transform:scale(.6)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
+html.nomotion *,html.nomotion *::before,html.nomotion *::after{animation:none!important;transition:none!important}
+
+/* ================= motion set 2 ================= */
+/* dark mode (wipe comes from the View Transition in JS) */
+html.dark{--bg:#141012;--card:#1D181A;--soft:#2A2024;--soft2:#3A242B;--line:#33282C;--line2:#4A3A40;--text:#F3ECEE;--muted:#A8989E;--red-text:#FF7A8E}
+html.dark body,html.dark .app{background:var(--bg);color:var(--text)}
+html.dark nav.side,html.dark .card,html.dark th,html.dark .menu-pop,html.dark .modal .box,html.dark .pagebox{background:var(--card)!important;color:var(--text)}
+html.dark .btn:not(.primary):not(.ghostd),html.dark .seg button,html.dark .seg2 button,html.dark .tabs button,html.dark .linkish{background:transparent;color:var(--text);border-color:var(--line2)}
+html.dark .seg button.on,html.dark .seg2 button.on{color:#fff}
+html.dark input.t,html.dark textarea.t,html.dark textarea,html.dark select.t,html.dark .paste textarea,html.dark .xbox textarea{background:#171214;color:var(--text);border-color:var(--line2)}
+html.dark td{border-top-color:var(--line)}html.dark tr.r:hover{background:#241C1F}
+html.dark .skel i{background:linear-gradient(90deg,#2A2024 25%,#352A2E 50%,#2A2024 75%);background-size:300% 100%}
+html.dark .toaststack .tst{background:#F3ECEE;color:#22161A}
+html.dark .profbtn,html.dark .notice:not(.dup){background:var(--card)!important;color:var(--text)}
+html.dark .stat.red{background:var(--red)!important;border-color:var(--red)!important}html.dark .stat.red .lbl,html.dark .stat.red .s{color:#FFB3BF!important}html.dark .stat.red .v{color:#fff!important}
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+.themebtn{height:34px;width:34px;flex-shrink:0;border-radius:9px;border:1px solid var(--line2);background:transparent;color:var(--text);font-size:16px;display:flex;align-items:center;justify-content:center}
+/* number odometer */
+.odo{display:inline-flex;overflow:hidden;vertical-align:bottom;line-height:1.15}
+.odo .col{display:inline-block;height:1.15em;overflow:hidden}
+.odo .col span{display:block;transition:transform .9s var(--ease)}
+/* toast stack */
+.toaststack{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:60;pointer-events:none;width:360px;height:60px}
+.toaststack .tst{position:absolute;left:0;right:0;bottom:0;background:var(--text);color:#fff;padding:11px 16px;border-radius:12px;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.18);
+  transition:transform .4s var(--spring),opacity .3s;transform-origin:bottom center}
+.toaststack .tst.in{animation:tstin .45s var(--spring)}
+@keyframes tstin{from{transform:translateY(24px) scale(.9);opacity:0}}
+/* checkmark draw */
+.ck{width:1.05em;height:1.05em;vertical-align:-0.15em;margin-left:4px}
+.ck path{stroke-dasharray:24;stroke-dashoffset:24;animation:draw .45s .05s var(--ease) forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+/* avatar fan-out */
+#who:not([hidden]) .tile{animation:fanout .6s var(--spring) both;animation-delay:calc(var(--i,0) * 70ms)}
+@keyframes fanout{from{transform:translateX(var(--fx,0)) scale(.7);opacity:0}}
+
+/* ================= UI/UX tips set ================= */
+/* 1 pulse to confirm + 3 icon crossfade with blur */
+.btn.pulse{animation:pulse .7s var(--ease)}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(22,128,60,.5)}100%{box-shadow:0 0 0 12px rgba(22,128,60,0)}}
+.btn.confirmed{background:var(--green)!important;border-color:var(--green)!important;color:#fff!important}
+.swap{display:inline-flex;align-items:center;gap:6px;animation:blurin .35s var(--ease)}
+@keyframes blurin{from{filter:blur(6px);opacity:0;transform:scale(.9)}}
+/* 2 expand the same element */
+tr.det td{padding:0;border-top:0}
+tr.det .in{overflow:hidden;max-height:0;transition:max-height .4s var(--ease),padding .4s var(--ease);padding:0 14px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;font-size:12px;color:var(--muted)}
+tr.det.open .in{max-height:160px;padding:10px 14px 14px}
+tr.det .in b{display:block;color:var(--text);font-size:14px}
+tr.r.exp{background:var(--soft)}
+/* 4 rubber band past the edge */
+.tbl table{transition:transform .45s var(--spring)}
+.tbl table.band{transition:none}
+/* 5 reveal with masks (video preview) */
+.pv .screen img{-webkit-mask-image:linear-gradient(to bottom,#000 45%,transparent 55%);-webkit-mask-size:100% 220%;-webkit-mask-position:0 100%;animation:reveal .7s var(--ease) forwards}
+@keyframes reveal{to{-webkit-mask-position:0 0}}
+/* 6 stage the focus: what's behind a popup blurs and dims */
+.modal{backdrop-filter:blur(5px) saturate(.8);background:rgba(34,22,26,.42)}
+
+/* =====================================================================================
+   UI rework: calm, conventional, one clear action per screen
+   ===================================================================================== */
+:root{--bg:#F5F5F7;--card:#fff;--soft:#F1F1F4;--soft2:#FCE8EC;--line:#E8E8EC;--line2:#D9D9DF;--text:#1D1D1F;--muted:#6E6E76;
+  --red:#C8102E;--red-hover:#B00E29;--red-text:#B00E29;--r:12px;--shadow:0 1px 2px rgba(16,16,24,.04),0 1px 1px rgba(16,16,24,.03)}
+html,body{font-size:14px;-webkit-font-smoothing:antialiased;letter-spacing:-.003em}
+main{padding:28px 36px 40px!important;gap:18px!important}
+/* headers: eyebrow, title, actions on the right */
+header.top{align-items:flex-end!important;margin-bottom:2px}
+header.top h1{font-size:26px!important;font-weight:650!important;letter-spacing:-.022em;margin:2px 0 0!important}
+header.top .sub{font-size:12.5px;color:var(--muted);font-weight:500}
+/* cards */
+.card{border-radius:var(--r)!important;border:1px solid var(--line)!important;box-shadow:var(--shadow)}
+/* buttons: neutral by default, ONE red primary per screen, soft red for important secondary */
+.btn{height:36px;padding:0 14px;border-radius:10px;border:1px solid var(--line2);background:#fff;font-weight:550;font-size:13.5px;color:var(--text)}
+.btn:hover:not(:disabled){background:var(--soft)}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.primary{background:var(--red);border-color:var(--red);color:#fff;box-shadow:0 1px 2px rgba(200,16,46,.25)}
+.btn.primary:hover:not(:disabled){background:var(--red-hover)}
+.btn.tonal{background:var(--soft2);border-color:transparent;color:var(--red-text)}
+.btn.tonal:hover:not(:disabled){background:#F9D9E0}
+.btn.big{height:42px;padding:0 20px;font-size:14px}
+.linkish{font-weight:550}
+/* segmented controls, Apple style: soft track, white raised pill */
+.seg2,.seg{background:var(--soft)!important;border:0!important;border-radius:10px!important;padding:3px!important;gap:0!important;display:inline-flex!important}
+.seg2 button,.seg button{white-space:nowrap;height:30px!important;border:0!important;border-radius:8px!important;background:transparent!important;color:var(--muted)!important;font-weight:550!important;font-size:13px!important;padding:0 14px!important;flex:1}
+.seg2 button.on,.seg button.on{color:var(--text)!important;background:#fff!important;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.seg2.has-glide button.on,.seg.has-glide button.on{background:transparent!important;box-shadow:none}
+.seg2 .glide,.seg .glide{background:#fff!important;border-radius:8px!important;box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04)}
+/* sidebar */
+nav.side{background:#FBFBFD;border-right:1px solid var(--line);padding:22px 14px 14px;gap:14px}
+.pagebox{background:transparent!important;border:0!important;padding:0 4px!important}
+.pagebox .lbl{text-transform:uppercase;font-size:10.5px;letter-spacing:.06em}
+.pagebox .seg{display:flex!important;width:100%}
+.menu .sec{text-transform:uppercase;font-size:10.5px;letter-spacing:.06em;color:#9A9AA2;margin:12px 10px 4px}
+.menu button{font-size:13.5px;padding:8px 10px;border-radius:8px;color:var(--text)}
+.menu button.tool{font-size:13px;color:var(--muted)}
+.menu button.on{background:#fff;color:var(--red-text);box-shadow:var(--shadow),0 0 0 1px var(--line)}
+.menu .glide{background:#fff!important;box-shadow:var(--shadow),0 0 0 1px var(--line)}
+.menu.has-glide button.on{background:transparent;box-shadow:none}
+/* filter / option bars: lighter */
+.opts{padding:12px 14px!important;gap:10px 16px!important}
+.opts .lbl,.lbl{font-size:12px;font-weight:600;color:var(--muted)}
+.statusline{font-size:13px;min-height:20px}
+/* inputs */
+input.t,textarea.t,select.t{border-radius:9px;border-color:var(--line2);background:#fff}
+input.t:focus,textarea.t:focus,select.t:focus{outline:3px solid rgba(200,16,46,.12);border-color:var(--red)}
+/* tables */
+th{font-size:11.5px;font-weight:600;color:#8A8A92;text-transform:uppercase;letter-spacing:.04em;padding:10px 10px;border-bottom:1px solid var(--line)}
+td{padding:10px;border-top:1px solid #F1F1F3}
+tr.r:hover{background:#FAFAFB}
+td .mini{height:30px;border-radius:8px}
+.tbl{border-radius:0 0 var(--r) var(--r)}
+/* boss file: compact headers, one Add menu */
+.xbox .h b{font-size:15px}
+.addwrap{position:relative}
+.addmenu{position:absolute;right:0;top:40px;z-index:15;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.12);padding:6px;min-width:270px;display:flex;flex-direction:column}
+.addmenu[hidden]{display:none}
+.addmenu button{border:0;background:none;text-align:left;padding:9px 12px;border-radius:8px;font-size:13.5px;height:auto;justify-content:flex-start;display:block;color:var(--text)}
+.addmenu button small{display:block;color:var(--muted);font-size:12px;font-weight:400;margin-top:1px}
+.addmenu button:hover{background:var(--soft)}
+.addmenu:not([hidden]){animation:popin .18s var(--ease);transform-origin:top right}
+details.more{border:1px solid var(--line);border-radius:var(--r);background:#fff;box-shadow:var(--shadow)}
+details.more summary{cursor:pointer;list-style:none;padding:12px 16px;font-weight:600;font-size:13.5px;color:var(--muted);display:flex;justify-content:space-between}
+details.more summary::-webkit-details-marker{display:none}
+details.more summary::after{content:"▾";transition:transform .2s}
+details.more[open] summary::after{transform:rotate(180deg)}
+details.more .xtools{border:0!important;box-shadow:none;padding-top:0}
+/* dark-bar action strips stay, a bit calmer */
+.darkbar{border-radius:14px!important;padding:14px 18px!important}
+/* dark mode for the new pieces */
+html.dark{--soft:#262022;--soft2:#3A1F27;--line:#2E2729;--line2:#433A3D}
+html.dark nav.side{background:#18141A}
+html.dark .seg2 .glide,html.dark .seg .glide,html.dark .seg2 button.on,html.dark .seg button.on,html.dark .menu .glide,html.dark .menu button.on{background:#3A3236!important}
+html.dark .btn{background:transparent}html.dark .btn.primary{background:var(--red)}
+html.dark .addmenu,html.dark details.more{background:var(--card)}
+html.dark tr.r:hover{background:#221B1E}
 </style>
 </head>
 <body>
@@ -276,6 +467,7 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
     <button class="tool" data-go="check">Check posts</button>
     <button class="tool" data-go="postids">Post IDs by date</button>
     <button class="tool" data-go="reels">Reel links by date</button>
+    <button class="tool" data-go="best">Best to repost</button>
   </div>
   <div class="sticker" id="stickerbox"><div class="frame" id="frame" title="Next sticker"></div></div>
   <button class="profbtn" id="whochip" title="Switch profile"><span class="mini-av" id="whoav"></span><span style="flex:1;min-width:0"><b id="whoname">…</b><br><span class="sub" style="font-size:11px">Switch profile</span></span></button>
@@ -435,6 +627,16 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
     </section>
     <aside class="card pv" id="c-pv"></aside>
   </div>
+  <div class="darkbar" id="f-bar" style="margin-top:14px">
+    <div style="flex:1;min-width:0">
+      <div style="font-weight:600;font-size:14px" id="f-title">Fill the day</div>
+      <div style="font-size:12px;color:#CDBFC4;margin-top:2px" id="f-desc">…</div>
+      <div class="dprog" id="f-prog" hidden><i></i></div>
+    </div>
+    <label style="font-size:12px;color:#CDBFC4;display:flex;align-items:center;gap:6px">Fill
+      <input class="t" id="f-n" type="number" min="0" max="30" style="width:64px;height:36px;background:#fff"></label>
+    <button class="btn primary" id="f-go" style="height:38px">Fill IC</button>
+  </div>
 </main>
 
 <main id="view-subids" hidden>
@@ -449,7 +651,7 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
     <div class="grp"><span class="lbl">Date</span><input class="t" id="s2-date" style="width:90px;font-family:var(--mono)"><button class="linkish" id="s2-today">Today</button><button class="linkish" id="s2-tom">Tomorrow</button></div>
     <div class="grp"><span class="lbl">Code</span><input class="t" id="s2-code" style="width:70px;font-family:var(--mono)"></div>
     <div class="grp"><span class="lbl">Shop</span><input class="t" id="s2-shop" placeholder="FOODCART" style="width:170px;font-family:var(--mono)">
-      <button class="btn primary" id="s2-addshop" style="height:34px">Add to selected</button><button class="linkish" id="s2-rmshop">Remove</button></div>
+      <button class="btn tonal" id="s2-addshop" style="height:34px">Add to selected</button><button class="linkish" id="s2-rmshop">Remove</button></div>
     <button class="btn" id="s2-list" style="height:34px">Shops from list</button>
     <button class="linkish" id="s2-all">Select all</button>
     <span class="sub" id="s2-example"></span>
@@ -484,26 +686,34 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
   </header>
   <div class="grid2">
     <section class="card xbox">
-      <div class="h"><div><b>Links</b> <span class="cnt" id="x-lc">0</span></div><button class="btn" id="x-plinks" style="height:32px">Paste</button></div>
+      <div class="h"><div><b>Links</b> <span class="cnt" id="x-lc">0</span></div><div class="row" style="gap:8px"><button class="btn tonal" id="x-shorten" style="height:32px" title="Shorten every shopee.ph link here in your logged-in Chrome; they're replaced in the same rows">Shorten links</button><button class="btn" id="x-plinks" style="height:32px">Paste</button></div></div>
       <div class="sub">One link per line (s.shopee.ph/…)</div>
       <textarea id="x-links" spellcheck="false"></textarea>
     </section>
     <section class="card xbox">
       <div class="h"><div><b>Sub IDs</b> <span class="cnt" id="x-sc">0</span></div>
-        <div class="row" style="gap:8px"><button class="btn" id="x-mine" style="height:32px">Use my sub IDs</button><button class="btn" id="x-psubs" style="height:32px">Paste</button></div></div>
+        <div class="row" style="gap:8px"><div class="addwrap"><button class="btn tonal" id="x-add" style="height:32px">Add ▾</button>
+          <div class="addmenu" id="x-addmenu" hidden>
+            <button id="x-mine">Use my sub IDs<small>This Page's videos, in order</small></button>
+            <button id="x-fill">Fill links + sub IDs<small>Today's fill videos, after the IC rows</small></button>
+            <button id="x-other">Add DT sub IDs<small>The other Page's videos, at the end</small></button>
+          </div></div><button class="btn" id="x-psubs" style="height:32px">Paste</button></div></div>
       <div class="sub">One sub ID per line, same order as the links</div>
       <textarea id="x-subs" spellcheck="false"></textarea>
     </section>
   </div>
   <div class="statusline" id="x-statusline"><span id="x-status">Paste your links on the left and sub IDs on the right.</span></div>
+  <details class="more"><summary>More tools · Fuse, split, shortener setup</summary>
   <section class="card xtools">
-    <span class="lbl">Tools</span>
-    <button class="btn primary" id="x-fuse" style="height:34px">Fuse files</button>
+    <button class="btn" id="x-fuse" style="height:34px">Fuse files</button>
     <button class="btn" id="x-split" style="height:34px">Split file</button>
-    <button class="btn" id="x-short" style="height:34px">Shopee shortener</button>
+    <button class="btn" id="x-shopee" style="height:34px;display:none">Open Shopee Custom Link</button>
+    <button class="btn" id="x-ext" style="height:34px" title="One-time: add the fba-dav shortener extension to your Shopee Chrome profile">Install shortener extension</button>
+    <button class="btn" id="x-short" style="height:34px;display:none" title="Old way: the bookmark button">Bookmark (old)</button>
     <span class="sub" id="x-tool">Fuse IC + DT for the boss · Split his converted file back</span>
     <button class="linkish" id="x-tfolder" hidden>Open folder</button>
   </section>
+  </details>
 </main>
 
 <main id="view-post" hidden>
@@ -527,7 +737,7 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
     <div class="field"><label>Converted links file</label><div class="fold"><span class="p" id="p-sheet">none yet</span><button class="btn" id="p-picks">Choose</button></div></div>
     <div class="field"><label for="p-template">Caption</label><textarea class="t" id="p-template" style="height:56px"></textarea></div>
     <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap">
-      <button class="btn primary" id="p-load" style="height:38px">Load videos + links</button>
+      <button class="btn tonal" id="p-load" style="height:38px">Load videos + links</button>
       <label class="chk"><input type="checkbox" id="p-comment" checked> Comment the caption on each post</label>
       <span class="chk">Wait between posts <input class="t" id="p-delay" type="number" min="0" style="width:70px;height:32px"> s</span>
       <span class="sub">{link} and {product} get filled in</span>
@@ -562,7 +772,7 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
 
 <main id="view-postids" hidden>
   <header class="top"><div><div class="sub">Tools</div><h1 id="d-title">Post IDs by date</h1></div>
-    <button class="btn primary" id="d-copy" disabled>Copy all</button></header>
+    <div class="row" style="gap:8px"><button class="btn" id="d-ads" disabled title="Ad account · Page · sub ID · post ID, ready to paste in the ads sheet (needs the Excel for the sub IDs)">Copy ads rows</button><button class="btn" id="d-copy" disabled>Copy all</button></div></header>
   <section class="card opts">
     <div class="grp"><span class="lbl">Date</span><input class="t" id="d-date" type="date" style="width:160px"><button class="linkish" id="d-yest">Yesterday</button><button class="linkish" id="d-today">Today</button></div>
     <div class="grp"><span class="lbl">Page</span><div class="seg2" id="d-pages"></div></div>
@@ -573,6 +783,33 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
   </section>
   <div class="statusline" id="d-statusline"><span id="d-status"></span></div>
   <section class="card list"><div class="tbl"><table><thead><tr><th>#</th><th>Time</th><th id="d-col">Post ID</th><th>Caption</th><th></th></tr></thead><tbody id="d-rows"></tbody></table></div></section>
+</main>
+
+<main id="view-best" hidden>
+  <header class="top"><div><div class="sub">Tools · your own Reels, ranked by how likely they go viral again</div><h1>Best to repost</h1></div>
+    <div class="row" style="gap:8px"><button class="btn" id="b-copyall" disabled title="Caption of every Repost now / Strong one: Dito mabibili: link + product">Copy top captions</button><button class="btn primary" id="b-run">Rank my Reels</button></div></header>
+  <section class="card opts">
+    <div class="grp"><span class="lbl">Page</span><div class="seg2" id="b-pages"></div></div>
+    <div class="grp"><span class="lbl">Look back</span><div class="seg2" id="b-days"><button data-d="30">30 days</button><button data-d="60" class="on">60 days</button><button data-d="120">120 days</button></div></div>
+    <label class="chk"><input type="checkbox" id="b-one" checked> One per product</label>
+    <label class="chk"><input type="checkbox" id="b-skip"> Hide “Skip”</label>
+    <button class="linkish" id="b-how">How is it ranked?</button>
+  </section>
+  <div class="statusline" id="b-statusline"><span id="b-status">Press Rank my Reels. The first time reads every Reel's numbers from Facebook (a minute or two); after that it's quick.</span><div class="prog" id="b-prog" hidden><i style="width:0"></i></div></div>
+  <section class="card list"><div class="tbl" style="max-height:calc(100vh - 300px)"><table><thead><tr><th>#</th><th>Verdict</th><th>Product</th><th>Page</th><th style="text-align:right" title="Plays compared with your usual Reels posted around the same days">× normal</th><th style="text-align:right">Plays</th><th style="text-align:right" title="Average watch time ÷ video length">Hold</th><th style="text-align:right">Reactions · Comments · Shares</th><th>Posted</th><th></th></tr></thead><tbody id="b-rows"></tbody></table></div></section>
+  <div class="modal" id="b-help" hidden><div class="box">
+    <h2 style="margin:0;font-size:16px">How “Best to repost” ranks your Reels</h2>
+    <div style="font-size:13px;line-height:1.55;color:var(--muted)">
+      Each Reel is compared with <b>your own Reels posted within 15 days of it, on the same Page</b>, so a slow week or a good week doesn't fool it.<br><br>
+      <b>45% Breakout</b>: plays vs. your normal (“3.2× normal” = the algorithm pushed it).<br>
+      <b>25% Action</b>: reactions + 2×comments + 3×shares per play (smoothed, so tiny Reels can't win by luck).<br>
+      <b>20% Hold</b>: average watch time ÷ length. A strong hook works again.<br>
+      <b>10% Shares</b>: shares spread a Reel beyond your followers.<br><br>
+      Reels from the last 2 days are left out (numbers still growing). If the same product was posted again in the last 14 days, it drops a bit: the same people already saw it.<br><br>
+      <b>Tips for the repost:</b> post it on the <b>other Page</b> first, or wait 2+ weeks on the same Page. A new cover, caption or first second helps Facebook treat it as new.
+    </div>
+    <div style="display:flex;justify-content:flex-end"><button class="btn primary" id="b-help-ok">Got it</button></div>
+  </div></div>
 </main>
 
 <main id="view-cover" hidden>
@@ -609,14 +846,19 @@ td textarea.cap:focus{border-color:var(--red);background:#fff;outline:none;color
   </section>
 
   <section class="card set">
+    <div><h2>Shopee shortener</h2><div class="hint">The Chrome profile that is logged into Shopee Affiliate. Boss file → Open Shopee Custom Link opens it there.</div></div>
+    <div class="field"><label for="s-shopee">Chrome profile (email)</label><select class="t" id="s-shopee"></select></div>
+  </section>
+
+  <section class="card set">
     <div><h2>Gemini (product scan)</h2><div class="hint" id="s-gem">…</div></div>
     <div class="field"><label for="s-key">New API key</label>
-      <div class="row" style="gap:8px"><input class="t" id="s-key" type="password" placeholder="Paste a key from aistudio.google.com/apikey" autocomplete="off"><button class="btn primary" id="s-keysave" style="height:36px;white-space:nowrap">Save key</button></div></div>
+      <div class="row" style="gap:8px"><input class="t" id="s-key" type="password" placeholder="Paste a key from aistudio.google.com/apikey" autocomplete="off"><button class="btn" id="s-keysave" style="height:36px;white-space:nowrap">Save key</button></div></div>
   </section>
 
   <section class="card set">
     <div><h2>Shortcut</h2><div class="hint">Puts fba-dav on your Desktop and in the Start menu. To pin it: right-click the Desktop icon → Show more options → Pin to taskbar (or right-click the app on the taskbar while it's open → Pin to taskbar).</div></div>
-    <div><button class="btn primary" id="s-shortcut" style="height:36px">Create desktop shortcut</button></div>
+    <div><button class="btn" id="s-shortcut" style="height:36px">Create desktop shortcut</button></div>
   </section>
 
   <section class="card set">
@@ -679,13 +921,18 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let api = null, info = null, week = null, weekOffset = 0, view = 'today';
 let both = false;
-const VIEWS = ['today', 'collect', 'subids', 'excel', 'post', 'report', 'settings', 'check', 'postids', 'cover'];
+const VIEWS = ['today', 'collect', 'subids', 'excel', 'post', 'report', 'settings', 'check', 'postids', 'cover', 'best'];
 let dMode = 'postids';
 try { both = localStorage.getItem('fba-both') === '1'; } catch (e) { /* storage off: start on one Page */ }
 
 function toast(text) {
-  const t = $('toast'); t.textContent = text; t.classList.add('show');
-  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2200);
+  let box = document.querySelector('.toaststack');
+  if (!box) { box = document.createElement('div'); box.className = 'toaststack'; document.body.appendChild(box); }
+  const t = document.createElement('div'); t.className = 'tst in'; t.textContent = text; box.appendChild(t);
+  const lay = () => { const all = [...box.children]; all.forEach((el, i) => { const d = all.length - 1 - i;
+    el.style.transform = `translateY(${-d * 9}px) scale(${1 - d * 0.05})`; el.style.opacity = d > 2 ? 0 : 1 - d * 0.18; el.style.zIndex = 10 - d; }); };
+  lay();
+  setTimeout(() => { t.style.opacity = 0; t.style.transform += ' translateY(10px)'; setTimeout(() => { t.remove(); lay(); }, 320); }, 2600);
 }
 
 function go(where) {
@@ -695,10 +942,12 @@ function go(where) {
     view = where;
     VIEWS.forEach((v) => $('view-' + v).hidden = v !== where);
     if (where === 'collect' || where === 'subids') { pollList(true); }
+    if (where === 'collect') fPoll(true);
     if (where === 'excel') loadExcel();
     if (where === 'post') pollPost(true);
     if (where === 'check') loadCheck();
     if (where === 'cover') loadCover();
+    if (where === 'best') bSetup();
     if (where === 'settings') loadSettings();
     document.querySelectorAll('.menu button').forEach((b) => b.classList.toggle('on', b.dataset.go === where));
     document.querySelector('.setbtn').classList.toggle('on', where === 'settings');
@@ -1164,13 +1413,82 @@ function xRefresh() {
   $('x-statusline').classList.toggle('err', !!bad);
 }
 async function loadExcel() {
+  const other = (info.pages || []).find((p) => p.id !== info.active);
+  $('x-other').hidden = !other; if (other) $('x-other').innerHTML = `Add ${esc(other.code || other.name)} sub IDs<small>The other Page's videos, at the end</small>`;
   const x = await api.x_info();
   if (!$('x-name').value.trim()) $('x-name').value = x.name;
   xRefresh();
 }
 $('x-links').addEventListener('input', xRefresh); $('x-subs').addEventListener('input', xRefresh);
-$('x-plinks').onclick = async () => { $('x-links').value = (await api.read_clipboard()).trim() + '\n'; xRefresh(); };
+$('x-plinks').onclick = async () => {        // box already has links: the pasted ones go at the end
+  const add = (await api.read_clipboard()).trim(), cur = $('x-links').value.trim();
+  $('x-links').value = (cur ? cur + '\n' : '') + add + '\n'; xRefresh();
+  if (cur) toast('Added to the end of the links');
+};
+$('x-other').onclick = async () => {
+  const r = await api.x_other();
+  if (!r.subids.length) { $('x-status').textContent = r.msg || 'No sub IDs on the other Page yet.'; $('x-statusline').classList.add('err'); return; }
+  const S = lines($('x-subs').value).filter((x) => !r.subids.includes(x));
+  $('x-subs').value = S.concat(r.subids).join('\n') + '\n';
+  xRefresh(); toast(`Added ${r.subids.length} ${r.code} sub IDs at the end` + (r.msg ? '. ' + r.msg : ''));
+};
 $('x-psubs').onclick = async () => { $('x-subs').value = (await api.read_clipboard()).trim() + '\n'; xRefresh(); };
+let xTimer = null;
+const isRaw = (l) => /^https?:\/\//i.test(l) && !/^https?:\/\/s\.shopee\.ph\//i.test(l);
+$('x-shorten').onclick = async () => {
+  const L = lines($('x-links').value);
+  const raw = [...new Set(L.filter(isRaw))];
+  if (!raw.length) { toast('Every link is already short'); return; }
+  const r = await api.x_shorten(raw);
+  $('x-status').textContent = r.msg; $('x-statusline').classList.toggle('err', !r.ok);
+  if (!r.ok) return;
+  $('x-shorten').disabled = true;
+  const poll = async () => {
+    const st = await api.x_shorten_state();
+    if (!st.active) { $('x-shorten').disabled = false; btnProgress($('x-shorten'), null); return; }
+    if (!st.result) btnProgress($('x-shorten'), st.total ? st.done / st.total : 0.04, st.captcha ? 'Captcha!' : (st.taken ? `${st.done}/${st.total}` : 'Opening…'));
+    if (st.result) {
+      const map = {}; st.links.forEach((l, i) => { map[l] = st.result[i]; });
+      let bad = 0;
+      const N = lines($('x-links').value).map((l) => { const s2 = map[l]; if (!s2) return l; if (s2.startsWith('FAILED')) { bad++; return l; } return s2; });
+      $('x-links').value = N.join('\n') + '\n'; xRefresh();
+      $('x-status').textContent = st.msg + (bad ? ` ${bad} failed: they stay as they were, press Shorten links again.` : ' Links replaced in the same rows.');
+      $('x-statusline').classList.toggle('err', !!bad);
+      await api.x_shorten_cancel(); $('x-shorten').disabled = false; toast('Links shortened');
+      btnProgress($('x-shorten'), 1, bad ? `${bad} failed` : 'Shortened ✓'); setTimeout(() => btnProgress($('x-shorten'), null), 1800); return;
+    }
+    $('x-status').textContent = st.captcha ? 'CAPTCHA in Chrome: solve it there, shortening continues by itself.'
+      : (st.taken ? `${st.msg || 'Shortening…'} (${st.done}/${st.total})` : 'Waiting for Chrome… (is the fba-dav shortener extension installed in that profile?)');
+    $('x-statusline').classList.toggle('err', !!st.captcha);
+    xTimer = setTimeout(poll, 800);
+  };
+  clearTimeout(xTimer); poll();
+};
+$('x-ext').onclick = async () => { const r = await api.x_install_ext(); $('x-tool').textContent = r.msg; $('x-tool').className = 'ok'; };
+$('x-shopee').onclick = async () => {
+  const r = await api.x_open_shopee();
+  $('x-status').textContent = r.msg; $('x-statusline').classList.toggle('err', !r.ok);
+};
+$('x-fill').onclick = async () => {
+  const r = await api.x_fill();
+  const rows = r.rows || [];
+  if (!rows.length) { $('x-status').textContent = 'No fill videos today. Use Fill IC in Collect videos first.'; $('x-statusline').classList.add('err'); return; }
+  let L = lines($('x-links').value), S = lines($('x-subs').value);
+  if (L.length === S.length) {             // take out fill rows put in before (matched by link), they get replaced
+    const fl = new Set(rows.map((x) => x.link));
+    const keep = L.map((l, i) => !fl.has(l));
+    L = L.filter((_, i) => keep[i]); S = S.filter((_, i) => keep[i]);
+  }
+  const add = rows.filter((x) => !S.includes(x.sub_id) && !L.includes(x.link));
+  if (!add.length) { toast('Fill rows are already in'); return; }
+  // after the last IC row (so IC stays together: boss IC, then fill), else at the end
+  let at = L.length === S.length ? S.reduce((last, x, i) => codeOf(x) === 'IC' ? i + 1 : last, -1) : -1;
+  if (at < 0) at = Math.max(L.length, S.length);
+  while (L.length < at) L.push(''); while (S.length < at) S.push('');
+  L.splice(at, 0, ...add.map((x) => x.link)); S.splice(at, 0, ...add.map((x) => x.sub_id));
+  $('x-links').value = L.join('\n') + '\n'; $('x-subs').value = S.join('\n') + '\n';
+  xRefresh(); toast(`Put ${add.length} fill rows after your IC rows`);
+};
 $('x-mine').onclick = async () => {
   const x = await api.x_info();
   if (!x.subids) { $('x-status').textContent = 'No sub IDs yet. Scan in Sub IDs first (or Load saved in Collect).'; $('x-statusline').classList.add('err'); return; }
@@ -1202,6 +1520,8 @@ async function pollPost(force) {
 }
 function renderPost(force) {
   const s = ps; if (!s) return;
+  if (renderPost.was && !s.running && s.total && s.done === s.total) liquidHeart(`All ${s.total} posted`);
+  renderPost.was = !!s.running;
   const name = (s.sheet || '').split(/[\\/]/).pop();
   $('p-sub').textContent = `Step 4 · ${name || 'no links file yet'}${s.total ? ` · ${s.total} rows` : ''}`;
   $('p-folder').textContent = s.folder || '–'; $('p-folder').title = s.folder || '';
@@ -1308,6 +1628,108 @@ $('k-rows').addEventListener('click', async (e) => {
 
 /* ---------------- tools: post IDs / reel links by date */
 let dPosts = [], dSheet = '', dPage = '', dShown = [];
+
+
+/* ---------------- fill the day (IC) */
+let fTimer = null, fTouched = false;
+async function fPoll(first) {
+  clearTimeout(fTimer);
+  let f;
+  try { f = await api.f_info(); } catch (e) { api.log('fill: ' + e); return; }
+  const per = (f.pages || []).map((p) => `${p.code} ${p.videos}`).join(' + ');
+  $('f-title').textContent = `Today: ${per || 'no Pages'} = ${f.total} of ${f.max}`;
+  if (first || !fTouched) $('f-n').value = f.fill;
+  $('f-go').disabled = !!f.busy || !f.ic;
+  if (f.busy) btnProgress($('f-go'), (f.done || 0) / Math.max(1, f.steps || 1), `Filling ${f.done || 0}/${f.steps || '…'}`);
+  else if (fPoll.was) { btnProgress($('f-go'), 1, (f.result || []).length ? 'Filled ✓' : 'Done'); setTimeout(() => btnProgress($('f-go'), null), 1600); }
+  fPoll.was = !!f.busy;
+  const prog = $('f-prog');
+  prog.hidden = !f.busy;
+  if (f.busy && f.steps) prog.firstElementChild.style.width = Math.round(100 * (f.done || 0) / f.steps) + '%';
+  let d = f.msg || (f.fill ? `Fill ${f.fill} on IC with your best Reels from the last 60 days. Sub IDs and links come from the old posts, so there's no Gemini scan. A Reel used here rests for 7 days.`
+                           : `You're at ${f.max}. Nothing to fill.`);
+  if (!f.busy && f.errors && f.errors.length && f.result && f.result.length) d += '  ' + f.errors.join(' ');
+  if (!f.ic) d = 'No Page has the code IC. Set it in Settings.';
+  $('f-desc').textContent = d;
+  if (f.busy && view === 'collect') fTimer = setTimeout(() => fPoll(false), 800);
+  else if (!first && f.result && f.result.length) pollList(true);
+}
+$('f-n').oninput = () => { fTouched = true; };
+$('f-go').onclick = async () => {
+  const n = +$('f-n').value || 0;
+  if (!n) { toast('Nothing to fill'); return; }
+  fTouched = false;
+  await api.f_run(n);
+  fPoll(false);
+};
+
+/* ---------------- best to repost */
+let bPage = '', bDays = 60, bRows = [], bTimer = null, bTpl = '';
+const nfmt = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'K' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n);
+function bSetup() {
+  const pages = [{ id: '', code: 'Both' }, ...info.pages];
+  $('b-pages').innerHTML = pages.map((p) => `<button data-p="${esc(p.id)}" class="${p.id === bPage ? 'on' : ''}">${esc(p.code || p.name)}</button>`).join('');
+  bPoll();
+}
+$('b-pages').addEventListener('click', (e) => { const b = e.target.closest('[data-p]'); if (b) { bPage = b.dataset.p; bSetup(); } });
+$('b-days').addEventListener('click', (e) => { const b = e.target.closest('[data-d]'); if (!b) return; bDays = +b.dataset.d; $('b-days').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); });
+$('b-skip').onchange = () => bRender();
+$('b-how').onclick = () => { $('b-help').hidden = false; };
+$('b-help-ok').onclick = () => { $('b-help').hidden = true; };
+$('b-run').onclick = async () => { skeleton($('b-rows'), 10); await api.b_run(bDays, bPage, $('b-one').checked); bPoll(); };
+async function bPoll() {
+  clearTimeout(bTimer);
+  const st = await api.b_state();
+  if (st.template) bTpl = st.template;
+  $('b-run').disabled = !!st.busy;
+  if (st.busy) { btnProgress($('b-run'), st.total ? (st.done || 0) / st.total : 0.05, st.total ? `Reading ${st.done || 0}/${st.total}` : 'Ranking…'); if (!$('b-rows').querySelector('.skel')) skeleton($('b-rows'), 10); }
+  else btnProgress($('b-run'), null);
+  const prog = $('b-prog');
+  prog.hidden = !st.busy || !st.total;
+  if (st.total) prog.querySelector('i').style.width = Math.round(100 * (st.done || 0) / st.total) + '%';
+  if (st.msg) $('b-status').textContent = st.msg + (st.errors && st.errors.length ? '  Note: ' + st.errors.join(' ') : '');
+  $('b-statusline').classList.toggle('err', !!st.error || !!(st.errors && st.errors.length && !(st.rows || []).length));
+  if (!st.busy) { const wasSkel = !!$('b-rows').querySelector('.skel'); bRows = st.rows || []; bRender(); if (wasSkel) handoff($('b-rows')); }
+  if (st.busy && view === 'best') bTimer = setTimeout(bPoll, 700);
+}
+function bCaption(r) {
+  const tpl = bTpl || 'Dito mabibili: {link}\n{product}';
+  return tpl.replace('{link}', r.link).replace('{product}', r.product);
+}
+$('b-copyall').onclick = async () => {
+  const pick = bRows.filter((r) => r.link && (r.verdict === 'Repost now' || r.verdict === 'Strong'));
+  await api.copy(pick.map(bCaption).join('\n\n'));
+  toast(`Copied ${pick.length} captions`);
+};
+function bRender() {
+  $('b-copyall').disabled = !bRows.some((r) => r.link && (r.verdict === 'Repost now' || r.verdict === 'Strong'));
+  const hide = $('b-skip').checked;
+  const cls = (v) => v === 'Repost now' ? 'run' : v === 'Strong' ? 'ok' : v === 'Good' ? 'warn' : 'wait';
+  $('b-rows').innerHTML = bRows.map((r, i) => (hide && r.verdict === 'Skip') ? '' : `<tr class="r">
+    <td class="n">${i + 1}</td>
+    <td style="font-weight:700;white-space:nowrap" class="${cls(r.verdict)}">${esc(r.verdict)}<div class="sub" style="font-size:11px;font-weight:500">top ${r.top_pct}%</div></td>
+    <td style="max-width:260px"><div style="font-weight:600">${esc(r.product)}</div>${r.link ? `<div style="font:11px var(--mono);color:var(--red-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.link)}</div>` : '<div class="bad" style="font-size:11px">no link in caption</div>'}<div class="sub" style="font-size:11px">${r.times_posted > 1 ? `posted ${r.times_posted}× in this period` : 'posted once'}${r.tired ? ` · on ${r.tired + 1} days in the last 2 weeks` : ''}</div></td>
+    <td><span class="tag ${esc(r.page)}">${esc(r.page)}</span></td>
+    <td style="text-align:right;font-weight:700">${r.x_normal}×</td>
+    <td style="text-align:right">${nfmt(r.plays)}</td>
+    <td style="text-align:right">${r.retention ? r.retention + '%' : '–'}</td>
+    <td style="text-align:right;white-space:nowrap;font-size:12px">${nfmt(r.reactions)} · ${nfmt(r.comments)} · ${nfmt(r.shares)}</td>
+    <td style="white-space:nowrap">${esc(r.posted)}</td>
+    <td style="white-space:nowrap"><button class="btn mini" data-bopen="${i}">Open</button> <button class="btn mini" data-bcap="${i}" ${r.link ? '' : 'disabled'} title="Copy: Dito mabibili: link + product">Copy caption</button> <button class="btn mini primary" data-bget="${i}" title="Save this Reel into the Videos folder of the Page picked in the sidebar">Get video</button></td>
+  </tr>`).join('') || '<tr><td colspan="10" class="wait" style="padding:20px">Nothing ranked yet.</td></tr>';
+}
+$('b-rows').addEventListener('click', async (e) => {
+  const o = e.target.closest('[data-bopen]'), g = e.target.closest('[data-bget]'), c = e.target.closest('[data-bcap]');
+  if (c) { await api.copy(bCaption(bRows[+c.dataset.bcap])); toast('Caption copied'); }
+  if (o) { const r = bRows[+o.dataset.bopen]; api.open_url(r.permalink ? (r.permalink.startsWith('http') ? r.permalink : 'https://www.facebook.com' + r.permalink) : `https://www.facebook.com/reel/${r.video_id}`); }
+  if (g) {
+    g.disabled = true; g.textContent = 'Saving…';
+    const res = await api.b_download(+g.dataset.bget);
+    g.textContent = res.ok ? 'Saved' : 'Get video'; g.disabled = res.ok;
+    toast(res.msg);
+  }
+});
+
 function dSetup() {
   const reels = dMode === 'reels';
   $('d-title').textContent = reels ? 'Reel links by date' : 'Post IDs by date';
@@ -1317,7 +1739,8 @@ function dSetup() {
   document.querySelectorAll('.menu button').forEach((b) => b.classList.toggle('on', b.dataset.go === dMode));
   if (!$('d-date').value) $('d-date').value = new Date().toISOString().slice(0, 10);
   if (!dPage) dPage = info.active;
-  $('d-pages').innerHTML = info.pages.map((p) => `<button data-p="${esc(p.id)}" class="${p.id === dPage ? 'on' : ''}">${esc(p.code || p.name)}</button>`).join('');
+  $('d-pages').innerHTML = info.pages.map((p) => `<button data-p="${esc(p.id)}" class="${p.id === dPage ? 'on' : ''}">${esc(p.code || p.name)}</button>`).join('')
+    + (info.pages.length > 1 ? `<button data-p="both" class="${dPage === 'both' ? 'on' : ''}">Both</button>` : '');
   dRender();
 }
 $('d-pages').addEventListener('click', (e) => { const b = e.target.closest('[data-p]'); if (b) { dPage = b.dataset.p; dSetup(); } });
@@ -1328,11 +1751,12 @@ $('d-pick').onclick = async () => { const f = await api.p_pick_sheet(); if (f) {
 $('d-noxl').onclick = () => { dSheet = ''; $('d-excel').textContent = 'optional: puts them in Excel row order'; $('d-noxl').hidden = true; };
 $('d-get').onclick = async () => {
   $('d-get').disabled = true; $('d-status').textContent = 'Asking Facebook for every post on that day…';
+  skeleton($('d-rows'), 5, 8);
   const r = await api.t_posts($('d-date').value, dPage, dSheet);
   $('d-get').disabled = false;
-  if (!r.ok) { $('d-status').textContent = r.msg; $('d-statusline').classList.add('err'); return; }
+  if (!r.ok) { $('d-status').textContent = r.msg; $('d-statusline').classList.add('err'); dRender(); return; }
   $('d-statusline').classList.remove('err');
-  dPosts = r.posts; dRender();
+  dPosts = r.posts; dRender(); handoff($('d-rows'));
 };
 ['d-only', 'd-shops'].forEach((id) => $(id).addEventListener('change', dRender));
 $('d-search').addEventListener('input', dRender);
@@ -1346,6 +1770,7 @@ function dRender() {
   }
   dShown = posts;
   $('d-copy').disabled = !posts.length;
+  $('d-ads').disabled = !posts.some((p) => p.id);
   $('d-rows').innerHTML = posts.map((p, i) => `<tr><td class="n">${i + 1}</td><td class="sub">${esc(p.time)}</td>
     <td class="sid" style="font-family:var(--mono)">${esc(p.id ? (reels ? (p.link || p.id) : p.id) : 'NOT FOUND')}</td>
     <td style="font-size:12px">${esc((p.message.split('\n')[1] || p.message).slice(0, 70))}${p.sub_id ? ` <span class="sub">· ${esc(p.sub_id)}</span>` : ''}</td>
@@ -1355,6 +1780,20 @@ function dRender() {
     : `${posts.length} posts, oldest first.${dPosts.length - posts.length ? ` ${dPosts.length - posts.length} hidden.` : ''}`;
 }
 $('d-rows').addEventListener('click', (e) => { const b = e.target.closest('[data-url]'); if (b) api.open_url(b.dataset.url); });
+$('d-ads').onclick = async () => {
+  if (!dShown.some((p) => p.id && p.sub_id)) {
+    $('d-status').textContent = 'Ads rows need the sub IDs: press Choose (next to Excel), pick that day\'s converted Excel, then Get posts again.';
+    $('d-statusline').classList.add('err'); return;
+  }
+  const st = await api.get_settings();
+  const page = (info.pages || []).find((p) => p.id === dPage) || {};
+  const rows = dShown.filter((p) => p.id).map((p) => [st.ad_account || '', p.page_name || page.name || '', p.sub_id || '', p.id].join('\t'));
+  await api.copy(rows.join('\n'));
+  const noSub = dShown.filter((p) => p.id && !p.sub_id).length;
+  toast(`Copied ${rows.length} ads rows`);
+  $('d-status').textContent = `Copied ${rows.length} rows (ad account · Page · sub ID · post ID). Click cell A of the first empty row in the ads sheet and paste.`
+    + (noSub ? ` ${noSub} have no sub ID: choose that day's Excel first.` : '');
+};
 $('d-copy').onclick = async () => {
   const reels = dMode === 'reels';
   const lines = dShown.map((p) => (p.id ? (reels ? p.link : p.id) : ''));
@@ -1439,6 +1878,9 @@ async function loadSettings() {
     const lines = o.pages.map((p) => `${p.code}: ` + (p.kept.length ? p.kept.map((k) => `${k.videos} moved ${k.moved} (deleted ${k.deletes_on})`).join(' · ') : 'nothing waiting'));
     $('s-old').textContent = lines.join('   |   ');
   });
+  const sel = $('s-shopee'), mails = [...new Set([...(st.chrome_profiles || []), st.shopee_email].filter(Boolean))];
+  sel.innerHTML = '<option value="">Pick the logged-in profile</option>' + mails.map((m) => `<option ${m === st.shopee_email ? 'selected' : ''}>${esc(m)}</option>`).join('');
+  sel.onchange = () => save({ shopee_email: sel.value });
   $('s-gem').textContent = st.gemini ? `✓ Connected (key ${st.gemini_hint})` : '✕ No key yet. Product scan needs one (free).';
   document.querySelectorAll('#s-quality button').forEach((b) => {
     b.classList.toggle('on', b.dataset.q === st.quality);
@@ -1590,11 +2032,267 @@ async function enterApp() {
 }
 
 /* ---------------- start */
+
+/* ================= motion helpers ================= */
+// Windows "Animation effects: off" would turn these off everywhere; the app keeps them on unless you switch them off.
+let reduced = false;
+try { reduced = localStorage.getItem('fba-motion') === 'off'; } catch (e) { /* storage off */ }
+if (reduced) document.documentElement.classList.add('nomotion');
+
+// 4 pill glide
+function glideIn(box, color) {
+  if (!box) return;
+  let g = box.querySelector(':scope > .glide');
+  if (!g) { g = document.createElement('span'); g.className = 'glide'; box.prepend(g); box.classList.add('has-glide'); }
+  const on = box.querySelector(':scope > button.on');
+  if (!on || on.offsetParent === null) { g.style.opacity = 0; return; }
+  g.style.opacity = 1;
+  g.style.left = on.offsetLeft + 'px'; g.style.top = on.offsetTop + 'px';
+  g.style.width = on.offsetWidth + 'px'; g.style.height = on.offsetHeight + 'px';
+}
+function glideAll() { document.querySelectorAll('.seg, .seg2, .menu').forEach((b) => glideIn(b)); }
+new MutationObserver((ms) => {
+  if (ms.some((m) => m.target.closest && m.target.closest('.seg, .seg2, .menu'))) requestAnimationFrame(glideAll);
+}).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'], childList: true });
+addEventListener('resize', glideAll);
+document.addEventListener('click', () => requestAnimationFrame(glideAll));
+
+// 3 magnetic buttons
+function magnetic(el, pull = 6) {
+  if (!el || reduced) return;
+  el.addEventListener('pointermove', (e) => {
+    if (el.disabled) return;
+    const r = el.getBoundingClientRect();
+    const x = (e.clientX - r.left - r.width / 2) / (r.width / 2), y = (e.clientY - r.top - r.height / 2) / (r.height / 2);
+    el.style.transform = `translate(${x * pull}px, ${y * pull * 0.6}px)`;
+  });
+  el.addEventListener('pointerleave', () => { el.style.transform = ''; });
+}
+
+// 2 hold to confirm: replaces the button's click with a hold
+function holdify(el, ms, text) {
+  if (!el) return;
+  const action = el.onclick; el.onclick = null; el.classList.add('holdbtn'); el.title = text;
+  let t0 = 0, raf = 0;
+  const stop = () => { cancelAnimationFrame(raf); el.classList.remove('holding'); el.style.setProperty('--hold', '0%'); t0 = 0; };
+  const tick = () => {
+    const p = Math.min(1, (performance.now() - t0) / ms);
+    el.style.setProperty('--hold', (p * 100) + '%');
+    if (p >= 1) { stop(); el.classList.add('held'); setTimeout(() => el.classList.remove('held'), 400); action && action.call(el, new Event('click')); return; }
+    raf = requestAnimationFrame(tick);
+  };
+  el.addEventListener('pointerdown', (e) => { if (el.disabled || e.button !== 0) return; t0 = performance.now(); el.classList.add('holding'); raf = requestAnimationFrame(tick); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((n) => el.addEventListener(n, () => { if (t0 && performance.now() - t0 < ms) toast(text); stop(); }));
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (confirm(text.replace('Hold', 'Really') + '?')) action && action.call(el, e); } });
+}
+
+// 5 skeleton handoff
+function skeleton(tbody, cols, rows = 6) {
+  const widths = [20, 60, 90, 70, 40, 50, 80];
+  tbody.innerHTML = Array.from({ length: rows }, (_, r) => `<tr class="skel">${Array.from({ length: cols }, (_, c) =>
+    `<td><i style="width:${widths[(r + c) % widths.length]}%"></i></td>`).join('')}</tr>`).join('');
+}
+function handoff(tbody) { [...tbody.rows].forEach((tr, i) => { tr.classList.add('fadein'); tr.style.animationDelay = Math.min(i, 12) * 35 + 'ms'; }); }
+
+// 6 button -> progress
+function btnProgress(btn, frac, label) {
+  if (!btn) return;
+  if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+  if (frac === null) { btn.classList.remove('asprog', 'ok'); btn.textContent = btn.dataset.label; delete btn.dataset.label; return; }
+  btn.classList.add('asprog'); btn.classList.toggle('ok', frac >= 1);
+  btn.style.setProperty('--p', Math.round(Math.max(0.04, frac) * 100) + '%');
+  const lab = label || (frac >= 1 ? 'Done ✓' : Math.round(frac * 100) + '%');
+  if (lab.includes('✓')) btn.innerHTML = esc(lab.replace('✓', '').trim()) + CHECK; else btn.textContent = lab;
+}
+
+// 7 origin-aware popups: grow out of the button that opened them
+document.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  const r = b.getBoundingClientRect();
+  document.documentElement.style.setProperty('--ox', `${r.left + r.width / 2}px ${r.top + r.height / 2}px`);
+}, true);
+
+// 9 velocity tilt slider for the Fill count
+function tiltSlider(range, bubble, onInput) {
+  let lastX = 0, lastT = 0, rest = 0;
+  const place = () => { const p = (range.value - range.min) / (range.max - range.min);
+    bubble.style.left = `calc(${p * 100}% + ${(0.5 - p) * 14}px)`; bubble.textContent = range.value; };
+  range.addEventListener('input', (e) => {
+    const now = performance.now(), x = +range.value, v = (x - lastX) / Math.max(16, now - lastT) * 400;
+    bubble.style.setProperty('--r', Math.max(-25, Math.min(25, -v)) + 'deg');
+    lastX = x; lastT = now; place(); onInput && onInput(x);
+    clearTimeout(rest); rest = setTimeout(() => bubble.style.setProperty('--r', '0deg'), 90);
+  });
+  place(); return place;
+}
+
+// 10 liquid heart
+function liquidHeart(text) {
+  if (reduced) { toast(text); return; }
+  const fx = document.createElement('div'); fx.className = 'heartfx';
+  fx.innerHTML = `<svg viewBox="0 0 24 24"><defs><clipPath id="hc"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.1 4.3 2.4.7-1.3 2.2-2.4 4.3-2.4 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"/></clipPath></defs>
+    <path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.1 4.3 2.4.7-1.3 2.2-2.4 4.3-2.4 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z" fill="#fff" stroke="#C8102E" stroke-width="1.2"/>
+    <g clip-path="url(#hc)"><rect class="lq" x="0" y="0" width="24" height="24" fill="#E11D48"/></g></svg><div class="t">${esc(text)}</div>`;
+  document.body.appendChild(fx);
+  setTimeout(() => { fx.style.transition = 'opacity .4s'; fx.style.opacity = 0; setTimeout(() => fx.remove(), 450); }, 2200);
+}
+
+function motionSetup() {
+  ['c-go', 'f-go', 'b-run', 'p-start', 'x-create', 'x-shorten', 'd-get'].forEach((id) => magnetic($(id)));
+  // Start posting: hold (no accidental 30 posts). Clear list: hold instead of a popup.
+  holdify($('p-start'), 900, 'Hold to start posting');
+  $('c-clear').onclick = async () => { cs = await api.c_clear(); selected.clear(); pvIndex = null; renderList(true); toast('List cleared'); };
+  holdify($('c-clear'), 700, 'Hold to clear the list');
+  // Fill count slider
+  const n = $('f-n'), wrap = document.createElement('div'); wrap.className = 'tilt';
+  wrap.innerHTML = '<input type="range" min="0" max="30" step="1" id="f-range" aria-label="How many to fill"><span class="bub"></span>';
+  n.closest('label').after(wrap); n.closest('label').style.display = 'none';
+  const r = wrap.querySelector('input'); r.value = n.value || 0;
+  const place = tiltSlider(r, wrap.querySelector('.bub'), (v) => { n.value = v; fTouched = true; });
+  new MutationObserver(place).observe(n, { attributes: true });
+  const sync = () => { if (document.activeElement !== r && r.value != n.value) { r.value = n.value || 0; place(); } };
+  setInterval(sync, 500);
+  glideAll();
+}
+
+
+/* ================= motion set 2 helpers ================= */
+// number odometer: digits roll to the new value
+function odometer(el, text) {
+  if (reduced) { el.textContent = text; return; }
+  el.__odo = true;
+  const old = el.dataset.odo || '';
+  el.dataset.odo = text;
+  const wrap = document.createElement('span'); wrap.className = 'odo';
+  [...text].forEach((ch, i) => {
+    if (!/\d/.test(ch)) { const s = document.createElement('span'); s.textContent = ch; wrap.appendChild(s); return; }
+    const col = document.createElement('span'); col.className = 'col';
+    const strip = document.createElement('span'); strip.innerHTML = '0123456789'.split('').map((d) => `<span>${d}</span>`).join('');
+    col.appendChild(strip); wrap.appendChild(col);
+    const from = /\d/.test(old[i] || '') ? +old[i] : 0;
+    strip.style.transform = `translateY(-${from * 1.15}em)`;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      strip.style.transition = `transform ${0.6 + i * 0.08}s var(--ease)`; strip.style.transform = `translateY(-${+ch * 1.15}em)`; }));
+  });
+  el.replaceChildren(wrap);
+  setTimeout(() => { el.__odo = false; }, 0);
+}
+function watchOdo(id) {
+  const el = $(id); if (!el) return;
+  new MutationObserver(() => { if (el.__odo) return; const t = el.textContent; if (t && /\d/.test(t) && t !== el.dataset.odo) odometer(el, t); })
+    .observe(el, { childList: true, characterData: true, subtree: true });
+}
+// text decode: screen titles scramble into place
+function decode(el) {
+  if (!el || reduced) return;
+  const final = el.textContent, chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&*';
+  let f = 0; const total = 14; clearInterval(el.__dec);
+  el.__dec = setInterval(() => {
+    f++;
+    el.textContent = [...final].map((c, i) => (c === ' ' || i < (f / total) * final.length) ? c : chars[Math.floor(Math.random() * chars.length)]).join('');
+    if (f >= total) { clearInterval(el.__dec); el.textContent = final; }
+  }, 30);
+}
+// checkmark draw (used by finished buttons)
+const CHECK = '<svg class="ck" viewBox="0 0 24 24" fill="none"><path d="M4 12.5l5 5L20 6.5" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// dark mode with a circular wipe from the button
+function setTheme(dark, x, y) {
+  const apply = () => { document.documentElement.classList.toggle('dark', dark); try { localStorage.setItem('fba-theme', dark ? 'dark' : 'light'); } catch (e) {} $('themebtn').textContent = dark ? '☀' : '☾'; };
+  if (reduced || !document.startViewTransition) { apply(); return; }
+  const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  document.startViewTransition(apply).ready.then(() => {
+    document.documentElement.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
+      { duration: 650, easing: 'cubic-bezier(.22,1,.36,1)', pseudoElement: '::view-transition-new(root)' });
+  });
+}
+function motionSetup2() {
+  // theme button next to Settings
+  const b = document.createElement('button'); b.id = 'themebtn'; b.className = 'themebtn'; b.title = 'Dark / light';
+  const set = document.querySelector('.setbtn'); const row = document.createElement('div');
+  row.style.cssText = 'display:flex;gap:8px'; set.before(row); row.append(set, b); set.style.flex = '1';
+  let dark = false; try { dark = localStorage.getItem('fba-theme') === 'dark'; } catch (e) {}
+  document.documentElement.classList.toggle('dark', dark); b.textContent = dark ? '☀' : '☾';
+  b.onclick = (e) => setTheme(!document.documentElement.classList.contains('dark'), e.clientX, e.clientY);
+  ['r-total', 'r-pay', 'o-pay', 'o-posts', 'o-avg'].forEach(watchOdo);
+  // titles decode when you open a screen
+  const goOrig = go;
+  const seen = new Set(), daily = ['today', 'collect', 'subids', 'excel', 'post', 'report'];
+  go = function (where) { goOrig(where); if (daily.includes(where) || seen.has(where)) return; seen.add(where);
+    decode(document.querySelector('main:not([hidden]) header h1')); };
+  // avatar fan-out on "Who's logging in?"
+  const whoOrig = showWho;
+  showWho = async function () { await whoOrig(); const t = [...$('whotiles').children], mid = (t.length - 1) / 2;
+    t.forEach((el, i) => { el.style.setProperty('--i', i); el.style.setProperty('--fx', `${(mid - i) * 178}px`); el.style.animation = 'none'; el.offsetWidth; el.style.animation = ''; }); };
+}
+
+
+/* ================= UI/UX tips helpers ================= */
+// 1 + 3: copy buttons pulse green, label crossfades with blur to "Copied ✓", then back
+let lastBtn = null;
+document.addEventListener('pointerdown', (e) => { lastBtn = e.target.closest('.btn'); }, true);
+function confirmPulse(btn, text) {
+  if (!btn || btn.classList.contains('asprog')) return;
+  if (!btn.dataset.orig) btn.dataset.orig = btn.innerHTML;
+  btn.classList.add('confirmed', 'pulse');
+  btn.innerHTML = `<span class="swap">${esc(text)}${CHECK}</span>`;
+  clearTimeout(btn.__cp);
+  btn.__cp = setTimeout(() => { btn.classList.remove('confirmed', 'pulse'); btn.innerHTML = `<span class="swap">${btn.dataset.orig}</span>`; delete btn.dataset.orig; }, 1400);
+}
+// 2: click a Best-to-repost row: it opens in place with the numbers behind its rank
+function bExpand(tr, r) {
+  const next = tr.nextElementSibling;
+  if (next && next.classList.contains('det')) { next.classList.remove('open'); tr.classList.remove('exp'); setTimeout(() => next.remove(), 400); return; }
+  const d = document.createElement('tr'); d.className = 'det';
+  d.innerHTML = `<td colspan="10"><div class="in">
+    <div>Reach<b>${nfmt(r.reach || 0)}</b></div><div>Length<b>${r.length || '–'}s</b></div>
+    <div>Score<b>${r.score}</b></div><div>Shopee link<b style="font:12px var(--mono);word-break:break-all">${esc(r.link || '–')}</b></div></div></td>`;
+  tr.after(d); tr.classList.add('exp'); requestAnimationFrame(() => d.classList.add('open'));
+}
+// 4: lists stretch a little past their ends and spring back
+function rubberBand(box) {
+  const t = box.querySelector('table'); if (!t || box.__rb) return; box.__rb = true;
+  let pull = 0, timer = 0;
+  box.addEventListener('wheel', (e) => {
+    const atTop = box.scrollTop <= 0 && e.deltaY < 0, atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 1 && e.deltaY > 0;
+    if (!atTop && !atEnd) return;
+    pull = Math.max(-40, Math.min(40, pull - e.deltaY * 0.15));
+    t.classList.add('band'); t.style.transform = `translateY(${pull}px)`;
+    clearTimeout(timer); timer = setTimeout(() => { t.classList.remove('band'); t.style.transform = ''; pull = 0; }, 90);
+  }, { passive: true });
+}
+function uxSetup() {
+  // pulse on every copy
+  const real = api;
+  api = new Proxy(real, { get: (t, k) => {
+    if (k === 'copy') return async (x) => { const r = await t.copy(x); confirmPulse(lastBtn, 'Copied'); return r; };
+    const v = t[k]; return typeof v === 'function' ? v.bind(t) : v; } });
+  // expand rows in Best to repost (not when a button in the row was clicked)
+  $('b-rows').addEventListener('click', (e) => {
+    if (e.target.closest('button')) return;
+    const tr = e.target.closest('tr'); if (!tr || tr.classList.contains('det')) return;
+    const i = [...$('b-rows').querySelectorAll('tr:not(.det)')].indexOf(tr);
+    const shown = bRows.filter((r) => !($('b-skip').checked && r.verdict === 'Skip'));
+    if (shown[i]) bExpand(tr, shown[i]);
+  });
+  document.querySelectorAll('.tbl').forEach(rubberBand);
+  new MutationObserver(() => document.querySelectorAll('.tbl').forEach(rubberBand)).observe(document.body, { childList: true, subtree: true });
+}
+
+
+/* rework: Boss file Add menu */
+function reworkSetup() {
+  const m = $('x-addmenu');
+  $('x-add').onclick = (e) => { e.stopPropagation(); m.hidden = !m.hidden; };
+  m.addEventListener('click', () => { m.hidden = true; });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.addwrap')) m.hidden = true; });
+}
+
 async function start() {
   api = window.pywebview.api;
   loadMoneyHidden();
   info = await api.info();
   $('logo').src = info.logo; $('ver').textContent = `v${info.version}`;
+  try { reworkSetup(); motionSetup(); motionSetup2(); uxSetup(); } catch (e) { api.log('motion: ' + e); }
   await showWho();               // "Who's logging in?" first, every time the app opens
 }
 if (window.pywebview && window.pywebview.api) start(); else window.addEventListener('pywebviewready', start);

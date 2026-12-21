@@ -40,6 +40,7 @@ class Settings:
     pay_rate: int = 30         # pesos per post made from a TikTok download, for the weekly summary
     hide_money: bool = False   # Report & pay: the eye button hides the amounts
     pay_rate_other: int = 20   # pesos per post of a preloaded / Google Drive video
+    shopee_chrome_email: str = ""   # the Chrome profile that is logged into Shopee Affiliate
     fb_pages: list = field(default_factory=list)  # saved Pages: {"id", "name", "token"} (tokens encrypted)
 
     @classmethod
