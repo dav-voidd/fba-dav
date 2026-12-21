@@ -94,6 +94,29 @@ _AVOID_UNTIL: dict[str, float] = {}       # models that were slow/busy/out of qu
 AVOID_FOR = 15 * 60                       # seconds
 
 
+def _paid_path():
+    from ..config import CONFIG_PATH
+    return CONFIG_PATH.parent / "gemini_paid_only.json"
+
+
+def _load_paid() -> set[str]:
+    try:
+        return set(json.loads(_paid_path().read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError):
+        return set()
+
+
+_PAID_ONLY: set[str] = _load_paid()        # free limit 0 / not on free plan: never try again (remembered on disk)
+
+
+def _mark_paid(model: str) -> None:
+    _PAID_ONLY.add(model)
+    try:
+        _paid_path().write_text(json.dumps(sorted(_PAID_ONLY)), encoding="utf-8")
+    except OSError:
+        pass
+
+
 def _avoid(model: str) -> None:
     _AVOID_UNTIL[model] = time.time() + AVOID_FOR
 
@@ -114,6 +137,11 @@ class GeminiClient:
         self._fallbacks: list[str] | None = None
         self._limited: dict[str, int] = {}
         self._status = on_status or (lambda _msg: None)
+        if self._model in _PAID_ONLY:             # e.g. "flash-latest" now points to a paid-only model
+            try:
+                self._switch_model(f"{self._model} is paid-only")
+            except Exception:
+                pass
 
     @property
     def model(self) -> str:
@@ -219,6 +247,9 @@ class GeminiClient:
                 self._switch_model(f"{self._model} rejected the request")
                 continue
             if status == 404 or (status == 429 and "limit: 0" in last_error.lower()):
+                _mark_paid(self._model)
+                for name in re.findall(r"model: ([\w.\-]+)", last_error):
+                    _mark_paid(name)              # the alias and the model it points to
                 self._switch_model(f"{self._model} isn't available on your free plan")
                 continue
             if status in (500, 503, 504):
@@ -252,12 +283,13 @@ class GeminiClient:
     def _switch_model(self, reason: str, prefer_lite: bool = False) -> None:
         if self._fallbacks is None:
             self._fallbacks = self._flash_models()
-        remaining = [m for m in self._fallbacks if m != self._model]
+        # paid-only models are gone for good; busy ones stay in the rotation (they're just tried last)
+        usable = [m for m in self._fallbacks if m not in _PAID_ONLY]
+        remaining = [m for m in usable if m != self._model]
         fresh = [m for m in remaining if not _avoided(m)]
         remaining = fresh or remaining            # prefer models that weren't slow just now
         if not remaining:
-            raise ScanError(f"{reason}, and no other Gemini model was found.")
-        self._fallbacks = remaining
+            raise ScanError(f"{reason}, and no other free Gemini model was found.")
         # Slow/busy: jump to the newest Flash-Lite (fast, and on separate capacity).
         lite = rank_models([m for m in remaining if "lite" in m]) if prefer_lite else []
         self._model = lite[0] if lite else remaining[0]
