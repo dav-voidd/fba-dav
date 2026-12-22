@@ -332,6 +332,11 @@ class Engine:
             self._say(f"#{item.index:02d} failed: {(item.error or 'unknown error')[:100]}", True)
 
     def _all_finished(self, succeeded: int, failed: int) -> None:
+        if getattr(self, "_again", False) and any(i.status is Status.WAITING for i in self.items):
+            self._again = False           # videos shared from the phone while downloading: get them now
+            self.start()
+            return
+        self._again = False
         self._go = self._reading          # Drive folders still being read: they start when they're read
         if not self.drive_running:
             self._folder_first()          # videos that finished late go back to their number's place
@@ -563,6 +568,7 @@ class Engine:
                          "subid": p.display_sub_id if p and ready else "", "edited": bool(p and p.custom_sub_id),
                          "status": st, "cls": cls, "has_file": bool(item.saved_path),
                          "thumb": (item.post.cover_url or "") if item.post else "",
+                         "preview": (item.post.preview_url or "") if item.post else "",
                          "pct": 100 if item.saved_path or item.status is Status.DONE
                          else int(item.progress * 100) if item.status is Status.DOWNLOADING else 0})
         drive = [{"n": r["number"], "source": f"Drive · {r['folder_name']}", "name": r["file"].name,

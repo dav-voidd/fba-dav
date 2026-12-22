@@ -58,6 +58,69 @@ class Api:
 
     def attach(self, window) -> None:
         self._window = window
+        if self._phone().wanted_on:                  # it was on last time: turn it back on
+            self._phone().start()
+
+    # ---------------------------------------------------------------- phone (share from TikTok on Android)
+
+    def _phone(self):
+        if getattr(self, "_ph", None) is None:
+            from . import profiles
+            from ..products.phone_bridge import PhoneBridge
+            self._ph_lock = threading.Lock()
+            self._ph_find: list[str] = []            # sir's links, in order, when finding videos for them
+            self._ph_done = 0
+            self._ph_recent: list[str] = []
+            self._ph = PhoneBridge(profiles.ROOT / "phone.json", self._phone_link)
+        return self._ph
+
+    def _phone_link(self, url: str) -> str:
+        """A video shared from the phone: add it to Batch and download it (scanned after, like pasting)."""
+        with self._ph_lock:
+            e = self.engine
+            if self._ph_find and self._ph_done >= len(self._ph_find):
+                return f"All {len(self._ph_find)} links already have a video. Not added."
+            before = len(e.items)
+            e.add(url)
+            if len(e.items) == before:
+                return "Already in the list. Not added again."
+            if e.downloader.is_running:
+                e._again = True                      # starts right after the current downloads
+            else:
+                e.start()
+            n = e.items[-1].index
+            code = (e.settings.subid_code or "").upper()
+            self._ph_recent = ([f"#{n:02d} {url}"] + self._ph_recent)[:8]
+            if not self._ph_find:
+                return f"Added #{n:02d} to {code or 'this Page'}."
+            self._ph_done += 1
+            total = len(self._ph_find)
+            if self._ph_done >= total:
+                return f"Added #{n:02d} · {total}/{total} done!"
+            return f"Added #{n:02d} · {self._ph_done}/{total} done · next: {self._ph_label(self._ph_done)}"
+
+    def _ph_label(self, i: int) -> str:
+        line = self._ph_find[i]
+        name = re.sub(r"https?://\S+", "", line).strip(" -–:|·\t")
+        return name or f"link {i + 1}"
+
+    def ph_info(self) -> dict:
+        ph = self._phone()
+        total, done = len(self._ph_find), self._ph_done
+        return {"on": ph.running, "error": ph.error, "address": ph.address(), "page": ph.page(),
+                "find": total, "done": done, "next": self._ph_label(done) if done < total else "",
+                "recent": self._ph_recent}
+
+    def ph_toggle(self, on: bool) -> dict:
+        self._phone().set_on(bool(on))
+        return self.ph_info()
+
+    def ph_find(self, text: str) -> dict:
+        """Find videos for these links: one line per product, in sir's order (empty = stop)."""
+        self._phone()
+        self._ph_find = [l.strip() for l in str(text or "").splitlines() if re.search(r"https?://", l)]
+        self._ph_done = 0
+        return self.ph_info()
 
     # ---------------------------------------------------------------- profiles
 
