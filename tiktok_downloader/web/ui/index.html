@@ -443,6 +443,43 @@ html.dark .seg2 .glide,html.dark .seg .glide,html.dark .seg2 button.on,html.dark
 html.dark .btn{background:transparent}html.dark .btn.primary{background:var(--red)}
 html.dark .addmenu,html.dark details.more{background:var(--card)}
 html.dark tr.r:hover{background:#221B1E}
+
+/* ================= motion tips set 3: calm, quick, purposeful ================= */
+/* 9 ease-in-out for things moving on screen  +  10 no bounce on everyday UI */
+:root{--move:cubic-bezier(.65,0,.35,1);--enter:cubic-bezier(.22,1,.36,1);--exit:cubic-bezier(.4,0,1,1)}
+.glide{transition:left .32s var(--move),width .32s var(--move),top .32s var(--move),height .32s var(--move),opacity .15s!important}
+label.chk input[type=checkbox]::before{transition:left .26s var(--move),width .16s var(--move)!important}
+.toaststack .tst{transition:transform .3s var(--move),opacity .2s var(--exit)!important}
+.toaststack .tst.in{animation:tstin .26s var(--enter)!important}
+@keyframes tstin{from{transform:translateY(14px) scale(.95);opacity:0}}
+/* 2 dropdowns/popups open in ~200ms  +  4 start at scale .95, not 0 */
+@keyframes popin{from{opacity:0;transform:scale(.95)}}
+.menu-pop:not([hidden]),.addmenu:not([hidden]){animation:popin .18s var(--enter)!important}
+.modal:not([hidden]){animation:fade .2s var(--enter)!important}
+.modal:not([hidden]) .box{animation:popin .22s var(--enter)!important}
+/* 3 exits ~30% shorter than entrances */
+.closing{animation:popout .13s var(--exit) forwards!important}
+@keyframes popout{to{opacity:0;transform:scale(.97)}}
+.modal.closing .box{animation:popout .14s var(--exit) forwards!important}
+/* 1 stagger list rows ~50ms apart (entry only, never on every refresh) */
+tr.fadein{animation:rowin .32s var(--enter) both}
+@keyframes rowin{from{opacity:0;transform:translateY(5px)}}
+/* 7 follow-through: the screen arrives, then its contents settle a beat later */
+main.enter>*{animation:settle .34s var(--enter) both}
+main.enter>*:nth-child(2){animation-delay:40ms}main.enter>*:nth-child(3){animation-delay:80ms}
+main.enter>*:nth-child(4){animation-delay:120ms}main.enter>*:nth-child(n+5){animation-delay:150ms}
+@keyframes settle{from{opacity:0;transform:translateY(6px)}}
+tr.det .in>div{opacity:0;transform:translateY(4px);transition:opacity .25s var(--enter),transform .25s var(--enter)}
+tr.det.open .in>div{opacity:1;transform:none}
+tr.det.open .in>div:nth-child(2){transition-delay:50ms}tr.det.open .in>div:nth-child(3){transition-delay:100ms}tr.det.open .in>div:nth-child(4){transition-delay:150ms}
+/* 6 anticipation: big actions wind up a hair before they go */
+.btn.windup{animation:windup .22s var(--move)}
+@keyframes windup{0%{transform:scale(1)}45%{transform:scale(.94)}100%{transform:scale(1.02)}}
+/* 8 move in arcs: a saved video flies to "Collect videos" along a curve */
+.flydot{position:fixed;z-index:80;width:14px;height:14px;border-radius:50%;background:var(--red);box-shadow:0 2px 8px rgba(200,16,46,.4);pointer-events:none}
+.navbump{animation:navbump .35s var(--move)}
+@keyframes navbump{50%{transform:scale(1.06)}}
+.navbadge{display:inline-block;min-width:18px;height:18px;line-height:18px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;font-weight:700;text-align:center;padding:0 5px;margin-left:6px}
 </style>
 </head>
 <body>
@@ -1583,7 +1620,7 @@ $('p-ads').onclick = async () => {
   ps = await api.p_ads(acc); renderPost(); if (ps.copied) toast(`Copied ${ps.copied} rows for the ads sheet`);
 };
 $('p-more').onclick = (e) => { e.stopPropagation(); $('p-menu').hidden = !$('p-menu').hidden; };
-document.addEventListener('click', () => { $('p-menu').hidden = true; });
+document.addEventListener('click', () => { closeQuick($('p-menu')); });
 $('p-menu').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   $('p-menu').hidden = true;
@@ -1675,7 +1712,7 @@ $('b-pages').addEventListener('click', (e) => { const b = e.target.closest('[dat
 $('b-days').addEventListener('click', (e) => { const b = e.target.closest('[data-d]'); if (!b) return; bDays = +b.dataset.d; $('b-days').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); });
 $('b-skip').onchange = () => bRender();
 $('b-how').onclick = () => { $('b-help').hidden = false; };
-$('b-help-ok').onclick = () => { $('b-help').hidden = true; };
+$('b-help-ok').onclick = () => { const h = $('b-help'); h.classList.add('closing'); setTimeout(() => { h.classList.remove('closing'); h.hidden = true; }, 140); };
 $('b-run').onclick = async () => { skeleton($('b-rows'), 10); await api.b_run(bDays, bPage, $('b-one').checked); bPoll(); };
 async function bPoll() {
   clearTimeout(bTimer);
@@ -2092,7 +2129,7 @@ function skeleton(tbody, cols, rows = 6) {
   tbody.innerHTML = Array.from({ length: rows }, (_, r) => `<tr class="skel">${Array.from({ length: cols }, (_, c) =>
     `<td><i style="width:${widths[(r + c) % widths.length]}%"></i></td>`).join('')}</tr>`).join('');
 }
-function handoff(tbody) { [...tbody.rows].forEach((tr, i) => { tr.classList.add('fadein'); tr.style.animationDelay = Math.min(i, 12) * 35 + 'ms'; }); }
+function handoff(tbody) { [...tbody.rows].forEach((tr, i) => { tr.classList.add('fadein'); tr.style.animationDelay = Math.min(i, 12) * 50 + 'ms'; }); }
 
 // 6 button -> progress
 function btnProgress(btn, frac, label) {
@@ -2283,8 +2320,59 @@ function uxSetup() {
 function reworkSetup() {
   const m = $('x-addmenu');
   $('x-add').onclick = (e) => { e.stopPropagation(); m.hidden = !m.hidden; };
-  m.addEventListener('click', () => { m.hidden = true; });
-  document.addEventListener('click', (e) => { if (!e.target.closest('.addwrap')) m.hidden = true; });
+  m.addEventListener('click', () => { setTimeout(() => closeQuick(m), 0); });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.addwrap')) closeQuick(m); });
+}
+
+
+/* ================= motion tips set 3 helpers ================= */
+// 3: closing is quicker than opening (menus, Add menu, popups)
+function closeQuick(el, done) {
+  if (!el || el.hidden) { done && done(); return; }
+  if (reduced) { el.hidden = true; done && done(); return; }
+  el.classList.add('closing');
+  setTimeout(() => { el.classList.remove('closing'); el.hidden = true; done && done(); }, 135);
+}
+// 8: a dot flies from the button to the sidebar item along an arc (not a straight line)
+function flyTo(fromEl, toEl, badgeText) {
+  if (!fromEl || !toEl) return;
+  const a = fromEl.getBoundingClientRect(), b = toEl.getBoundingClientRect();
+  const x0 = a.left + a.width / 2, y0 = a.top + a.height / 2, x1 = b.left + 24, y1 = b.top + b.height / 2;
+  const cx = (x0 + x1) / 2, cy = Math.max(30, Math.min(y0, y1) - 140);   // control point above both (kept on screen): an arc
+  const finish = () => { toEl.classList.remove('navbump'); void toEl.offsetWidth; toEl.classList.add('navbump');
+    if (badgeText) { let bd = toEl.querySelector('.navbadge'); if (!bd) { bd = document.createElement('span'); bd.className = 'navbadge'; toEl.appendChild(bd); }
+      bd.textContent = badgeText; } };
+  if (reduced) { finish(); return; }
+  const d = document.createElement('div'); d.className = 'flydot'; document.body.appendChild(d);
+  const t0 = performance.now(), dur = 620;
+  const ease = (t) => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);  // ease-in-out
+  const step = (now) => {
+    const t = ease(Math.min(1, (now - t0) / dur)), u = 1 - t;
+    const x = u * u * x0 + 2 * u * t * cx + t * t * x1, y = u * u * y0 + 2 * u * t * cy + t * t * y1;
+    d.style.transform = `translate(${x - 7}px, ${y - 7}px) scale(${1 - t * 0.4})`;
+    if (t < 1) requestAnimationFrame(step); else { d.remove(); finish(); }
+  };
+  requestAnimationFrame(step);
+}
+function motionSetup3() {
+  // 6 anticipation on the big actions
+  ['c-go', 'f-go', 'x-create', 'b-run', 'd-get', 'x-shorten'].forEach((id) => { const el = $(id); if (el) el.addEventListener('click', () => {
+    if (reduced) return; el.classList.remove('windup'); void el.offsetWidth; el.classList.add('windup'); }); });
+  // 7 follow-through when a screen opens
+  const goPrev = go;
+  const settled = new Set();     // only the first time a screen opens: screens you use all day stay instant
+  go = function (where) { goPrev(where); const m = document.querySelector('main:not([hidden])'); if (!m || reduced || settled.has(where)) return; settled.add(where);
+    m.classList.remove('enter'); void m.offsetWidth; m.classList.add('enter'); setTimeout(() => m.classList.remove('enter'), 600); };
+  // 3 quicker exits for the menus
+  const collectNav = document.querySelector('.menu button[data-go="collect"]');
+  let saved = 0;
+  // 8 Get video in Best to repost: the saved video arcs into "Collect videos"
+  $('b-rows').addEventListener('click', (e) => { const g = e.target.closest('[data-bget]'); if (!g) return;
+    const watch = setInterval(() => { if (g.textContent.trim().startsWith('Saved')) { clearInterval(watch); saved++; flyTo(g, collectNav, '+' + saved); }
+      else if (g.textContent.trim() === 'Get video' && !g.disabled) clearInterval(watch); }, 200);
+    setTimeout(() => clearInterval(watch), 120000); });
+  // badge clears once you open Collect videos
+  if (collectNav) collectNav.addEventListener('click', () => { saved = 0; const bd = collectNav.querySelector('.navbadge'); if (bd) bd.remove(); });
 }
 
 async function start() {
@@ -2292,7 +2380,7 @@ async function start() {
   loadMoneyHidden();
   info = await api.info();
   $('logo').src = info.logo; $('ver').textContent = `v${info.version}`;
-  try { reworkSetup(); motionSetup(); motionSetup2(); uxSetup(); } catch (e) { api.log('motion: ' + e); }
+  try { reworkSetup(); motionSetup(); motionSetup2(); uxSetup(); motionSetup3(); } catch (e) { api.log('motion: ' + e); }
   await showWho();               // "Who's logging in?" first, every time the app opens
 }
 if (window.pywebview && window.pywebview.api) start(); else window.addEventListener('pywebviewready', start);
