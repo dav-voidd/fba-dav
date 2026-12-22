@@ -943,6 +943,7 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
     <div class="field"><label></label><div style="display:flex;flex-direction:column;gap:8px">
       <label class="chk"><input type="checkbox" id="s-numbered"> Number the files (001_, 002_…)</label>
       <label class="chk"><input type="checkbox" id="s-autoscan"> Scan products with Gemini after downloading</label>
+      <label class="chk"><input type="checkbox" id="s-sound"> Click sounds</label>
     </div></div>
   </section>
 
@@ -1289,7 +1290,7 @@ function renderList(force) {
   $('c-retry').hidden = !retryable;
   $('c-retry').textContent = s.failed && s.scan_failed && !s.downloading && !s.scanning ? `Retry ${retryable} failed`
     : (s.failed && !s.downloading ? `Retry ${s.failed} failed download${s.failed > 1 ? 's' : ''}` : `Retry ${s.scan_failed} failed scan${s.scan_failed > 1 ? 's' : ''}`);
-  if (renderList.wasBusy && !s.busy) fPoll(false);
+  if (renderList.wasBusy && !s.busy) { fPoll(false); sfx.done(); }
   renderList.wasBusy = !!s.busy;
   $('c-count').textContent = s.total || s.drive.length ? `· ${s.total} in list${s.drive.length ? ` · ${s.drive.length} from Drive` : ''}` : '';
   statusTo('c', s); statusTo('s2', s);
@@ -1652,7 +1653,7 @@ async function fPoll(first) {
   if (first || !fTouched) $('f-n').value = f.fill;
   $('f-go').disabled = !!f.busy || !f.ic;
   if (f.busy) btnProgress($('f-go'), (f.done || 0) / Math.max(1, f.steps || 1), `Filling ${f.done || 0}/${f.steps || '…'}`);
-  else if (fPoll.was) { btnProgress($('f-go'), 1, (f.result || []).length ? 'Filled ✓' : 'Done'); setTimeout(() => btnProgress($('f-go'), null), 1600); }
+  else if (fPoll.was) { sfx.done(); btnProgress($('f-go'), 1, (f.result || []).length ? 'Filled ✓' : 'Done'); setTimeout(() => btnProgress($('f-go'), null), 1600); }
   fPoll.was = !!f.busy;
   const prog = $('f-prog');
   prog.hidden = !f.busy;
@@ -1958,6 +1959,7 @@ async function loadSettings() {
   });
   $('s-numbered').checked = st.numbered; $('s-numbered').onchange = (e) => save({ numbered: e.target.checked });
   $('s-autoscan').checked = st.auto_scan; $('s-autoscan').onchange = (e) => save({ auto_scan: e.target.checked });
+  $('s-sound').checked = sfx.on; $('s-sound').onchange = (e) => { sfx.set(e.target.checked); if (e.target.checked) sfx.click(); };
   $('s-template').value = st.template; $('s-template').oninput = (e) => saveSoon({ template: e.target.value });
   $('s-delay').value = st.delay; $('s-delay').oninput = (e) => e.target.value && saveSoon({ delay: parseInt(e.target.value, 10) });
   $('s-ad').value = st.ad_account; $('s-ad').oninput = (e) => saveSoon({ ad_account: e.target.value });
@@ -2315,6 +2317,7 @@ let lastBtn = null;
 document.addEventListener('pointerdown', (e) => { lastBtn = e.target.closest('.btn'); }, true);
 function confirmPulse(btn, text) {
   if (!btn || btn.classList.contains('asprog')) return;
+  sfx.done();
   if (!btn.dataset.orig) btn.dataset.orig = btn.innerHTML;
   btn.classList.add('confirmed', 'pulse');
   btn.innerHTML = `<span class="swap">${esc(text)}${CHECK}</span>`;
@@ -2420,6 +2423,41 @@ function motionSetup3() {
   // badge clears once you open Collect videos
   if (collectNav) collectNav.addEventListener('click', () => { saved = 0; const bd = collectNav.querySelector('.navbadge'); if (bd) bd.remove(); });
 }
+
+/* ---------------- sounds: soft, low "thock" clicks made on the fly (no sound files) */
+const sfx = (() => {
+  let ctx = null, last = 0, on = true;
+  try { on = localStorage.getItem('fba-sound') !== 'off'; } catch (e) {}
+  const ac = () => { if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } } if (ctx.state === 'suspended') ctx.resume(); return ctx; };
+  function body(c, t, f0, f1, dur, vol, type) {          // a short pitched "body" that drops in pitch: the thock
+    const o = c.createOscillator(), g = c.createGain(), lp = c.createBiquadFilter();
+    o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    lp.type = 'lowpass'; lp.frequency.value = 1800;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(lp).connect(g).connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  function tap(c, t, vol, freq) {                         // a tiny filtered noise tick on top: the "creamy" edge
+    const n = Math.floor(c.sampleRate * 0.012), buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3;
+    const s = c.createBufferSource(), bp = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = buf; bp.type = 'bandpass'; bp.frequency.value = freq || 2400; bp.Q.value = 0.9; g.gain.value = vol;
+    s.connect(bp).connect(g).connect(c.destination); s.start(t);
+  }
+  const play = (fn) => { if (!on) return; const now = performance.now(); if (now - last < 45) return; last = now; const c = ac(); if (c) fn(c, c.currentTime); };
+  return {
+    get on() { return on; },
+    set(v) { on = !!v; try { localStorage.setItem('fba-sound', on ? 'on' : 'off'); } catch (e) {} },
+    click: () => play((c, t) => { body(c, t, 190, 95, 0.075, 0.09); tap(c, t, 0.035, 2000); }),
+    toggle: () => play((c, t) => { body(c, t, 260, 150, 0.06, 0.07); tap(c, t, 0.03, 3000); }),
+    done: () => play((c, t) => { body(c, t, 523, 520, 0.16, 0.035, 'triangle'); body(c, t + 0.09, 784, 780, 0.22, 0.03, 'triangle'); }),
+  };
+})();
+document.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  const el = e.target.closest('button, .chk, .tile, a.linkish, select');
+  if (!el || el.disabled) return;
+  if (el.matches('.chk') || el.closest('.chk') || el.matches('.themesw')) sfx.toggle(); else sfx.click();
+}, true);
 
 async function start() {
   api = window.pywebview.api;
