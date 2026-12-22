@@ -488,7 +488,7 @@ tr.det.open .in>div:nth-child(2){transition-delay:50ms}tr.det.open .in>div:nth-c
 .btn,.card,input.t,textarea,.seg button,.seg2,.badge,.tabs button,.tag,.modal .box,.pagebox,.menu button,.darkbar,.pv .screen,.menu-pop,.addmenu,.notice,.tcard,td .mini,td input.sub,.brand img,.xbox textarea,.paste textarea,.statusline{corner-shape:squircle}
 nav.side{width:84px!important;min-width:84px!important;padding:14px 8px!important;align-items:center;gap:10px!important}
 nav.side .brand{justify-content:center;padding:0!important}
-nav.side .brand>div,nav.side #foot{display:none!important}
+nav.side #foot{display:none!important}
 nav.side .brand img{width:42px;height:42px;border-radius:12px}
 nav.side .pagebox{padding:4px!important;width:100%;border-radius:14px}
 nav.side .seg{flex-direction:column;gap:4px}
@@ -515,6 +515,18 @@ nav.side .profbtn .mini-av{width:40px!important;height:40px!important;margin:0!i
 .tcard b{font-size:15px}.tcard span{font-size:13px;color:var(--muted)}
 #view-subids header.top,#view-excel header.top,#view-post header.top{padding-top:2px}
 .darkbar[hidden],.statusline[hidden]{display:none!important}
+#intro{position:fixed;inset:0;z-index:100;background:#111014;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;transition:opacity .45s cubic-bezier(.45,0,.55,1),transform .5s cubic-bezier(.45,0,.55,1)}
+#intro .it{font:700 64px/1 var(--font);letter-spacing:-.04em;color:#F5F5F7}
+#intro .w{display:inline-block;white-space:nowrap}#intro .w.red{color:#E0243F}
+#intro i{display:inline-block;font-style:normal;opacity:0;filter:blur(10px);transform:translateY(26px);animation:irise .6s cubic-bezier(.22,1,.36,1) forwards;animation-delay:var(--d)}
+@keyframes irise{to{opacity:1;filter:blur(0);transform:none}}
+#intro .il{height:3px;width:0;background:#E0243F;border-radius:2px;transition:width .6s cubic-bezier(.65,0,.35,1)}
+#intro.line .il{width:180px}
+#intro.out{opacity:0;transform:scale(1.04)}#intro.out .it{filter:blur(6px);transition:filter .45s}
+.credit{position:fixed;right:14px;bottom:8px;font-size:11px;color:var(--muted);opacity:.6;letter-spacing:.02em;pointer-events:none;z-index:5}
+nav.side .brand{flex-direction:column;gap:4px!important}
+nav.side .brand>div{display:block!important;text-align:center}nav.side .brand .n{display:none}
+nav.side .brand .v{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
 .wdots{display:flex;gap:6px}.wdots i{height:5px;flex:1;border-radius:3px;background:var(--line)}.wdots i.on{background:var(--red)}.wdots i.done{background:color-mix(in srgb,var(--red) 45%,var(--line))}
 .wt{font-size:20px;margin:0 0 4px;letter-spacing:-.01em}.wlist{display:flex;flex-direction:column;gap:8px;margin-top:12px;font-size:14px}
 .wrow{display:grid;grid-template-columns:1fr 70px 1.4fr auto;gap:8px;align-items:center}.wrow .p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -944,6 +956,8 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
   </section>
 </main>
 </div>
+<div id="intro" aria-hidden="true"><div class="it"></div><div class="il"></div></div>
+<div class="credit">created by dav</div>
 <div id="who">
   <h1>Who's logging in?</h1>
   <div class="tiles" id="whotiles"></div>
@@ -1992,6 +2006,18 @@ async function checkUpdate() {
 /* ---------------- profiles */
 let profile = null, plist = null, managing = false, pmEditing = null;
 const avHtml = (p, big) => p.avatar ? `<img src="${p.avatar}" alt="">` : `<span>${esc((p.name || '?')[0].toUpperCase())}</span>`;
+function intro() {                       // letters rise out of a blur, a red line draws, then it all lifts away
+  return new Promise((done) => {
+    const box = $('intro');
+    if (reduced) { box.remove(); done(); return; }
+    const words = [['created', ''], ['by', ''], ['dav', 'red']];
+    let k = 0;
+    box.querySelector('.it').innerHTML = words.map(([w, c]) => `<span class="w ${c}">${[...w].map((ch) => `<i style="--d:${(k++) * 45}ms">${ch}</i>`).join('')}</span>`).join(' ');
+    setTimeout(() => box.classList.add('line'), k * 45 + 250);
+    setTimeout(() => box.classList.add('out'), k * 45 + 1150);
+    setTimeout(() => { box.remove(); done(); }, k * 45 + 1650);
+  });
+}
 async function showWho() {
   plist = await api.profiles();
   $('whotiles').innerHTML = plist.profiles.map((p) => `<button class="tile" data-id="${esc(p.id)}"><div class="av" style="background:${esc(p.color || '#C8102E')}">${avHtml(p)}${managing ? '<div class="edit">✎</div>' : ''}</div>${esc(p.name)}</button>`).join('')
@@ -2401,6 +2427,7 @@ async function start() {
   info = await api.info();
   $('logo').src = info.logo; $('ver').textContent = `v${info.version}`;
   try { reworkSetup(); motionSetup(); motionSetup2(); uxSetup(); motionSetup3(); } catch (e) { api.log('motion: ' + e); }
+  await intro();                 // "created by dav" title card
   await showWho();               // "Who's logging in?" first, every time the app opens
 }
 if (window.pywebview && window.pywebview.api) start(); else window.addEventListener('pywebviewready', start);
