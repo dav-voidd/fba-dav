@@ -1,4 +1,4 @@
-"""Fill the day: top up today's videos to the daily max (30) with your best IC Reels, reposted.
+"""Fill the day: top up today's videos toward the usual 30 (some days go past it) with your best IC Reels, reposted.
 
     boss gives 10 IC + 9 DT = 19  ->  fill 11 on IC
 
@@ -27,7 +27,7 @@ from .subid import date_prefix, make_subid
 HISTORY = CONFIG_PATH.parent / "fill_history.json"
 TODAY = CONFIG_PATH.parent / "fill_today.json"
 REST_DAYS = 7
-DAILY_MAX = 30
+DAILY_TARGET = 30      # the usual day; not a cap: you can fill or post past it
 
 
 def _read(path: Path, default):
@@ -59,7 +59,7 @@ def counts(s: Settings) -> dict:
         n = len(facebook.video_files(folder)) if p.get("folder") and folder.is_dir() else 0
         per.append({"code": p.get("code") or p.get("name", "?"), "videos": n})
     total = sum(x["videos"] for x in per)
-    return {"pages": per, "total": total, "max": DAILY_MAX, "fill": max(0, DAILY_MAX - total)}
+    return {"pages": per, "total": total, "target": DAILY_TARGET, "fill": max(0, DAILY_TARGET - total)}
 
 
 # --------------------------------------------------------------------------- original sub ID of an old post

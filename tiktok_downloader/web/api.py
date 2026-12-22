@@ -669,9 +669,9 @@ class Api:
         if getattr(self, "_fill", {}).get("busy"):
             return self.f_info()
         s = self.settings = Settings.load()
-        n = max(0, min(30, int(n or 0)))
+        n = max(0, min(60, int(n or 0)))      # past 30 is fine: some days are bigger
         if not n:
-            return {**self.f_info(), "msg": "Nothing to fill: you're already at 30."}
+            return {**self.f_info(), "msg": "Pick how many to fill first."}
         self._fill = {"busy": True, "msg": "Ranking your IC Reels…", "done": 0, "total": n, "result": [], "errors": []}
 
         def progress(done, total, msg):
