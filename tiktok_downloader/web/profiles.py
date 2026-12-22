@@ -30,7 +30,14 @@ def _load() -> dict:
             return data
     except (OSError, ValueError):
         pass
-    return {"profiles": [{"id": "main", "name": "David", "color": COLORS[0]}], "last": "main"}
+    return {"profiles": [{"id": "main", "name": _pc_user(), "color": COLORS[0]}], "last": "main"}
+
+
+def _pc_user() -> str:
+    """First run on a PC: name the profile after the Windows user (rename it in Manage profiles)."""
+    import os
+    name = re.sub(r"[^A-Za-z0-9 ._-]", "", os.environ.get("USERNAME") or os.environ.get("USER") or "").strip()
+    return name[:24].title() if name and name.lower() not in ("user", "admin", "administrator") else "Me"
 
 
 def _save(data: dict) -> None:
@@ -45,10 +52,7 @@ def folder(profile_id: str) -> Path:
 
 
 def _avatar_uri(profile: dict) -> str:
-    path = folder(profile["id"]) / "avatar.png"
-    if not path.is_file() and profile["id"] == "main":
-        from .api import _asset          # the app logo (your picture) until you choose another one
-        path = _asset("logo.png")
+    path = folder(profile["id"]) / "avatar.png"      # no picture yet: the first letter of the name shows
     try:
         return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode()
     except OSError:
