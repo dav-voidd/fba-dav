@@ -515,6 +515,13 @@ nav.side .profbtn .mini-av{width:40px!important;height:40px!important;margin:0!i
 .tcard b{font-size:15px}.tcard span{font-size:13px;color:var(--muted)}
 #view-subids header.top,#view-excel header.top,#view-post header.top{padding-top:2px}
 .darkbar[hidden],.statusline[hidden]{display:none!important}
+.wdots{display:flex;gap:6px}.wdots i{height:5px;flex:1;border-radius:3px;background:var(--line)}.wdots i.on{background:var(--red)}.wdots i.done{background:color-mix(in srgb,var(--red) 45%,var(--line))}
+.wt{font-size:20px;margin:0 0 4px;letter-spacing:-.01em}.wlist{display:flex;flex-direction:column;gap:8px;margin-top:12px;font-size:14px}
+.wrow{display:grid;grid-template-columns:1fr 70px 1.4fr auto;gap:8px;align-items:center}.wrow .p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#wiz section[hidden]{display:none}
+.themesw{width:52px;height:28px;border-radius:999px;border:1px solid var(--line2);background:var(--soft);position:relative;cursor:pointer;flex:none;padding:0}
+.themesw i{position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;font-size:12px;font-style:normal;transition:transform .28s cubic-bezier(.45,0,.55,1)}
+html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(24px);background:#1b1b1f;color:#fff}
 .ph-help{font-size:13px}.ph-help summary{cursor:pointer;font-weight:600}.ph-help ol{margin:8px 0;padding-left:20px;line-height:1.6}
 .ph-addr{display:flex;flex-direction:column;gap:6px}
 </style>
@@ -682,6 +689,41 @@ nav.side .profbtn .mini-av{width:40px!important;height:40px!important;margin:0!i
     <aside class="card pv" id="s2-pv"></aside>
   </div>
 </main>
+
+<div class="modal" id="wiz" hidden>
+  <div class="box" style="width:540px;gap:14px">
+    <div class="wdots" id="w-dots"><i></i><i></i><i></i><i></i></div>
+    <section data-step="0">
+      <h2 class="wt">Connect your Facebook Page</h2>
+      <div class="sub">Paste a long-lived token. Every Page you manage gets added at once.</div>
+      <div class="row" style="gap:8px;margin-top:10px"><input class="t" id="w-token" type="password" placeholder="Paste your token"><button class="btn primary" id="w-connect" style="height:36px">Connect</button></div>
+      <button class="linkish" id="w-guide" style="margin-top:6px">How to get a token</button>
+      <div class="wlist" id="w-pages"></div>
+    </section>
+    <section data-step="1" hidden>
+      <h2 class="wt">Give each Page a code and a folder</h2>
+      <div class="sub">The code goes in every sub ID (like IC or DT). The folder is where its videos are saved.</div>
+      <div class="wlist" id="w-folders"></div>
+    </section>
+    <section data-step="2" hidden>
+      <h2 class="wt">Add your Gemini key</h2>
+      <div class="sub">Free. It names the product in each video so sub IDs are made for you. Get it at aistudio.google.com/apikey.</div>
+      <div class="row" style="gap:8px;margin-top:10px"><input class="t" id="w-key" type="password" placeholder="Paste your Gemini key"><button class="btn primary" id="w-keysave" style="height:36px">Save</button></div>
+      <div class="sub" id="w-gem"></div>
+    </section>
+    <section data-step="3" hidden>
+      <h2 class="wt">Shopee link shortener (optional)</h2>
+      <div class="sub">Pick the Chrome profile that's logged into Shopee Affiliate, then add the extension once.</div>
+      <select class="t" id="w-shopee" style="margin-top:10px"></select>
+      <button class="btn" id="w-ext" style="margin-top:8px">Install shortener extension</button>
+      <div class="sub" id="w-extmsg"></div>
+    </section>
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <button class="btn" id="w-back">Back</button>
+      <div class="row" style="gap:8px"><button class="btn" id="w-skip">Skip</button><button class="btn primary" id="w-next">Next</button></div>
+    </div>
+  </div>
+</div>
 
 <div class="modal" id="phmodal" hidden>
   <div class="box" style="width:560px">
@@ -871,7 +913,7 @@ nav.side .profbtn .mini-av{width:40px!important;height:40px!important;margin:0!i
 </main>
 
 <main id="view-settings" hidden>
-  <header class="top"><div><div class="sub">Saved right away · shared with the classic window</div><h1>Settings</h1></div></header>
+  <header class="top"><div><div class="sub">Saved right away</div><h1>Settings</h1></div><button class="btn" id="s-wizard">Run setup</button></header>
 
   <section class="card set">
     <div><h2>Facebook Pages</h2><div class="hint">Each Page keeps its own sub ID code and videos folder. Picking IC / DT in the sidebar switches all of it.</div></div>
@@ -1817,6 +1859,51 @@ $('c-rows').addEventListener('mouseover', (e) => { const t = e.target.closest('.
 $('c-rows').addEventListener('mouseout', (e) => { const t = e.target.closest('.thumb[data-live]'); if (!t || t.contains(e.relatedTarget)) return;
   delete t.dataset.live; t.querySelectorAll('img').forEach((im) => { im.src = im.dataset.still; }); });
 
+/* ---------------- first-time setup */
+let wStep = 0, wSt = null;
+async function wizard(step) {
+  wStep = step || 0; $('wiz').hidden = false; await wDraw();
+}
+async function wDraw() {
+  wSt = await api.get_settings();
+  document.querySelectorAll('#wiz section').forEach((s) => { s.hidden = +s.dataset.step !== wStep; });
+  [...$('w-dots').children].forEach((d, i) => { d.className = i < wStep ? 'done' : i === wStep ? 'on' : ''; });
+  const pages = wSt.pages || [];
+  $('w-pages').innerHTML = pages.map((p) => `<div>${p.connected ? '✓' : '✕'} ${esc(p.name)}</div>`).join('');
+  $('w-folders').innerHTML = pages.map((p) => `<div class="wrow" data-id="${esc(p.id)}"><b>${esc(p.name)}</b>
+    <input class="t code" value="${esc(p.code)}" maxlength="6" placeholder="IC" style="width:70px">
+    <span class="sub p" title="${esc(p.folder)}">${esc(p.folder || 'no folder yet')}</span><button class="btn pick" style="height:34px">Choose…</button></div>`).join('');
+  $('w-folders').querySelectorAll('.wrow').forEach((row) => {
+    const id = row.dataset.id;
+    row.querySelector('.code').onchange = async (e) => { await api.save_settings({ pages: [{ id, code: e.target.value.trim().toUpperCase() }] }); wDraw(); };
+    row.querySelector('.pick').onclick = async () => { const f = await api.pick_folder(row.querySelector('.p').title); if (f) { await api.save_settings({ pages: [{ id, folder: f }] }); wDraw(); } };
+  });
+  $('w-gem').textContent = wSt.gemini ? `✓ Saved (key ${wSt.gemini_hint})` : '';
+  const mails = [...new Set([...(wSt.chrome_profiles || []), wSt.shopee_email].filter(Boolean))];
+  $('w-shopee').innerHTML = '<option value="">Pick the logged-in profile</option>' + mails.map((m) => `<option ${m === wSt.shopee_email ? 'selected' : ''}>${esc(m)}</option>`).join('');
+  const ready = [pages.some((p) => p.connected), pages.length && pages.every((p) => p.code && p.folder), !!wSt.gemini, true][wStep];
+  $('w-next').textContent = wStep === 3 ? 'Done' : 'Next';
+  $('w-next').disabled = !ready;
+  $('w-back').style.visibility = wStep ? 'visible' : 'hidden';
+  $('w-skip').hidden = wStep < 2 || ready;
+}
+$('w-connect').onclick = async () => {
+  const t = $('w-token').value.trim(); if (!t) return;
+  $('w-connect').disabled = true; const r = await api.p_connect(t); $('w-connect').disabled = false; $('w-token').value = '';
+  toast(r.status); await refreshInfo(); wDraw();
+};
+$('w-guide').onclick = () => $('s-guide').click();
+$('w-keysave').onclick = async () => { const k = $('w-key').value.trim(); if (!k) return; await api.set_gemini_key(k); $('w-key').value = ''; await refreshInfo(); wDraw(); };
+$('w-shopee').onchange = (e) => api.save_settings({ shopee_email: e.target.value });
+$('w-ext').onclick = async () => { const r = await api.x_install_ext(); $('w-extmsg').textContent = r.msg; };
+$('w-back').onclick = () => { wStep = Math.max(0, wStep - 1); wDraw(); };
+$('w-skip').onclick = () => { wStep += 1; wDraw(); };
+$('w-next').onclick = async () => {
+  if (wStep < 3) { wStep += 1; wDraw(); return; }
+  $('wiz').hidden = true; await refreshInfo(); go('collect'); toast('All set');
+};
+$('s-wizard').onclick = () => wizard(0);
+
 /* ---------------- tools: cover */
 let vData = null, vCur = null, vBoxes = [], vStyle = 'Blur', vDrag = null, vTimer = null;
 async function loadCover(folder) {
@@ -2042,7 +2129,8 @@ async function enterApp() {
   renderWhoChip();
   await refreshInfo();
   week = null; cs = null; ps = null; lastRows = ''; pLastKey = ''; selected.clear(); pvIndex = null;
-  go(info && info.pages && info.pages.length ? 'collect' : 'settings');   // new here: connect a Page first
+  go('collect');
+  if (!(info && info.pages && info.pages.length)) wizard(0);   // new here: set up first
   phPoll();
   loadWeek(0);
   checkOld();
@@ -2215,7 +2303,7 @@ function decode(el) {
 const CHECK = '<svg class="ck" viewBox="0 0 24 24" fill="none"><path d="M4 12.5l5 5L20 6.5" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 // dark mode with a circular wipe from the button
 function setTheme(dark, x, y) {
-  const apply = () => { document.documentElement.classList.toggle('dark', dark); try { localStorage.setItem('fba-theme', dark ? 'dark' : 'light'); } catch (e) {} $('themebtn').textContent = dark ? '☀' : '☾'; };
+  const apply = () => { document.documentElement.classList.toggle('dark', dark); try { localStorage.setItem('fba-theme', dark ? 'dark' : 'light'); } catch (e) {} const tb = $('themebtn'); tb.firstChild.textContent = dark ? '☾' : '☀'; tb.setAttribute('aria-pressed', dark); };
   if (reduced || !document.startViewTransition) { apply(); return; }
   const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
   document.startViewTransition(apply).ready.then(() => {
@@ -2225,11 +2313,11 @@ function setTheme(dark, x, y) {
 }
 function motionSetup2() {
   // theme button next to Settings
-  const b = document.createElement('button'); b.id = 'themebtn'; b.className = 'themebtn'; b.title = 'Dark / light';
+  const b = document.createElement('button'); b.id = 'themebtn'; b.className = 'themesw'; b.title = 'Dark / light'; b.innerHTML = '<i></i>';
   const set = document.querySelector('.setbtn'); const row = document.createElement('div');
   row.style.cssText = 'display:flex;gap:8px'; set.before(row); row.append(set, b); set.style.flex = '1';
   let dark = false; try { dark = localStorage.getItem('fba-theme') === 'dark'; } catch (e) {}
-  document.documentElement.classList.toggle('dark', dark); b.textContent = dark ? '☀' : '☾';
+  document.documentElement.classList.toggle('dark', dark); b.firstChild.textContent = dark ? '☾' : '☀'; b.setAttribute('aria-pressed', dark);
   b.onclick = (e) => setTheme(!document.documentElement.classList.contains('dark'), e.clientX, e.clientY);
   ['r-total', 'r-pay', 'o-pay', 'o-posts', 'o-avg'].forEach(watchOdo);
   // titles decode when you open a screen
