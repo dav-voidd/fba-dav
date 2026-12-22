@@ -32,10 +32,6 @@ nav.side{overflow-y:auto;width:248px;flex-shrink:0;background:#fff;border-right:
 .menu button.on{background:var(--soft2);color:var(--red-text);font-weight:600}
 .menu button.tool{font-size:13px;color:var(--muted);padding:7px 10px}
 .menu .ext{font-size:10px;color:#7D6970}
-.sticker{flex:1 1 auto;min-height:0;display:flex;align-items:flex-end;justify-content:center;overflow:hidden}
-.sticker .frame{position:relative;width:140px;height:140px;cursor:pointer}
-.sticker img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transition:opacity .45s ease;opacity:0}
-.sticker img.show{opacity:1}
 .foot{font-size:11px;color:var(--muted);padding:0 6px}
 /* main */
 main[hidden]{display:none!important}
@@ -480,6 +476,49 @@ tr.det.open .in>div:nth-child(2){transition-delay:50ms}tr.det.open .in>div:nth-c
 .navbump{animation:navbump .35s var(--move)}
 @keyframes navbump{50%{transform:scale(1.06)}}
 .navbadge{display:inline-block;min-width:18px;height:18px;line-height:18px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;font-weight:700;text-align:center;padding:0 5px;margin-left:6px}
+/* thumbnail develops from dark to full color, bottom to top, as the video downloads */
+.thumb{position:relative;display:inline-block;width:27px;height:48px;margin-right:10px;vertical-align:middle;border-radius:7px;corner-shape:squircle;overflow:hidden;background:#1b1b1f;flex:none}
+.thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.thumb .dark{filter:grayscale(1) brightness(.28) contrast(1.1)}
+.thumb .lit{clip-path:inset(calc((1 - var(--p,0)) * 100%) 0 0 0);transition:clip-path .45s cubic-bezier(.45,0,.55,1)}
+.thumb::after{content:"";position:absolute;left:0;right:0;height:14px;bottom:calc(var(--p,0) * 100% - 7px);background:linear-gradient(to top,transparent,rgba(255,255,255,.18),transparent);opacity:var(--edge,0);transition:bottom .45s cubic-bezier(.45,0,.55,1),opacity .3s}
+.vcell{display:flex;align-items:center;min-width:0}
+
+/* ===== layout v7: icon rail, stage bar, Apple squircle corners ===== */
+.btn,.card,input.t,textarea,.seg button,.seg2,.badge,.tabs button,.tag,.modal .box,.pagebox,.menu button,.darkbar,.pv .screen,.menu-pop,.addmenu,.notice,.stage,.tcard,td .mini,td input.sub,.brand img,.xbox textarea,.paste textarea,details.more,.statusline{corner-shape:squircle}
+nav.side{width:84px!important;min-width:84px!important;padding:14px 8px!important;align-items:center;gap:10px!important}
+nav.side .brand{justify-content:center;padding:0!important}
+nav.side .brand>div,nav.side #foot{display:none!important}
+nav.side .brand img{width:42px;height:42px;border-radius:12px}
+nav.side .pagebox{padding:4px!important;width:100%;border-radius:14px}
+nav.side .seg{flex-direction:column;gap:4px}
+nav.side .seg button{height:30px;font-size:12px;padding:0;border:0;background:transparent;border-radius:10px}
+nav.side .seg button.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12);color:var(--red-text)}
+nav.side #update{width:100%;padding:0 4px;font-size:11px!important}
+nav.side .menu{width:100%;gap:4px;overflow:visible}
+nav.side .menu button{flex-direction:column;justify-content:center;gap:4px;height:58px;padding:0!important;font-size:11px!important;font-weight:600;color:var(--muted);border-radius:14px!important}
+nav.side .menu button svg{flex:none}
+nav.side .menu button.on{color:var(--red-text)}
+nav.side .rspace{flex:1}
+nav.side>div:has(>.setbtn){flex-direction:column!important;align-items:center;width:100%;gap:8px!important}
+nav.side .setbtn,nav.side>div:has(>.setbtn)>.btn{width:44px!important;height:44px!important;padding:0!important;display:flex;align-items:center;justify-content:center;border-radius:13px!important;flex:none!important}
+nav.side .profbtn{width:44px;height:44px;padding:0!important;justify-content:center;border-radius:50%;overflow:hidden}
+nav.side .profbtn>span:not(.mini-av){display:none}
+nav.side .profbtn .mini-av{width:40px!important;height:40px!important;margin:0!important}
+.pipe{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.stage{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:12px 14px;border-radius:16px;border:1px solid var(--line);background:var(--card,#fff);color:var(--text);cursor:pointer;transition:border-color .2s,box-shadow .2s,transform .2s var(--ease,ease)}
+.stage:hover{border-color:var(--line2);transform:translateY(-1px)}
+.stage .k{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.stage b{font-size:17px;font-weight:650;font-variant-numeric:tabular-nums}
+.stage .d{font-size:12px;color:var(--muted)}
+.stage.on{border-color:var(--red);box-shadow:0 0 0 3px color-mix(in srgb,var(--red) 14%,transparent)}
+.stage.on .k{color:var(--red-text)}
+.stage.done .k::before{content:"✓ ";color:#1E8E4E}
+.tgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.tcard{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:20px;border-radius:20px;cursor:pointer;color:var(--text);transition:transform .2s var(--ease,ease),box-shadow .2s}
+.tcard:hover{transform:translateY(-2px);box-shadow:0 10px 28px rgba(0,0,0,.08)}
+.tcard b{font-size:15px}.tcard span{font-size:13px;color:var(--muted)}
+#view-subids header.top,#view-excel header.top,#view-post header.top{padding-top:2px}
 </style>
 </head>
 <body>
@@ -488,71 +527,20 @@ tr.det.open .in>div:nth-child(2){transition-delay:50ms}tr.det.open .in>div:nth-c
   <div class="brand"><img id="logo" alt="" src=""><div><div class="n">fba-dav</div><div class="v" id="ver">…</div></div></div>
   <button class="btn primary" id="update" hidden style="height:34px;font-size:12px"></button>
   <div class="pagebox">
-    <div class="lbl">Page</div>
-    <div class="seg" id="pages"></div>
+        <div class="seg" id="pages"></div>
   </div>
   <div class="menu" id="menu">
-    <button data-go="today" class="on">Today</button>
-    <div class="sec">Daily flow</div>
-    <button data-go="collect">1 · Collect videos</button>
-    <button data-go="subids">2 · Sub IDs & shops</button>
-    <button data-go="excel">3 · Boss file</button>
-    <button data-go="post">4 · Post to Pages</button>
-    <button data-go="report">5 · Report & pay</button>
-    <div class="sec">Tools</div>
-    <button class="tool" data-go="cover">Cover a name / logo</button>
-    <button class="tool" data-go="check">Check posts</button>
-    <button class="tool" data-go="postids">Post IDs by date</button>
-    <button class="tool" data-go="reels">Reel links by date</button>
-    <button class="tool" data-go="best">Best to repost</button>
+    <button data-go="collect" class="on"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M8 4v5"/></svg><span>Batch</span></button>
+    <button data-go="excel"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>File</span></button>
+    <button data-go="post"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span>Post</span></button>
+    <button data-go="report"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg><span>Pay</span></button>
+    <button data-go="tools"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span>Tools</span></button>
   </div>
-  <div class="sticker" id="stickerbox"><div class="frame" id="frame" title="Next sticker"></div></div>
+  <div class="rspace"></div>
   <button class="profbtn" id="whochip" title="Switch profile"><span class="mini-av" id="whoav"></span><span style="flex:1;min-width:0"><b id="whoname">…</b><br><span class="sub" style="font-size:11px">Switch profile</span></span></button>
-  <button class="btn setbtn" data-go="settings" style="height:34px;font-size:13px">Settings</button>
+  <button class="btn setbtn" data-go="settings" title="Settings" aria-label="Settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></button>
   <div class="foot" id="foot"></div>
 </nav>
-
-<main id="view-today">
-  <div class="notice" id="oldnote" hidden role="status">
-        <div style="flex:1;min-width:0">
-      <div class="t" id="old-t">Your folders still have videos</div>
-      <div class="d" id="old-d"></div>
-    </div>
-    <button class="btn" id="old-later" style="height:36px">Not now</button>
-    <button class="btn primary" id="old-move" style="height:36px">Move all</button>
-  </div>
-  <header class="top">
-    <div><div class="sub" id="date">…</div><h1 id="batch">Today</h1></div>
-    <div class="row" style="gap:8px">
-      <button class="btn" data-go="subids">Change date</button>
-      <button class="btn" id="refresh">↻ Refresh</button>
-    </div>
-  </header>
-  <section class="card next" aria-label="Next step">
-    <div class="badge" id="stepn">1</div>
-    <div style="flex:1;min-width:0">
-      <div class="eyebrow">Next step</div>
-      <div class="t" id="stept">…</div>
-      <div class="d" id="stepd"></div>
-    </div>
-    <button class="btn big" id="step2" hidden></button>
-    <button class="btn primary big" id="step1">…</button>
-  </section>
-  <div class="row" style="align-items:stretch">
-    <div class="grid2" id="pagecards" style="flex:1;min-width:0"></div>
-    <section class="card recent" aria-label="Recent progress">
-      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px">
-        <div class="lbl">Recent progress</div><button class="linkbtn" data-go="report">Report ›</button>
-      </div>
-      <div id="recent" class="loading">…</div>
-    </section>
-  </div>
-  <section class="card week" aria-label="This week">
-    <div class="lbl">This week</div>
-    <div class="days" id="weekdays"><span class="loading">Counting posts on Facebook…</span></div>
-    <div class="money"><div class="m" id="weekpay">…</div><div class="s" id="weekposts"></div></div>
-  </section>
-</main>
 
 <main id="view-report" hidden>
   <header class="top" style="flex-wrap:nowrap">
@@ -602,22 +590,11 @@ tr.det.open .in>div:nth-child(2){transition-delay:50ms}tr.det.open .in>div:nth-c
       <div class="legend" id="legend"></div>
     </section>
     <div class="side-col">
-      <section class="card toolcard">
-        <div class="ttl">Ads sheet &amp; post IDs</div>
-        <div class="tx">Copy the ads-sheet rows and post IDs from the list you posted, in Post to Pages.</div>
-        <button class="btn primary" data-go="post">Open Post to Pages</button>
-      </section>
       <section class="card toolcard paybox" aria-label="Pay breakdown">
         <div class="ttl">Pay breakdown</div>
         <div class="pb"><span class="dot t"></span><span class="k">TikTok downloads</span><span class="m" id="pb-tt">…</span></div>
         <div class="pb"><span class="dot o"></span><span class="k">Preloaded + GDrive</span><span class="m" id="pb-ot">…</span></div>
         <div class="pbar"><i class="t" id="pb-bar-t"></i><i class="o" id="pb-bar-o"></i></div>
-      </section>
-      <section class="card toolcard">
-        <div class="ttl">Also here</div>
-        <button class="btn" data-go="postids">Post IDs by date</button>
-        <button class="btn" data-go="reels">Reel links by date</button>
-        <button class="btn" data-go="check">Check posts</button>
       </section>
     </div>
   </div>
@@ -625,12 +602,25 @@ tr.det.open .in>div:nth-child(2){transition-delay:50ms}tr.det.open .in>div:nth-c
 </main>
 
 <main id="view-collect" hidden>
-  <header class="top">
-    <div><div class="sub" id="c-sub">Step 1</div><h1>Collect videos</h1></div>
-    <div class="row" style="align-items:center;gap:8px;font-size:13px;color:var(--muted)">Quality
-      <div class="seg2" id="c-quality"><button data-q="balanced">Balanced</button><button data-q="max">Max</button></div>
+  <div class="notice" id="oldnote" hidden role="status">
+        <div style="flex:1;min-width:0">
+      <div class="t" id="old-t">Your folders still have videos</div>
+      <div class="d" id="old-d"></div>
     </div>
+    <button class="btn" id="old-later" style="height:36px">Not now</button>
+    <button class="btn primary" id="old-move" style="height:36px">Move all</button>
+  </div>
+  <header class="top">
+    <div><div class="sub" id="c-sub">Step 1</div><h1 id="c-title">Batch</h1></div>
+    <div class="row" style="gap:8px"><button class="btn primary" id="c-next" hidden>Next</button></div>
   </header>
+  <nav class="pipe" id="pipe" aria-label="Stages">
+    <button class="stage on" data-go="collect"><span class="k">Collect</span><b id="pp-collect">0 / 30</b><span class="d" id="pp-collect-d">Paste links</span></button>
+    <button class="stage" data-go="subids"><span class="k">Sub IDs</span><b id="pp-sub">0 / 0</b><span class="d" id="pp-sub-d">Scan with Gemini</span></button>
+    <button class="stage" data-go="excel"><span class="k">File</span><b>Links + sub IDs</b><span class="d">Shorten links, then send</span></button>
+    <button class="stage" data-go="post"><span class="k">Post</span><b>To Pages</b><span class="d">Then ads rows</span></button>
+    <button class="stage" data-go="report"><span class="k">Pay</span><b>This week</b><span class="d">Posts and pay</span></button>
+  </nav>
   <div class="notice dup" id="c-dup" hidden role="alert"><div class="ic">!</div><div><div class="t" id="c-dup-t">DUPLICATE!</div><div class="d" id="c-dup-d"></div></div></div>
   <section class="card paste">
     <div style="flex:1;display:flex;flex-direction:column;gap:8px;min-width:0">
@@ -642,7 +632,6 @@ tr.det.open .in>div:nth-child(2){transition-delay:50ms}tr.det.open .in>div:nth-c
       <div class="lbl">After download</div>
       <label class="chk"><input type="checkbox" id="c-autoscan"> Scan products with Gemini</label>
       <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px">
-        <button class="btn" id="c-add" style="height:38px">Add to list</button>
         <button class="btn primary big" id="c-go">Download</button>
       </div>
     </div>
@@ -714,7 +703,7 @@ tr.det.open .in>div:nth-child(2){transition-delay:50ms}tr.det.open .in>div:nth-c
 
 <main id="view-excel" hidden>
   <header class="top">
-    <div><div class="sub">Step 3 · the sheet you send your boss</div><h1>Boss file</h1></div>
+    <div><div class="sub">Step 3 · the sheet you send sir</div><h1>File</h1></div>
     <div class="row" style="gap:8px;align-items:center">
       <span class="lbl">File name</span><input class="t" id="x-name" style="width:170px;font-family:var(--mono)">
       <button class="btn" id="x-open" disabled>Open file</button>
@@ -723,7 +712,7 @@ tr.det.open .in>div:nth-child(2){transition-delay:50ms}tr.det.open .in>div:nth-c
   </header>
   <div class="grid2">
     <section class="card xbox">
-      <div class="h"><div><b>Links</b> <span class="cnt" id="x-lc">0</span></div><div class="row" style="gap:8px"><button class="btn tonal" id="x-shorten" style="height:32px" title="Shorten every shopee.ph link here in your logged-in Chrome; they're replaced in the same rows">Shorten links</button><button class="btn" id="x-plinks" style="height:32px">Paste</button></div></div>
+      <div class="h"><div><b>Links</b> <span class="cnt" id="x-lc">0</span></div><div class="row" style="gap:8px"><button class="btn tonal" id="x-shorten" style="height:32px" title="Shorten every shopee.ph link here in your logged-in Chrome; they're replaced in the same rows">Shorten links</button><button class="btn" id="x-plinks" style="height:32px">Paste links</button></div></div>
       <div class="sub">One link per line (s.shopee.ph/…)</div>
       <textarea id="x-links" spellcheck="false"></textarea>
     </section>
@@ -740,17 +729,6 @@ tr.det.open .in>div:nth-child(2){transition-delay:50ms}tr.det.open .in>div:nth-c
     </section>
   </div>
   <div class="statusline" id="x-statusline"><span id="x-status">Paste your links on the left and sub IDs on the right.</span></div>
-  <details class="more"><summary>More tools · Fuse, split, shortener setup</summary>
-  <section class="card xtools">
-    <button class="btn" id="x-fuse" style="height:34px">Fuse files</button>
-    <button class="btn" id="x-split" style="height:34px">Split file</button>
-    <button class="btn" id="x-shopee" style="height:34px;display:none">Open Shopee Custom Link</button>
-    <button class="btn" id="x-ext" style="height:34px" title="One-time: add the fba-dav shortener extension to your Shopee Chrome profile">Install shortener extension</button>
-    <button class="btn" id="x-short" style="height:34px;display:none" title="Old way: the bookmark button">Bookmark (old)</button>
-    <span class="sub" id="x-tool">Fuse IC + DT for the boss · Split his converted file back</span>
-    <button class="linkish" id="x-tfolder" hidden>Open folder</button>
-  </section>
-  </details>
 </main>
 
 <main id="view-post" hidden>
@@ -808,8 +786,8 @@ tr.det.open .in>div:nth-child(2){transition-delay:50ms}tr.det.open .in>div:nth-c
 </main>
 
 <main id="view-postids" hidden>
-  <header class="top"><div><div class="sub">Tools</div><h1 id="d-title">Post IDs by date</h1></div>
-    <div class="row" style="gap:8px"><button class="btn" id="d-ads" disabled title="Ad account · Page · sub ID · post ID, ready to paste in the ads sheet (needs the Excel for the sub IDs)">Copy ads rows</button><button class="btn" id="d-copy" disabled>Copy all</button></div></header>
+  <header class="top"><div><div class="sub">Tools</div><h1 id="d-title">Posts by date</h1></div>
+    <div class="row" style="gap:8px;align-items:center"><div class="seg2" id="d-mode"><button data-m="postids">Post IDs</button><button data-m="reels">Reel links</button></div><button class="btn" id="d-ads" disabled title="Ad account · Page · sub ID · post ID, ready to paste in the ads sheet (needs the Excel for the sub IDs)">Copy ads rows</button><button class="btn" id="d-copy" disabled>Copy all</button></div></header>
   <section class="card opts">
     <div class="grp"><span class="lbl">Date</span><input class="t" id="d-date" type="date" style="width:160px"><button class="linkish" id="d-yest">Yesterday</button><button class="linkish" id="d-today">Today</button></div>
     <div class="grp"><span class="lbl">Page</span><div class="seg2" id="d-pages"></div></div>
@@ -849,6 +827,17 @@ tr.det.open .in>div:nth-child(2){transition-delay:50ms}tr.det.open .in>div:nth-c
   </div></div>
 </main>
 
+<main id="view-tools" hidden>
+  <header class="top"><div><div class="sub">Other tasks</div><h1>Tools</h1></div></header>
+  <div class="tgrid">
+    <button class="card tcard" data-go="best"><b>Best to repost</b><span>Your Reels ranked by how likely they do well again</span></button>
+    <button class="card tcard" data-go="subids"><b>Sub IDs & shops</b><span>Edit sub IDs, set shops, copy them</span></button>
+    <button class="card tcard" data-go="postids"><b>Posts by date</b><span>Post IDs, ads rows and Reel links for any day</span></button>
+    <button class="card tcard" data-go="check"><b>Check posts</b><span>Paste post IDs to see which are live</span></button>
+    <button class="card tcard" data-go="cover"><b>Cover a name / logo</b><span>Blur or block a mark on every video</span></button>
+  </div>
+</main>
+
 <main id="view-cover" hidden>
   <header class="top"><div><div class="sub">Tools · blur, pixelate or block a name / logo you drew a box over</div><h1>Cover a name / logo</h1></div>
     <div class="row" style="gap:8px"><button class="btn" id="v-one">Cover this video</button><button class="btn primary" id="v-all">Cover all videos</button></div></header>
@@ -883,8 +872,9 @@ tr.det.open .in>div:nth-child(2){transition-delay:50ms}tr.det.open .in>div:nth-c
   </section>
 
   <section class="card set">
-    <div><h2>Shopee shortener</h2><div class="hint">The Chrome profile that is logged into Shopee Affiliate. Boss file → Open Shopee Custom Link opens it there.</div></div>
+    <div><h2>Shopee shortener</h2><div class="hint">The Chrome profile that is logged into Shopee Affiliate. File → Shorten links opens it there.</div></div>
     <div class="field"><label for="s-shopee">Chrome profile (email)</label><select class="t" id="s-shopee"></select></div>
+    <div class="field"><label>Extension</label><div class="row" style="gap:10px;align-items:center"><button class="btn" id="x-ext" title="One-time: add the fba-dav shortener extension to your Shopee Chrome profile">Install shortener extension</button><span class="sub" id="x-tool"></span></div></div>
   </section>
 
   <section class="card set">
@@ -956,9 +946,9 @@ const CODE_COLOR = { IC: '#C8102E', DT: '#2563EB' };
 const colorOf = (code, i) => CODE_COLOR[(code || '').toUpperCase()] || COLORS[i % 4];
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let api = null, info = null, week = null, weekOffset = 0, view = 'today';
+let api = null, info = null, week = null, weekOffset = 0, view = 'collect';
 let both = false;
-const VIEWS = ['today', 'collect', 'subids', 'excel', 'post', 'report', 'settings', 'check', 'postids', 'cover', 'best'];
+const VIEWS = ['collect', 'subids', 'excel', 'post', 'report', 'settings', 'check', 'postids', 'cover', 'best', 'tools'];
 let dMode = 'postids';
 try { both = localStorage.getItem('fba-both') === '1'; } catch (e) { /* storage off: start on one Page */ }
 
@@ -979,16 +969,17 @@ function go(where) {
     view = where;
     VIEWS.forEach((v) => $('view-' + v).hidden = v !== where);
     if (where === 'collect' || where === 'subids') { pollList(true); }
-    if (where === 'collect') fPoll(true);
+    if (where === 'collect') { fPoll(true); loadNext(); }
     if (where === 'excel') loadExcel();
     if (where === 'post') pollPost(true);
     if (where === 'check') loadCheck();
     if (where === 'cover') loadCover();
     if (where === 'best') bSetup();
     if (where === 'settings') loadSettings();
-    document.querySelectorAll('.menu button').forEach((b) => b.classList.toggle('on', b.dataset.go === where));
+    const railOf = { subids: 'collect', best: 'tools', check: 'tools', postids: 'tools', cover: 'tools' };
+    document.querySelectorAll('.menu button').forEach((b) => b.classList.toggle('on', b.dataset.go === (railOf[where] || where)));
+    document.querySelectorAll('#pipe .stage').forEach((b) => b.classList.toggle('on', b.dataset.go === where));
     document.querySelector('.setbtn').classList.toggle('on', where === 'settings');
-    if (where === 'today') loadToday();
     if (where === 'report') loadMoneyHidden();
     if (where === 'report' && !week) loadWeek(0);
     return;
@@ -1014,70 +1005,36 @@ function renderPages() {
     b.textContent = p.code || p.name.slice(0, 8);
     b.title = p.name;
     b.className = !both && p.id === info.active ? 'on' : '';
-    b.onclick = async () => { setBoth(false); info = await api.set_page(p.id); renderPages(); loadToday(); toast(`Switched to ${p.name}`); };
+    b.onclick = async () => { setBoth(false); info = await api.set_page(p.id); renderPages(); loadNext(); toast(`Switched to ${p.name}`); };
     box.appendChild(b);
   });
   if (info.pages.length > 1) {
     const b = document.createElement('button');
     b.textContent = 'Both'; b.title = 'See both Pages together';
     b.className = both ? 'on' : '';
-    b.onclick = () => { setBoth(true); renderPages(); loadToday(); toast('Showing both Pages'); };
+    b.onclick = () => { setBoth(true); renderPages(); loadNext(); toast('Showing both Pages'); };
     box.appendChild(b);
   }
 
 }
 
-async function stickers() {
-  let list = [];
-  try { list = await api.stickers(); } catch (e) { api.log('stickers: ' + e); }
-  const frame = $('frame');
-  if (!list.length) { $('stickerbox').hidden = true; return; }
-  for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
-  const imgs = [document.createElement('img'), document.createElement('img')];
-  imgs.forEach((im) => { im.alt = ''; frame.appendChild(im); });
-  let i = 0, front = 0;
-  const show = () => {
-    const back = 1 - front;
-    imgs[back].src = list[i % list.length]; i++;
-    imgs[back].classList.add('show'); imgs[front].classList.remove('show'); front = back;
-  };
-  show();
-  let timer = setInterval(show, 3500);
-  frame.onclick = () => { clearInterval(timer); show(); timer = setInterval(show, 3500); };
-  // only show when it fits under the menu
-  const fit = () => { frame.style.display = $('stickerbox').clientHeight >= 120 ? '' : 'none'; };
-  new ResizeObserver(fit).observe($('stickerbox')); fit();
-}
 
 /* ---------------- today */
-async function loadToday() {
-  const t = await api.today(both);
-  $('date').textContent = t.date;
-  $('batch').textContent = `Batch ${t.batch}`;
-  const s = t.step;
-  $('stepn').textContent = s.n; $('stept').textContent = s.title; $('stepd').textContent = s.detail;
-  $('step1').textContent = s.go[0]; $('step1').onclick = () => go(s.go[1]);
-  $('step2').hidden = !s.second;
-  if (s.second) { $('step2').textContent = s.second[0]; $('step2').onclick = () => go(s.second[1]); }
-
-  const bar = (k, v, of) => {
-    const pct = of ? Math.min(100, Math.round(v / of * 100)) : 0;
-    return `<div class="bar"><span class="k">${k}</span><div class="track"><i class="${of && v >= of ? 'done' : ''}" style="width:${pct}%"></i></div><span class="v">${v}/${of}</span></div>`;
-  };
-  $('pagecards').innerHTML = t.pages.map((p) => `
-    <section class="card pg">
-      <div class="h"><div><div class="nm">${esc(p.name)}</div><div class="fd">${esc(p.code || '–')} · ${esc(p.folder_name)}</div></div><div class="big">${p.videos}</div></div>
-      <div style="display:flex;flex-direction:column;gap:8px">
-        ${bar('Videos in folder', p.videos, p.videos)}${bar('Sub IDs saved', p.subids, p.videos)}${bar('With shop', p.shops, p.videos)}${bar('Posted today', p.posted_today, p.videos)}
-      </div>
-    </section>`).join('') || '<div class="card pg"><div class="d">Connect your Facebook Pages in Settings.</div></div>';
-
-  $('recent').classList.remove('loading');
-  $('recent').innerHTML = t.recent.map((r) => `<div class="r"><span class="day">${esc(r.day)}</span><span class="p">${Object.entries(r.parts).map(([k, n]) => `${esc(k)} ${n}`).join(' · ')}</span><span class="n">${r.total}</span></div>`).join('')
-    || '<div class="sub">Nothing posted from this PC yet.</div>';
+const STEP_NAME = { subids: 'Sub IDs', excel: 'File', post: 'Post', report: 'Pay', settings: 'Settings' };
+async function loadNext() {             // the Batch screen's Next button: the step after this one
+  let t = null;
+  try { t = await api.today(both); } catch (e) { api.log('next step: ' + e); }
+  const b = $('c-next'), s = t && t.step;
+  if (!b || !s) return;
+  const to = s.go[1], name = STEP_NAME[to];
+  b.hidden = !name;
+  if (!name) return;
+  b.innerHTML = `Next: ${esc(name)} <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true" style="vertical-align:-2px"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`;
+  b.title = `${s.title}. ${s.detail}`;
+  b.onclick = () => go(to);
 }
 
-/* ---------------- week (Today strip + Report) */
+/* ---------------- week (Report) */
 async function loadWeek(offset) {
   weekOffset = Math.min(0, offset);
   if (rMode === 'week') $('source').textContent = 'Counting posts on Facebook…';
@@ -1086,13 +1043,6 @@ async function loadWeek(offset) {
   if (w.offset !== weekOffset) return;            // an older answer
   week = w;
   renderReport(w);
-  if (w.offset === 0) renderStrip(w);
-}
-
-function renderStrip(w) {
-  $('weekdays').innerHTML = w.days.map((d) => `<div class="d ${d.today ? 'today' : ''}"><div class="w">${d.dow}</div><div class="c">${d.future ? '–' : d.total}</div></div>`).join('');
-  $('weekpay').textContent = `₱${w.pay.toLocaleString()}`;
-  $('weekposts').textContent = `${w.total} posts`;
 }
 
 function renderReport(w) {
@@ -1217,7 +1167,6 @@ async function loadOverall() {
 $('prev').onclick = () => loadWeek(weekOffset - 1);
 $('next').onclick = () => loadWeek(weekOffset + 1);
 $('recount').onclick = () => loadWeek(weekOffset);
-$('refresh').onclick = () => { loadToday(); loadWeek(0); toast('Refreshed'); };
 $('copysum').onclick = async () => { if (week && await api.copy(week.summary)) { $('copysum').textContent = 'Copied ✓'; setTimeout(() => $('copysum').textContent = 'Copy summary', 1500); } };
 $('r-change').onclick = async () => {
   const v = prompt('₱ per TikTok-downloaded post:', week ? week.rate : 30);
@@ -1269,14 +1218,12 @@ async function addLinks() {
   renderList(true);   // the DUPLICATE! banner stays up until you paste again, so you still see it
   return true;
 }
-$('c-add').onclick = addLinks;
 $('c-go').onclick = async () => { await addLinks(); cs = await api.c_start(); renderList(true); pollList(false); };
 $('c-stop').onclick = async () => { cs = await api.c_stop(); renderList(); };
 $('c-retry').onclick = async () => { cs = await api.c_retry(); renderList(true); };
 $('c-load').onclick = async () => { cs = await api.c_load_saved(); renderList(true); };
 $('c-folder').onclick = async () => { cs = await api.c_scan_folder(); renderList(true); };
 $('c-clear').onclick = async () => { if (confirm('Clear the list? (Videos on your PC are not deleted.)')) { cs = await api.c_clear(); selected.clear(); pvIndex = null; renderList(true); } };
-document.querySelectorAll('#c-quality button').forEach((b) => b.onclick = async () => { cs = await api.set_quality(b.dataset.q); renderList(); });
 $('c-autoscan').onchange = async (e) => { cs = await api.set_auto_scan(e.target.checked); };
 
 async function pollList(force) {
@@ -1301,7 +1248,6 @@ function renderList(force) {
   const folder = (s.folder || '').split(/[\\/]/).pop();
   $('c-sub').textContent = `Step 1 · ${page ? page.name : 'no Page'} · saves to ${folder || '–'}`;
   $('s2-sub').textContent = `Step 2 · ${s.named}/${s.total} named · ${s.with_shop} with shop`;
-  document.querySelectorAll('#c-quality button').forEach((b) => b.classList.toggle('on', b.dataset.q === s.quality));
   $('c-autoscan').checked = s.auto_scan;
   $('c-go').textContent = s.busy ? 'Working…' : (s.pending ? `Download ${s.pending} video${s.pending > 1 ? 's' : ''}` : 'Download');
   $('c-go').disabled = s.busy && !s.pending;
@@ -1310,6 +1256,7 @@ function renderList(force) {
   $('c-retry').hidden = !retryable;
   $('c-retry').textContent = s.failed && s.scan_failed && !s.downloading && !s.scanning ? `Retry ${retryable} failed`
     : (s.failed && !s.downloading ? `Retry ${s.failed} failed download${s.failed > 1 ? 's' : ''}` : `Retry ${s.scan_failed} failed scan${s.scan_failed > 1 ? 's' : ''}`);
+  pipeNums(s);
   $('c-count').textContent = s.total || s.drive.length ? `· ${s.total} in list${s.drive.length ? ` · ${s.drive.length} from Drive` : ''}` : '';
   statusTo('c', s); statusTo('s2', s);
   $('s2-scan').textContent = s.scanning ? 'Scanning…' : 'Scan with Gemini'; $('s2-scan').disabled = s.scanning;
@@ -1318,12 +1265,12 @@ function renderList(force) {
   if (document.activeElement !== $('s2-code')) $('s2-code').value = s.code;
   $('s2-example').textContent = `e.g. ${s.date}${s.code}ledflashlight · repeats get 1, 2…`;
 
-  const key = JSON.stringify([s.rows, s.drive, [...selected], pvIndex]);
+  const key = JSON.stringify([s.rows.map((r) => ({ ...r, pct: 0, status: r.cls === 'run' && /^Downloading/.test(r.status) ? 'Downloading' : r.status })), s.drive, [...selected], pvIndex]);
   const editing = document.activeElement && document.activeElement.classList.contains('sub');
   if (key !== lastRows && (force || !editing)) {
     lastRows = key;
     const driveRows = s.drive.map((d) => `<tr class="drive"><td class="n">${String(d.n).padStart(3, '0')}</td><td>${esc(d.source)}</td><td>${esc(d.name)}</td><td></td><td class="st ${d.cls}">${esc(d.status)}</td></tr>`).join('');
-    $('c-rows').innerHTML = driveRows + s.rows.map((r) => `<tr class="r ${r.n === pvIndex ? 'sel' : ''}" data-n="${r.n}"><td class="n">${String(r.n).padStart(2, '0')}</td><td>${esc(r.source)}</td><td>${esc(r.product || '–')}</td><td class="sid">${esc(r.subid || '–')}</td><td class="st ${r.cls}">${esc(r.status)}</td></tr>`).join('')
+    $('c-rows').innerHTML = driveRows + s.rows.map((r) => `<tr class="r ${r.n === pvIndex ? 'sel' : ''}" data-n="${r.n}"><td class="n">${String(r.n).padStart(2, '0')}</td><td><div class="vcell">${thumbHtml(r)}<span>${esc(r.source)}</span></div></td><td>${esc(r.product || '–')}</td><td class="sid">${esc(r.subid || '–')}</td><td class="st ${r.cls}">${esc(r.status)}</td></tr>`).join('')
       || (driveRows ? '' : '<tr><td colspan="5" class="sub" style="padding:20px">Nothing here yet. Paste links above, or press Load saved to bring back this Page\'s folder.</td></tr>');
     $('s2-rows').innerHTML = s.rows.map((r) => `<tr class="r ${selected.has(r.n) ? 'sel' : ''}" data-n="${r.n}">
         <td style="width:30px"><input type="checkbox" class="pick" ${selected.has(r.n) ? 'checked' : ''} aria-label="Select ${r.n}"></td>
@@ -1333,6 +1280,11 @@ function renderList(force) {
         <td style="font-family:var(--mono);font-size:12px">${esc(r.shop || '')}</td>
         <td style="white-space:nowrap;text-align:right">${r.subid ? `<button class="btn mini shopee" data-n="${r.n}">Shopee ↗</button> <button class="btn mini copy1" data-n="${r.n}">Copy</button>` : ''}</td></tr>`).join('')
       || '<tr><td colspan="6" class="sub" style="padding:20px">No videos yet. Collect videos first, or press Load saved in Collect.</td></tr>';
+  }
+  for (const r of s.rows) {   // live progress without re-rendering the table
+    const tr = $('c-rows').querySelector(`tr[data-n="${r.n}"]`); if (!tr) continue;
+    const t = tr.querySelector('.thumb'); if (t) setThumb(t, r);
+    const st = tr.querySelector('td.st'); if (st && st.textContent !== r.status) st.textContent = r.status;
   }
   if (pvIndex === null && s.rows.length) pvIndex = s.rows[0].n;
   renderPreview();
@@ -1436,7 +1388,7 @@ $('sm-apply').onclick = async () => {
 };
 
 /* ---------------- boss file */
-let xSaved = '', xFolder = '';
+let xSaved = '';
 const lines = (t) => t.split('\n').map((l) => l.trim()).filter(Boolean);
 const codeOf = (sub) => { const m = sub.match(/^[A-Za-z]{3}\d{1,2}([A-Z]+)(?=[a-z0-9])/); return m ? m[1] : ''; };
 function xRefresh() {
@@ -1502,10 +1454,6 @@ $('x-shorten').onclick = async () => {
   clearTimeout(xTimer); poll();
 };
 $('x-ext').onclick = async () => { const r = await api.x_install_ext(); $('x-tool').textContent = r.msg; $('x-tool').className = 'ok'; };
-$('x-shopee').onclick = async () => {
-  const r = await api.x_open_shopee();
-  $('x-status').textContent = r.msg; $('x-statusline').classList.toggle('err', !r.ok);
-};
 $('x-fill').onclick = async () => {
   const r = await api.x_fill();
   const rows = r.rows || [];
@@ -1537,15 +1485,6 @@ $('x-create').onclick = async () => {
   if (r.ok) { xSaved = r.path; $('x-open').disabled = false; }
 };
 $('x-open').onclick = () => xSaved && api.open_path(xSaved);
-function xTool(r) {
-  if (!r.msg) return;
-  $('x-tool').textContent = r.msg; $('x-tool').className = r.ok ? 'ok' : 'bad';
-  xFolder = r.folder || ''; $('x-tfolder').hidden = !xFolder;
-}
-$('x-fuse').onclick = async () => xTool(await api.x_fuse());
-$('x-split').onclick = async () => xTool(await api.x_split());
-$('x-short').onclick = async () => { $('x-tool').textContent = await api.x_shortener(); $('x-tool').className = 'ok'; };
-$('x-tfolder').onclick = () => xFolder && api.open_path(xFolder);
 
 /* ---------------- post to pages */
 let ps = null, pTab = 'all', pTimer = null, pLastKey = '';
@@ -1769,17 +1708,17 @@ $('b-rows').addEventListener('click', async (e) => {
 
 function dSetup() {
   const reels = dMode === 'reels';
-  $('d-title').textContent = reels ? 'Reel links by date' : 'Post IDs by date';
   $('d-col').textContent = reels ? 'Reel link' : 'Post ID';
   $('d-copy').textContent = reels ? 'Copy all reel links' : 'Copy all post IDs';
   $('d-filters').hidden = !reels;
-  document.querySelectorAll('.menu button').forEach((b) => b.classList.toggle('on', b.dataset.go === dMode));
+  document.querySelectorAll('#d-mode button').forEach((b) => b.classList.toggle('on', b.dataset.m === dMode));
   if (!$('d-date').value) $('d-date').value = new Date().toISOString().slice(0, 10);
   if (!dPage) dPage = info.active;
   $('d-pages').innerHTML = info.pages.map((p) => `<button data-p="${esc(p.id)}" class="${p.id === dPage ? 'on' : ''}">${esc(p.code || p.name)}</button>`).join('')
     + (info.pages.length > 1 ? `<button data-p="both" class="${dPage === 'both' ? 'on' : ''}">Both</button>` : '');
   dRender();
 }
+$('d-mode').addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (b && b.dataset.m !== dMode) { dMode = b.dataset.m; dSetup(); } });
 $('d-pages').addEventListener('click', (e) => { const b = e.target.closest('[data-p]'); if (b) { dPage = b.dataset.p; dSetup(); } });
 const dayOff = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
 $('d-yest').onclick = () => { $('d-date').value = dayOff(-1); };
@@ -1837,6 +1776,24 @@ $('d-copy').onclick = async () => {
   if (await api.copy(lines.join('\n'))) toast(`Copied ${lines.filter(Boolean).length} ${reels ? 'reel links' : 'post IDs'}`);
 };
 
+function thumbHtml(r) {
+  if (!r.thumb) return '';
+  const u = esc(r.thumb), p = (r.pct || 0) / 100;
+  return `<span class="thumb" style="--p:${p};--edge:${p > 0 && p < 1 ? 1 : 0}"><img class="dark" src="${u}" alt="" referrerpolicy="no-referrer"><img class="lit" src="${u}" alt="" referrerpolicy="no-referrer"></span>`;
+}
+function setThumb(t, r) {
+  const p = (r.pct || 0) / 100;
+  t.style.setProperty('--p', p); t.style.setProperty('--edge', p > 0 && p < 1 ? 1 : 0);
+}
+function pipeNums(s) {
+  const t = s.total || 0, n = s.named || 0;
+  $('pp-collect').textContent = `${t} / 30`;
+  $('pp-collect-d').textContent = s.downloading ? 'Downloading…' : t ? (t >= 30 ? 'Full' : `${30 - t} left to fill`) : 'Paste links';
+  $('pp-sub').textContent = `${n} / ${t}`;
+  $('pp-sub-d').textContent = s.scanning ? 'Scanning…' : t && n < t ? `${t - n} need a scan` : t ? 'All named' : 'Scan with Gemini';
+  $('pipe').querySelector('[data-go="collect"]').classList.toggle('done', t >= 30 && !s.downloading);
+  $('pipe').querySelector('[data-go="subids"]').classList.toggle('done', !!t && n >= t);
+}
 /* ---------------- tools: cover */
 let vData = null, vCur = null, vBoxes = [], vStyle = 'Blur', vDrag = null, vTimer = null;
 async function loadCover(folder) {
@@ -2054,7 +2011,7 @@ $('old-move').onclick = async () => {
   const r = await api.old_move();
   $('old-move').disabled = false;
   toast(r.msg);
-  if (r.ok) { $('oldnote').hidden = true; cs = null; lastRows = ''; loadToday(); }
+  if (r.ok) { $('oldnote').hidden = true; cs = null; lastRows = ''; loadNext(); }
 };
 
 let entered = false;
@@ -2062,10 +2019,10 @@ async function enterApp() {
   renderWhoChip();
   await refreshInfo();
   week = null; cs = null; ps = null; lastRows = ''; pLastKey = ''; selected.clear(); pvIndex = null;
-  go('today');
+  go('collect');
   loadWeek(0);
   checkOld();
-  if (!entered) { entered = true; stickers(); checkUpdate(); }
+  if (!entered) { entered = true; checkUpdate(); }
 }
 
 /* ---------------- start */
@@ -2253,7 +2210,7 @@ function motionSetup2() {
   ['r-total', 'r-pay', 'o-pay', 'o-posts', 'o-avg'].forEach(watchOdo);
   // titles decode when you open a screen
   const goOrig = go;
-  const seen = new Set(), daily = ['today', 'collect', 'subids', 'excel', 'post', 'report'];
+  const seen = new Set(), daily = ['collect', 'subids', 'excel', 'post', 'report', 'tools'];
   go = function (where) { goOrig(where); if (daily.includes(where) || seen.has(where)) return; seen.add(where);
     decode(document.querySelector('main:not([hidden]) header h1')); };
   // avatar fan-out on "Who's logging in?"

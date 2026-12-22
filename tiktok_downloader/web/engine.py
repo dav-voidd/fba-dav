@@ -561,7 +561,10 @@ class Engine:
             rows.append({"n": item.index, "source": source, "product": p.name if p else "",
                          "short": p.short_name if p else "", "shop": p.shop if p else "",
                          "subid": p.display_sub_id if p and ready else "", "edited": bool(p and p.custom_sub_id),
-                         "status": st, "cls": cls, "has_file": bool(item.saved_path)})
+                         "status": st, "cls": cls, "has_file": bool(item.saved_path),
+                         "thumb": (item.post.cover_url or "") if item.post else "",
+                         "pct": 100 if item.saved_path or item.status is Status.DONE
+                         else int(item.progress * 100) if item.status is Status.DOWNLOADING else 0})
         drive = [{"n": r["number"], "source": f"Drive · {r['folder_name']}", "name": r["file"].name,
                   "status": {"waiting": "Waiting", "downloading": f"Downloading {r['pct']}%", "saved": "✓ Saved",
                              "failed": "Failed: " + r["error"]}[r["state"]],

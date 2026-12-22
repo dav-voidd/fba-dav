@@ -193,10 +193,6 @@ class Api:
                           for p in _ordered(s.fb_pages)],
                 "active": s.fb_page_id, "rate": int(s.pay_rate or 30), "gemini": bool(s.gemini_api_key)}
 
-    def stickers(self) -> list[str]:
-        base = Path(os.environ.get("APPDATA") or Path.home()) / "TikTokDownloader" / "stickers"
-        return [p.resolve().as_uri() for p in sorted(base.glob("*.png"))] if base.is_dir() else []
-
     # ------------------------------------------------------------------- pages
 
     def set_page(self, page_id: str) -> dict:
@@ -264,9 +260,9 @@ class Api:
                     "detail": "Use Shops from list, or select rows and add a shop.",
                     "go": ["Open Sub IDs", "subids"], "second": None}
         elif active["posted_today"] < active["videos"]:
-            step = {"n": 3, "title": "Send the boss file, then post",
+            step = {"n": 3, "title": "Send the File to sir, then post",
                     "detail": f"{active['subids']} sub IDs ready in {active['folder_name']}. Make the Excel, then load "
-                              "his converted file in Post to Pages.",
+                              "his converted file in Post.",
                     "go": ["Make the Excel", "excel"], "second": ["Post to Pages", "post"]}
         else:
             step = {"n": 5, "title": "All posted today", "detail": "Copy the rows for the ads sheet and check the count.",
@@ -461,9 +457,6 @@ class Api:
     def p_pick_sheet(self) -> str:
         files = self._pick_xlsx(False)
         return files[0] if files else ""
-
-    def p_pick_folder(self, start: str = "") -> str:
-        return self.pick_folder(start)
 
     def p_choose_sheet(self) -> dict:
         """Post to Pages: pick the converted links file and keep it (the screen refreshes from this)."""
@@ -895,40 +888,6 @@ class Api:
                                                  allow_multiple=multiple, file_types=("Excel (*.xlsx)",))
         return list(picked or [])
 
-    @staticmethod
-    def _parts(parts: dict) -> str:
-        return " · ".join(f"{code} {n}" for code, n in parts.items()) + f" · total {sum(parts.values())}"
-
-    def x_fuse(self) -> dict:
-        from ..products import excel
-        files = self._pick_xlsx(True)
-        if not files:
-            return {"ok": False, "msg": ""}
-        paths = sorted((Path(f) for f in files), key=lambda p: p.name.upper())
-        try:
-            out, _total = excel.fuse(paths, paths[0].parent)
-            _header, entries = excel.read_table(out)
-            parts: dict[str, int] = {}
-            for code in excel._codes(entries):
-                parts[code or "?"] = parts.get(code or "?", 0) + 1
-            return {"ok": True, "msg": f"Saved {out.name}: {self._parts(parts)} links", "folder": str(out.parent)}
-        except Exception as exc:
-            return {"ok": False, "msg": f"Couldn't fuse: {exc}"}
-
-    def x_split(self) -> dict:
-        from ..products import excel
-        files = self._pick_xlsx(False)
-        if not files:
-            return {"ok": False, "msg": ""}
-        path = Path(files[0])
-        try:
-            result = excel.split(path, path.parent)
-            names = ", ".join(out.name for out, _n in result.values())
-            return {"ok": True, "msg": f"Saved {names}: {self._parts({c: n for c, (_o, n) in result.items()})} links",
-                    "folder": str(path.parent)}
-        except Exception as exc:
-            return {"ok": False, "msg": f"Couldn't split: {exc}"}
-
     def x_shorten(self, links: list) -> dict:
         """Send raw links to the fba-dav shortener extension in your logged-in Chrome (Custom Link page)."""
         from ..products import chrome_profile, shortener_bridge as bridge
@@ -965,19 +924,6 @@ class Api:
         return {"ok": True, "folder": str(folder),
                 "msg": "In Chrome: turn on Developer mode (top right) → Load unpacked → pick the folder that just "
                        "opened (chrome-extension). Done once; after that Shorten links works by itself."}
-
-    def x_open_shopee(self) -> dict:
-        from ..products.chrome_profile import open_custom_link
-        s = self.settings = Settings.load()
-        ok, msg = open_custom_link(s.shopee_chrome_email)
-        return {"ok": ok, "msg": msg}
-
-    def x_shortener(self) -> str:
-        from ..products.console_helper import setup_page
-        page = setup_page(Path(self.engine.settings.output_dir or Path.home()) / "fba-dav shortener setup.html")
-        self.open_path(str(page))
-        return "Drag the red button onto Chrome's bookmarks bar (once). Then on Custom Link: click it → paste links " \
-               "(+ sub IDs) → Shorten → Copy result."
 
     def open_path(self, path: str) -> bool:
         if path and os.path.exists(path):
@@ -1187,24 +1133,3 @@ class Api:
         log_line("new look", str(message)[:500])
         return True
 
-    def open_classic(self, screen: str = "") -> bool:
-        """Screens not moved to the new look yet open in ONE classic window: if it's already open it switches
-        to that tab and comes to the front (no new window each click)."""
-        proc = getattr(self, "_classic", None)
-        if proc is not None and proc.poll() is None:
-            try:
-                CLASSIC_CMD.parent.mkdir(parents=True, exist_ok=True)
-                CLASSIC_CMD.write_text(screen, encoding="utf-8")
-                return True
-            except OSError:
-                pass
-        try:
-            CLASSIC_CMD.unlink()
-        except OSError:
-            pass
-        if getattr(sys, "frozen", False):
-            cmd = [sys.executable, "--classic", "--screen", screen]
-        else:
-            cmd = [sys.executable, str(Path(__file__).resolve().parents[2] / "main.py"), "--classic", "--screen", screen]
-        self._classic = subprocess.Popen(cmd, creationflags=NO_WINDOW)
-        return True
