@@ -27,6 +27,24 @@ class _State:
 
 
 S = _State()
+on_favs = None          # set by the app: list of TikTok links -> {"added", "skipped"}
+TOKEN_FILE = CONFIG_PATH.parent / "extension_token.txt"
+
+
+def _ext_token() -> str:
+    try:
+        t = TOKEN_FILE.read_text(encoding="utf-8").strip()
+        if t:
+            return t
+    except OSError:
+        pass
+    t = secrets.token_hex(12)
+    try:
+        TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
+        TOKEN_FILE.write_text(t, encoding="utf-8")
+    except OSError:
+        pass
+    return t
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -60,6 +78,14 @@ class _Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(min(n, 2_000_000)) or b"{}")
         except (ValueError, OSError):
             return self._send(400, {})
+        if self.path.startswith("/favs"):              # TikTok Favorites from the extension
+            if data.get("token") != _ext_token() or on_favs is None:
+                return self._send(403, {})
+            links = [str(x) for x in (data.get("links") or []) if "tiktok.com/" in str(x)][:500]
+            try:
+                return self._send(200, on_favs(links))
+            except Exception as exc:                     # noqa: BLE001 — tell the extension instead of hanging
+                return self._send(500, {"error": str(exc)})
         with S.lock:
             j = S.job
             if not j or data.get("token") != j["token"]:
@@ -113,13 +139,14 @@ def state() -> dict:
 
 MANIFEST = {
     "manifest_version": 3,
-    "name": "fba-dav shortener",
-    "version": "1.0",
-    "description": "Shortens the links the fba-dav app on this PC sends, on Shopee's Custom Link page.",
+    "name": "fba-dav",
+    "version": "1.1",
+    "description": "Shortens Shopee links and sends TikTok Favorites to the fba-dav app on this PC.",
     "host_permissions": [f"http://127.0.0.1:{PORT}/*"],
     "background": {"service_worker": "bg.js"},
     "content_scripts": [{"matches": ["https://affiliate.shopee.ph/offer/custom_link*"],
-                         "js": ["content.js"], "run_at": "document_idle"}],
+                         "js": ["content.js"], "run_at": "document_idle"},
+                        {"matches": ["https://www.tiktok.com/*"], "js": ["fav.js"], "run_at": "document_idle"}],
 }
 
 BG_JS = """const BASE = 'http://127.0.0.1:%d';
@@ -128,12 +155,57 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     fetch(BASE + '/job').then((r) => r.status === 200 ? r.json() : null).then(reply).catch(() => reply(null));
   } else {
     fetch(BASE + '/' + m.t, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(m.body) })
-      .then(() => { reply(true); if (m.t === 'result' && sender.tab) setTimeout(() => chrome.tabs.remove(sender.tab.id), 1500); })
+      .then((r) => r.json().catch(() => ({})).then((j) => { reply(r.ok ? (j || true) : false); if (m.t === 'result' && sender.tab) setTimeout(() => chrome.tabs.remove(sender.tab.id), 1500); }))
       .catch(() => reply(false));
   }
   return true;
 });
 """ % PORT
+
+FAV_JS = r"""(() => {
+// TikTok Favorites -> fba-dav: click the FIRST video you favorited for this batch; every favorite from it up to
+// the newest is sent in that order (bottom to top = the order you favorited = sir's product order).
+if (window.__fbaFav) return; window.__fbaFav = true;
+const TOKEN = '__TOKEN__';
+const css = document.createElement('style');
+css.textContent = `#fba-fav{position:fixed;right:22px;bottom:22px;z-index:2147483647;font:600 14px system-ui;
+  background:#C8102E;color:#fff;border:0;border-radius:14px;padding:12px 16px;box-shadow:0 8px 24px rgba(0,0,0,.25);cursor:pointer}
+  #fba-tip{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:2147483647;font:600 14px system-ui;
+  background:#111;color:#fff;border-radius:12px;padding:10px 16px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+  .fba-pick a[href*="/video/"],.fba-pick a[href*="/photo/"]{outline:3px solid #C8102E;outline-offset:-3px;cursor:crosshair}`;
+document.documentElement.appendChild(css);
+const btn = document.createElement('button'); btn.id = 'fba-fav'; btn.textContent = 'fba-dav: grab favorites';
+const tip = (t, ms) => { let el = document.getElementById('fba-tip'); if (!el) { el = document.createElement('div'); el.id = 'fba-tip'; document.body.appendChild(el); }
+  el.textContent = t; clearTimeout(tip.t); if (ms) tip.t = setTimeout(() => el.remove(), ms); };
+const show = () => { const on = /^\/@[^/]+\/?$/.test(location.pathname); if (on && !btn.isConnected) document.body.appendChild(btn); if (!on) btn.remove(); };
+setInterval(show, 1000); show();
+const tiles = () => { const seen = new Set(), out = [];
+  document.querySelectorAll('a[href*="/video/"],a[href*="/photo/"]').forEach((a) => {
+    const u = a.href.split('?')[0]; if (!/\/(video|photo)\/\d+/.test(u) || seen.has(u)) return; seen.add(u); out.push({ a, u }); });
+  return out; };
+let picking = false;
+btn.onclick = () => {
+  if (picking) { picking = false; document.documentElement.classList.remove('fba-pick'); tip('Cancelled', 1500); btn.textContent = 'fba-dav: grab favorites'; return; }
+  picking = true; document.documentElement.classList.add('fba-pick'); btn.textContent = 'Cancel';
+  tip('Click the FIRST video you favorited for this batch');
+};
+document.addEventListener('click', (e) => {
+  if (!picking) return;
+  const a = e.target.closest('a[href*="/video/"],a[href*="/photo/"]'); if (!a) return;
+  e.preventDefault(); e.stopPropagation();
+  picking = false; document.documentElement.classList.remove('fba-pick'); btn.textContent = 'fba-dav: grab favorites';
+  const all = tiles(), i = all.findIndex((t) => t.u === a.href.split('?')[0]);
+  if (i < 0) { tip('That video is not in the list. Try again.', 3000); return; }
+  const links = all.slice(0, i + 1).reverse().map((t) => t.u);     // newest is first on the page: flip to oldest first
+  if (!confirm(`Send ${links.length} video${links.length > 1 ? 's' : ''} to fba-dav, in the order you favorited them?`)) { tip('Nothing sent', 1500); return; }
+  tip('Sending…');
+  chrome.runtime.sendMessage({ t: 'favs', body: { token: TOKEN, links } }, (r) => {
+    if (!r) tip('fba-dav is not open on this PC. Open it, then try again.', 5000);
+    else tip(`Sent to fba-dav: ${r.added} added` + (r.skipped ? `, ${r.skipped} already in the list` : '') + '. Press Download in the app.', 6000);
+  });
+}, true);
+})();
+"""
 
 CONTENT_JS = r"""(async () => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -210,4 +282,5 @@ def install_files() -> Path:
     (EXT_DIR / "manifest.json").write_text(json.dumps(MANIFEST, indent=2), encoding="utf-8")
     (EXT_DIR / "bg.js").write_text(BG_JS, encoding="utf-8")
     (EXT_DIR / "content.js").write_text(CONTENT_JS, encoding="utf-8")
+    (EXT_DIR / "fav.js").write_text(FAV_JS.replace("__TOKEN__", _ext_token()), encoding="utf-8")
     return EXT_DIR

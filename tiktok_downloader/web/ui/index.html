@@ -522,8 +522,6 @@ nav.side .profbtn .mini-av{width:40px!important;height:40px!important;margin:0!i
 .themesw{width:52px;height:28px;border-radius:999px;border:1px solid var(--line2);background:var(--soft);position:relative;cursor:pointer;flex:none;padding:0}
 .themesw i{position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;font-size:12px;font-style:normal;transition:transform .28s cubic-bezier(.45,0,.55,1)}
 html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(24px);background:#1b1b1f;color:#fff}
-.ph-help{font-size:13px}.ph-help summary{cursor:pointer;font-weight:600}.ph-help ol{margin:8px 0;padding-left:20px;line-height:1.6}
-.ph-addr{display:flex;flex-direction:column;gap:6px}
 </style>
 </head>
 <body>
@@ -641,7 +639,6 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
         <div class="row" style="gap:8px">
           <button class="btn" id="c-stop" hidden>Stop</button>
           <button class="btn" id="c-retry" hidden>Retry failed</button>
-          <button class="btn" id="c-phone">Phone</button>
           <button class="btn" id="c-load">Load saved</button>
           <button class="btn" id="c-folder">Scan a folder</button>
           <button class="btn" id="c-clear">Clear list</button>
@@ -715,36 +712,13 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
       <h2 class="wt">Shopee link shortener (optional)</h2>
       <div class="sub">Pick the Chrome profile that's logged into Shopee Affiliate, then add the extension once.</div>
       <select class="t" id="w-shopee" style="margin-top:10px"></select>
-      <button class="btn" id="w-ext" style="margin-top:8px">Install shortener extension</button>
+      <button class="btn" id="w-ext" style="margin-top:8px">Install fba-dav Chrome extension</button>
       <div class="sub" id="w-extmsg"></div>
     </section>
     <div class="row" style="justify-content:space-between;align-items:center">
       <button class="btn" id="w-back">Back</button>
       <div class="row" style="gap:8px"><button class="btn" id="w-skip">Skip</button><button class="btn primary" id="w-next">Next</button></div>
     </div>
-  </div>
-</div>
-
-<div class="modal" id="phmodal" hidden>
-  <div class="box" style="width:560px">
-    <div class="row" style="justify-content:space-between;align-items:center"><b style="font-size:16px">Phone</b>
-      <label class="chk"><input type="checkbox" id="ph-on"> Get videos from my phone</label></div>
-    <div class="sub">On TikTok, tap <b>Share → fba-dav</b>. The video lands in this list, downloads and gets scanned. Phone and PC on the same Wi-Fi.</div>
-    <div class="ph-addr"><span class="lbl">Address for HTTP Shortcuts</span><div class="row" style="gap:8px"><input class="t" id="ph-addr" readonly style="font-family:var(--mono)"><button class="btn" id="ph-copy" style="height:36px">Copy</button></div></div>
-    <details class="ph-help"><summary>Set up once on Android</summary><ol>
-      <li>Install <b>HTTP Shortcuts</b> (Play Store).</li>
-      <li>Tap <b>+</b> → Regular shortcut. Name it <b>fba-dav</b>.</li>
-      <li>Method <b>POST</b>, URL: the address above.</li>
-      <li>Request body → Custom text, plain text. Insert a variable: new <b>Text</b> variable named <b>link</b>, and turn on its option to receive shared text.</li>
-      <li>Response handling → show as toast. Save.</li>
-      <li>Windows may ask to allow fba-dav on the network: allow <b>Private networks</b>.</li>
-    </ol><div class="sub">No app? Open <span id="ph-page" style="font-family:var(--mono)"></span> on the phone and paste links there.</div></details>
-    <div class="lbl" style="margin-top:4px">Find videos for sir's links (optional)</div>
-    <textarea id="ph-find" style="height:110px" placeholder="Wild honey - https://s.shopee.ph/…&#10;Rice cereal - https://s.shopee.ph/…"></textarea>
-    <div class="row" style="justify-content:space-between;align-items:center;gap:8px"><span class="sub" id="ph-prog">One line per product, in sir's order. Each video you share goes with the next line.</span>
-      <div class="row" style="gap:8px"><button class="btn" id="ph-findoff">Clear</button><button class="btn primary" id="ph-findgo">Start</button></div></div>
-    <div class="sub" id="ph-err" style="color:#B42318"></div>
-    <div class="row" style="justify-content:flex-end"><button class="btn" id="ph-close">Close</button></div>
   </div>
 </div>
 
@@ -931,7 +905,7 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
   <section class="card set">
     <div><h2>Shopee shortener</h2><div class="hint">The Chrome profile that is logged into Shopee Affiliate. File → Shorten links opens it there.</div></div>
     <div class="field"><label for="s-shopee">Chrome profile (email)</label><select class="t" id="s-shopee"></select></div>
-    <div class="field"><label>Extension</label><div class="row" style="gap:10px;align-items:center"><button class="btn" id="x-ext" title="One-time: add the fba-dav shortener extension to your Shopee Chrome profile">Install shortener extension</button><span class="sub" id="x-tool"></span></div></div>
+    <div class="field"><label>Extension</label><div class="row" style="gap:10px;align-items:center"><button class="btn" id="x-ext" title="One-time: add the fba-dav shortener extension to your Shopee Chrome profile">Install fba-dav Chrome extension</button><span class="sub" id="x-tool"></span></div></div>
   </section>
 
   <section class="card set">
@@ -1831,28 +1805,6 @@ function setThumb(t, r) {
   const p = (r.pct || 0) / 100;
   t.style.setProperty('--p', p); t.style.setProperty('--edge', p > 0 && p < 1 ? 1 : 0);
 }
-/* ---------------- phone: share from TikTok on Android */
-let phTimer = null;
-function phRender(p) {
-  $('ph-on').checked = !!p.on;
-  $('ph-addr').value = p.address; $('ph-page').textContent = p.page;
-  $('ph-err').textContent = p.error || '';
-  $('ph-prog').textContent = p.find ? (p.done >= p.find ? `All ${p.find} done.` : `${p.done}/${p.find} done · next: ${p.next}`)
-    : 'One line per product, in sir\'s order. Each video you share goes with the next line.';
-  $('c-phone').textContent = p.on ? (p.find ? `Phone · ${p.done}/${p.find}` : 'Phone · on') : 'Phone';
-  $('c-phone').classList.toggle('tonal', !!p.on);
-}
-async function phPoll() {
-  clearTimeout(phTimer);
-  try { phRender(await api.ph_info()); } catch (e) { api.log('phone: ' + e); }
-  if (!$('phmodal').hidden) phTimer = setTimeout(phPoll, 1500);
-}
-$('c-phone').onclick = () => { $('phmodal').hidden = false; phPoll(); };
-$('ph-close').onclick = () => { $('phmodal').hidden = true; };
-$('ph-on').onchange = async (e) => { phRender(await api.ph_toggle(e.target.checked)); };
-$('ph-copy').onclick = () => { api.copy($('ph-addr').value); toast('Address copied'); };
-$('ph-findgo').onclick = async () => { phRender(await api.ph_find($('ph-find').value)); if (!$('ph-on').checked) phRender(await api.ph_toggle(true)); };
-$('ph-findoff').onclick = async () => { $('ph-find').value = ''; phRender(await api.ph_find('')); };
 // moving preview on hover (TikTok's animated cover)
 $('c-rows').addEventListener('mouseover', (e) => { const t = e.target.closest('.thumb[data-prev]'); if (!t || t.dataset.live) return;
   t.dataset.live = 1; t.querySelectorAll('img').forEach((im) => { im.dataset.still = im.src; im.src = t.dataset.prev; }); });
@@ -2131,7 +2083,6 @@ async function enterApp() {
   week = null; cs = null; ps = null; lastRows = ''; pLastKey = ''; selected.clear(); pvIndex = null;
   go('collect');
   if (!(info && info.pages && info.pages.length)) wizard(0);   // new here: set up first
-  phPoll();
   loadWeek(0);
   checkOld();
   if (!entered) { entered = true; checkUpdate(); }
