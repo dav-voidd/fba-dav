@@ -19,7 +19,6 @@ from pathlib import Path
 from .. import __app_name__, __version__
 from ..config import Settings
 from ..products import facebook, scan_memory, weekly
-from ..products.subid import date_prefix
 
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 # the new-look window writes a screen name here; the open classic window switches to it
@@ -43,20 +42,6 @@ def _ordered(pages: list[dict]) -> list[dict]:
     """IC first, DT second, others after (same order as the draft)."""
     rank = {"IC": 0, "DT": 1}
     return sorted(pages, key=lambda p: (rank.get((p.get("code") or "").upper(), 2), p.get("name", "")))
-
-
-def _folder_stats(page: dict, log: dict, today: str) -> dict:
-    folder = Path(page.get("folder") or "")
-    ok = bool(page.get("folder")) and folder.is_dir()
-    videos = len(facebook.video_files(folder)) if ok else 0
-    notes = scan_memory._read_note(folder) if ok else {}
-    with_id = sum(1 for cols in notes.values() if cols[5])
-    with_shop = sum(1 for cols in notes.values() if cols[5] and cols[3])
-    posted = sum(1 for e in log.values() if e.get("page_id") == page.get("id")
-                 and e.get("posted_at", "")[:10] == today)
-    return {"id": page.get("id", ""), "name": page.get("name", "?"), "code": page.get("code", ""),
-            "folder": str(folder) if ok else "", "folder_name": folder.name if ok else "no folder",
-            "videos": videos, "subids": with_id, "shops": with_shop, "posted_today": posted}
 
 
 class Api:
@@ -211,67 +196,6 @@ class Api:
         return self.info()
 
     # ------------------------------------------------------------------- today
-
-    def today(self, both: bool = False) -> dict:
-        """Everything the Today screen shows, read from the Pages' folders and the posting log.
-        ``both`` = the Both button: the next step and batch name cover every Page together."""
-        self.settings = Settings.load()
-        s = self.settings
-        log = facebook.load_log()
-        today = dt.date.today()
-        pages = [_folder_stats(p, log, str(today)) for p in _ordered(s.fb_pages)]
-        active = next((p for p in pages if p["id"] == s.fb_page_id), pages[0] if pages else None)
-        if both and len(pages) > 1:
-            active = {"id": "both", "name": "Both Pages", "code": "+".join(p["code"] or p["name"] for p in pages),
-                      "folder": "", "folder_name": "both folders",
-                      **{k: sum(p[k] for p in pages) for k in ("videos", "subids", "shops", "posted_today")}}
-
-        code_of = {p.get("id"): (p.get("code") or p.get("name", "?")) for p in s.fb_pages}
-        per_day: dict[str, dict[str, int]] = {}
-        for entry in log.values():
-            day = entry.get("posted_at", "")[:10]
-            if day:
-                key = code_of.get(entry.get("page_id"), "?")
-                per_day.setdefault(day, {}).setdefault(key, 0)
-                per_day[day][key] += 1
-        recent = []
-        for day in sorted(per_day, reverse=True)[:6]:
-            try:
-                label = dt.date.fromisoformat(day).strftime("%b%d").upper()
-            except ValueError:
-                label = day
-            recent.append({"day": label, "parts": dict(sorted(per_day[day].items())),
-                           "total": sum(per_day[day].values())})
-
-        if not pages:
-            step = {"n": 1, "title": "Connect your Facebook Pages", "detail": "Paste your token in Settings and press Connect.",
-                    "go": ["Open Settings", "settings"], "second": None}
-        elif not active or not active["videos"]:
-            step = {"n": 1, "title": "Get today's videos",
-                    "detail": f"{active['name'] if active else 'This Page'}'s folder has no videos yet. "
-                              "Paste TikTok links or Google Drive folder links.",
-                    "go": ["Collect videos", "collect"], "second": ["Google Drive", "gdrive"]}
-        elif active["subids"] < active["videos"]:
-            step = {"n": 2, "title": f"Scan {active['videos'] - active['subids']} video(s) with Gemini",
-                    "detail": "Products get named, then every sub ID is made at once.",
-                    "go": ["Open Sub IDs", "subids"], "second": None}
-        elif active["shops"] < active["subids"]:
-            step = {"n": 2, "title": f"Add shop names ({active['subids'] - active['shops']} missing)",
-                    "detail": "Use Shops from list, or select rows and add a shop.",
-                    "go": ["Open Sub IDs", "subids"], "second": None}
-        elif active["posted_today"] < active["videos"]:
-            step = {"n": 3, "title": "Send the File to sir, then post",
-                    "detail": f"{active['subids']} sub IDs ready in {active['folder_name']}. Make the Excel, then load "
-                              "his converted file in Post.",
-                    "go": ["Make the Excel", "excel"], "second": ["Post to Pages", "post"]}
-        else:
-            step = {"n": 5, "title": "All posted today", "detail": "Copy the rows for the ads sheet and check the count.",
-                    "go": ["Report & pay", "report"], "second": None}
-
-        return {"date": today.strftime("%A, %b %d").replace(" 0", " "),
-                "batch": date_prefix() + (active["code"] if active else ""),
-                "pages": pages, "active": active["id"] if active else "", "recent": recent, "step": step,
-                "both": bool(both and len(pages) > 1)}
 
     # -------------------------------------------------------------------- week
 

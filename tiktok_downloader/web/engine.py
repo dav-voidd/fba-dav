@@ -60,7 +60,7 @@ class Engine:
         self._auto_retries: dict[int, int] = {}
         self.downloader = Downloader(_DownloadListener(self))
         self.scanner = Scanner(_ScanListener(self))
-        self.status, self.status_error = "Paste TikTok links or Google Drive folder links.", False
+        self.status, self.status_error = "", False
         self.progress = 0.0
         self.scan_progress = (0, 0)
         self.scan_status = ""
