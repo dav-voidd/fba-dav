@@ -114,6 +114,8 @@ def is_tiktok(path: str, posted_at: str = "", record: dict | None = None) -> boo
     record = _record() if record is None else record
     if name in record.get("files", {}):
         return True
+    if "_fill_" in name:
+        return True             # your own Reel reposted by Fill: your find, not sir's video -> the TikTok rate
     since = record.get("since", "")
     if since and posted_at and posted_at >= since:
         return False            # posted after the list started and not on it: not a TikTok download
