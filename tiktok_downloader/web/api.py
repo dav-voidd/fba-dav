@@ -356,6 +356,9 @@ class Api:
     def s_shops_list(self, text: str, start_index=None) -> dict:
         return self.engine.shops_from_list(text, start_index)
 
+    def s_delete(self, indexes: list) -> dict:
+        return self.engine.delete_videos(indexes)
+
     def s_edit(self, index: int, text: str) -> dict:
         return self.engine.edit_subid(index, text)
 

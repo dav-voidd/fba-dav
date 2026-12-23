@@ -403,6 +403,48 @@ class Engine:
     def remember(self) -> None:
         scan_memory.remember(self.items)
 
+    def delete_videos(self, indexes: list) -> dict:
+        """Delete videos from the list: their files move to "_old videos\\<today>" (gone for good after 6 days),
+        then the rest are numbered 001, 002… again so the order has no gaps."""
+        import shutil
+        from ..products import old_videos
+        self.reload_settings()
+        if self.downloader.is_running or self.scanner.is_running or self.drive_running:
+            self._say("Wait for the download/scan to finish first.", True)
+            return self.state()
+        wanted = {int(i) for i in indexes or []}
+        folder = self.folder
+        target = folder / old_videos.OLD / date.today().isoformat()
+        moved = 0
+        with self._lock:
+            for item in [i for i in self.items if i.index in wanted]:
+                path = Path(item.saved_path) if item.saved_path else None
+                if path and path.is_file():
+                    target.mkdir(parents=True, exist_ok=True)
+                    dest, n = target / path.name, 2
+                    while dest.exists():
+                        dest = target / f"{path.stem} ({n}){path.suffix}"
+                        n += 1
+                    try:
+                        shutil.move(str(path), str(dest))
+                        moved += 1
+                    except OSError as exc:
+                        self._say(f"Couldn't delete {path.name}: {exc}", True)
+                        return self.state()
+                self.items.remove(item)
+        try:
+            renamed = renumber.close_gaps(folder)
+        except Exception as exc:
+            log_exception(exc, "close gaps")
+            renamed = []
+        with self._lock:                 # the folder's files may have new names: reload them from the folder
+            self.items = [i for i in self.items if not i.saved_path or Path(i.saved_path).parent != folder]
+        self._folder_first(folder)
+        note = (" The rest were renumbered 001 onward." if renamed else "") if renamed is not None else \
+            " Not renumbered: a video in this folder was already posted."
+        self._say(f"Deleted {moved} video(s) (kept in “_old videos” for 6 days).{note}")
+        return self.state()
+
     def scan_folder(self, folder: str = "", replace: bool = True) -> dict:
         """Load the videos already in a folder (in 001_ order): saved scans come back, new ones get scanned."""
         self.reload_settings()

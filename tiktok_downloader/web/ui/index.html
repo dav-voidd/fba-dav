@@ -688,6 +688,7 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
       <button class="btn tonal" id="s2-addshop" style="height:34px">Add to selected</button><button class="linkish" id="s2-rmshop">Remove</button></div>
     <button class="btn" id="s2-list" style="height:34px">Shops from list</button>
     <button class="linkish" id="s2-all">Select all</button>
+    <button class="btn" id="s2-del" style="height:34px;color:#B42318">Delete videos</button>
     <span class="sub" id="s2-example"></span>
   </section>
   <div class="statusline" id="s2-statusline"><span id="s2-status">…</span><div class="prog" id="s2-prog" hidden><i></i></div></div>
@@ -1394,6 +1395,11 @@ $('s2-addshop').onclick = async () => {
   if (!selected.size) { toast('Click the rows you want first (Shift+click for a range)'); return; }
   if (!$('s2-shop').value.trim()) { toast('Type the shop name first'); return; }
   cs = await api.s_shop([...selected], $('s2-shop').value); selected.clear(); lastRows = ''; renderList(true);
+};
+$('s2-del').onclick = async () => {
+  const n = selected.size; if (!n) { toast('Tick the videos to delete first'); return; }
+  if (!confirm(`Delete ${n} video${n > 1 ? 's' : ''}?\n\nThey move to "_old videos" (kept 6 days), and the rest get renumbered 001, 002… in the same order.`)) return;
+  cs = await api.s_delete([...selected]); selected.clear(); lastRows = ''; renderList(true); toast(`Deleted ${n}`);
 };
 $('s2-rmshop').onclick = async () => { if (!selected.size) return; cs = await api.s_shop([...selected], ''); selected.clear(); lastRows = ''; renderList(true); };
 $('s2-all').onclick = () => {
