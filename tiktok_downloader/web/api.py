@@ -75,12 +75,15 @@ class Api:
         self._phone.set_on(on)
         return self._phone.info()
 
-    def ph_test(self) -> bool:
-        return self._phone.notify("fba-dav", "Notifications work.")
+    def ph_password(self, password: str) -> dict:
+        return {"error": self._phone.set_password(password), **{"info": self._phone.info()}}
 
-    def ph_newlink(self) -> dict:
-        self._phone.new_key()
+    def ph_logout(self) -> dict:
+        self._phone.logout_all()
         return self._phone.info()
+
+    def ph_test(self) -> int:
+        return self._phone.notify("fba-dav", "Notifications work.")
 
     def _favs(self, links: list[str]) -> dict:
         before = len(self.engine.items)

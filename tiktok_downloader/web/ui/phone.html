@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>fba-dav</title><link rel="icon" href="/logo.png"><meta name="theme-color" content="#C8102E">
+<title>fba-dav</title><link rel="icon" href="/icon-192.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#C8102E">
 <style>
 :root{--red:#C8102E;--bg:#F5F5F7;--card:#fff;--text:#1D1D1F;--muted:#6E6E76;--line:#E4E4E9;--green:#16803C;--amber:#A84A06;--bad:#B42318}
 @media(prefers-color-scheme:dark){:root{--bg:#151215;--card:#221E21;--text:#F5F2F3;--muted:#ABA3A7;--line:#3A3438;--green:#5BC983;--amber:#F0A65A;--bad:#FF8A80}}
@@ -21,7 +21,7 @@ header{display:flex;align-items:center;gap:12px;margin-bottom:16px}header img{wi
 nav{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}nav button{min-height:46px;background:transparent;border-color:transparent;color:var(--muted)}nav .on{background:var(--bg);color:var(--text)}
 #msg{position:fixed;left:16px;right:16px;bottom:170px;background:#111;color:#fff;border-radius:16px;padding:14px 16px;z-index:5}[hidden]{display:none!important}
 </style></head><body>
-<header><img src="/logo.png" alt=""><h1 id="title">Post</h1></header>
+<header><img src="/icon-192.png" alt=""><h1 id="title">Post</h1></header>
 <main id="post">
  <section class="card"><label class="up" id="uplab"><input type="file" id="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><span id="uptext">Upload file</span></label>
   <div class="sub file" id="sheet">Sir's converted Excel file</div></section>
@@ -32,20 +32,21 @@ nav{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}nav butto
 </main>
 <main id="pay" hidden>
  <section class="card"><div class="sub" id="range">Counting posts…</div><div class="big" id="money"></div><pre id="summary"></pre><button class="red" id="copysum" style="width:100%" disabled>Copy summary</button></section>
- <section class="card"><b>Notifications</b><div class="sub" style="margin:4px 0 12px">Install the ntfy app, then tap this once.</div><a id="ntfy" style="text-decoration:none"><button style="width:100%" tabindex="-1">Turn on notifications</button></a></section>
+ <section class="card"><b>Notifications</b><div class="sub" id="pushtext" style="margin:4px 0 12px">Hear when posting is done or something fails.</div><button id="pushon" style="width:100%">Turn on notifications</button></section>
+ <button id="install" class="red" style="width:100%;margin-bottom:12px" hidden>Install fba-dav on this phone</button>
+ <button id="logout" style="width:100%">Log out</button>
 </main>
 <div id="msg" hidden role="status"></div>
 <div class="bar"><button class="red" id="go" disabled><i></i><span id="gotext">Hold to start posting</span></button><button id="halt" hidden>Stop posting</button>
  <nav><button id="tpost" class="on">Post</button><button id="tpay">Pay</button></nav></div>
 <script>
 const $=(i)=>document.getElementById(i),esc=(s)=>String(s??'').replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let S=null,pay=null,tab='post',busy=false,last='',mt=0;
+let S=null,pushSeen=null,pay=null,tab='post',busy=false,last='',mt=0;
 const say=(t)=>{$('msg').textContent=t;$('msg').hidden=false;clearTimeout(mt);mt=setTimeout(()=>$('msg').hidden=true,4500)};
-async function call(p,o){let r;try{r=await fetch(p,o)}catch(e){throw Error("Can't reach the laptop. Check that Tailscale is on in both.")}
- const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||'Scan the QR code again.');return j}
+async function call(p,o){let r;try{r=await fetch(p,o)}catch(e){throw Error("Can't reach the laptop. Is fba-dav open there?")}
+ const j=await r.json().catch(()=>({}));if(j.login){location.reload();throw Error('Log in again.')}if(!r.ok)throw Error(j.error||"The laptop didn't answer. Try again.");return j}
 const post=(p,body,h)=>call(p,{method:'POST',headers:{'X-Fba':'1',...h},body});
-function draw(s){S=s;$('ntfy').href='ntfy://ntfy.sh/'+encodeURIComponent(s.topic)+'?display=fba-dav';
- const left=s.total-s.done;$('sheet').textContent=s.sheet||"Sir's converted Excel file";
+function draw(s){S=s;if(pushSeen!==s.push){pushSeen=s.push;if(!s.push&&$('pushon').textContent==='Notifications are on')pushOn(false)} const left=s.total-s.done;$('sheet').textContent=s.sheet||"Sir's converted Excel file";
  $('uplab').hidden=s.running;$('uptext').textContent=busy?'Uploading…':s.sheet?'Upload another file':'Upload file';
  $('stopbox').hidden=!s.problems.length||s.running;$('why').innerHTML=s.problems.map((p)=>`<li>${esc(p)}</li>`).join('');
  $('sum').hidden=!s.total&&s.cls!=='bad';$('count').textContent=s.total?`${s.done}/${s.total} posted`:'';$('status').textContent=s.status;$('status').className='t '+s.cls;
@@ -70,5 +71,15 @@ let ads='';$('ads').onclick=async()=>{if(!ads){try{const r=await post('/api/ads'
 async function loadPay(){$('range').textContent='Counting posts…';$('copysum').disabled=true;try{pay=await call('/api/pay');$('range').textContent=`${pay.range} · ${pay.total} posts`;$('money').textContent='₱'+pay.pay.toLocaleString();$('summary').textContent=pay.summary;$('copysum').disabled=false}catch(x){$('range').textContent=x.message}}
 $('copysum').onclick=()=>say(copy(pay.summary)?'Summary copied':'Your browser blocked copying');
 function go(t){tab=t;$('post').hidden=t!=='post';$('pay').hidden=t!=='pay';$('title').textContent=t==='post'?'Post':'Pay';$('tpost').className=t==='post'?'on':'';$('tpay').className=t==='pay'?'on':'';if(S)draw(S);if(t==='pay')loadPay();scrollTo(0,0)}
-$('tpost').onclick=()=>go('post');$('tpay').onclick=()=>go('pay');document.addEventListener('visibilitychange',async()=>{if(!document.hidden)try{draw(await call('/api/state'))}catch(e){}});poll();
+$('tpost').onclick=()=>go('post');$('tpay').onclick=()=>go('pay');
+const raw=(s)=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)),(c)=>c.charCodeAt(0));
+const pushOn=(on)=>{$('pushon').disabled=on;$('pushon').textContent=on?'Notifications are on':'Turn on notifications'};
+if('serviceWorker'in navigator&&'PushManager'in window)navigator.serviceWorker.register('/sw.js').then(()=>navigator.serviceWorker.ready).then((r)=>r.pushManager.getSubscription()).then((s)=>pushOn(!!s&&Notification.permission==='granted')).catch(()=>{});
+else{$('pushon').disabled=true;$('pushtext').textContent='Open this in Chrome to get notifications.'}
+$('pushon').onclick=async()=>{try{if(await Notification.requestPermission()!=='granted'){say('Notifications are blocked. Allow them in Chrome for this site.');return}
+ const {key}=await post('/api/pushkey',''),r=await navigator.serviceWorker.ready,old=await r.pushManager.getSubscription();if(old)await old.unsubscribe();
+ const s=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:raw(key)});await post('/api/push',JSON.stringify({endpoint:s.endpoint}));pushOn(true);say('On. A test is on its way.')}catch(x){say(x.message)}};
+let inst=null;addEventListener('beforeinstallprompt',(e)=>{e.preventDefault();inst=e;$('install').hidden=false});$('install').onclick=async()=>{if(inst){inst.prompt();await inst.userChoice;inst=null;$('install').hidden=true}};
+$('logout').onclick=async()=>{try{const r=await navigator.serviceWorker?.getRegistration();const s=await r?.pushManager.getSubscription();await s?.unsubscribe();await post('/logout','')}catch(x){}location.replace('/')};
+document.addEventListener('visibilitychange',async()=>{if(!document.hidden)try{draw(await call('/api/state'))}catch(e){}});poll();
 </script></body></html>

@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>fba-dav</title><link rel="icon" href="/icon-192.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#C8102E">
+<style>:root{--red:#C8102E;--bg:#F5F5F7;--card:#fff;--text:#1D1D1F;--muted:#6E6E76;--line:#C9C9D1;--bad:#B42318}
+@media(prefers-color-scheme:dark){:root{--bg:#151215;--card:#221E21;--text:#F5F2F3;--muted:#ABA3A7;--line:#4A4348;--bad:#FF8A80}}
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:flex;flex-direction:column;justify-content:center;padding:24px;background:var(--bg);color:var(--text);font:16px/1.4 Inter,system-ui,sans-serif}
+form{width:100%;max-width:380px;margin:0 auto}img{width:72px;height:72px;border-radius:22px;corner-shape:squircle;display:block;margin-bottom:18px}h1{font-size:30px;letter-spacing:-.03em;margin:0 0 20px}
+label{font-weight:600;display:block;margin-bottom:6px}input,button{width:100%;min-height:54px;border-radius:18px;corner-shape:squircle;font:inherit;padding:0 16px}
+input{border:1px solid var(--line);background:var(--card);color:var(--text)}input:focus{outline:3px solid var(--red);outline-offset:1px}button{border:0;margin-top:12px;background:var(--red);color:#fff;font-weight:600}button:disabled{opacity:.5}
+#e{color:var(--bad);min-height:24px;margin:10px 0 0}</style></head><body>
+<form id="f"><img src="/icon-192.png" alt=""><h1>fba-dav</h1><input type="text" name="username" autocomplete="username" value="fba-dav" hidden>
+<label for="p">Password</label><input id="p" type="password" autocomplete="current-password" required autofocus><button id="b">Log in</button><p id="e" role="alert"></p></form>
+<script>const $=(i)=>document.getElementById(i);$('f').onsubmit=async(e)=>{e.preventDefault();$('b').disabled=true;$('e').textContent='';
+try{const r=await fetch('/login',{method:'POST',headers:{'X-Fba':'1'},body:JSON.stringify({password:$('p').value})});const j=await r.json().catch(()=>({}));if(r.ok){location.replace('/');return}$('e').textContent=j.error||"The laptop didn't answer. Try again."}
+catch(x){$('e').textContent="Can't reach the laptop. Is fba-dav open there?"}$('b').disabled=false}</script></body></html>

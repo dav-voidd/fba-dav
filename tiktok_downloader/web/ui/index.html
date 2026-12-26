@@ -944,14 +944,17 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
     <div><h2>Phone</h2><div class="hint">Post and copy your pay summary from your phone while this laptop stays open at home.</div></div>
     <div class="field"><label class="chk" style="white-space:nowrap"><input type="checkbox" id="ph-on"> Use fba-dav on my phone</label></div>
     <div id="ph-box" hidden>
-      <div class="ok" id="ph-state" style="margin-bottom:10px"></div>
-      <div id="ph-ts" hidden><ol class="phsteps"><li>Install <b>Tailscale</b> on this laptop and sign in with Google. <button class="linkish" id="ph-get">Get Tailscale</button></li><li>Install <b>Tailscale</b> on your phone and sign in with the same Google account.</li></ol><div class="sub">A QR code shows here once this laptop is connected.</div></div>
-      <div id="ph-ready" hidden style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap">
+      <div id="ph-state" role="status" style="margin-bottom:10px"></div>
+      <form id="ph-pwform" class="row" style="gap:8px;align-items:center" hidden><input type="text" autocomplete="username" value="fba-dav" hidden><input class="t" id="ph-pw" type="password" autocomplete="new-password" aria-label="Phone password" placeholder="Make a password (10+ characters)" style="width:290px"><button class="btn primary" style="height:36px">Save password</button></form>
+      <button class="btn primary" id="ph-next" hidden></button>
+      <div id="ph-ready" hidden style="gap:18px;align-items:flex-start;flex-wrap:wrap">
         <img id="ph-qr" alt="QR code to open fba-dav on your phone" style="width:190px;height:190px;border-radius:14px;background:#fff">
-        <div style="flex:1;min-width:260px"><ol class="phsteps"><li>On your phone, turn on Tailscale and scan this with the camera.</li><li>Install the <b>ntfy</b> app. In fba-dav on your phone, open <b>Pay</b> and tap <b>Turn on notifications</b>.</li><li>Press the test button here.</li></ol>
-        <div class="row" style="gap:10px;align-items:center"><button class="btn" id="ph-test">Send test notification</button><button class="linkish" id="ph-copy">Copy link</button><button class="linkish" id="ph-new">Reset link</button></div></div>
+        <div style="flex:1;min-width:260px"><ol class="phsteps"><li>Scan this with your phone and log in with your password.</li><li>In <b>Pay</b>, tap <b>Turn on notifications</b>.</li><li>In Chrome, tap <b>⋮ → Add to Home screen → Install</b>.</li></ol>
+        <div class="sub" id="ph-url" style="margin-bottom:10px;font-family:var(--mono);overflow-wrap:anywhere;user-select:text"></div>
+        <div class="row" style="gap:12px;align-items:center;flex-wrap:wrap"><button class="btn" id="ph-copy">Copy link</button><button class="btn" id="ph-test">Send test notification</button><button class="linkish" id="ph-chg">Change password</button><button class="linkish" id="ph-out">Log out all phones</button></div>
+        <div class="sub" style="margin-top:10px">A brand new link can take up to 10 minutes to open.</div></div>
       </div>
-      <div class="sub" style="margin-top:12px">Keep the laptop plugged in with the lid open. It won't go to sleep while this is on.</div>
+      <div class="sub" style="margin-top:12px">Keep the laptop plugged in with the lid open and fba-dav open. It won't go to sleep while this is on.</div>
     </div>
   </section>
 
@@ -1896,14 +1899,21 @@ $('c-rows').addEventListener('mouseout', (e) => { const t = e.target.closest('.t
   delete t.dataset.live; t.querySelectorAll('img').forEach((im) => { im.src = im.dataset.still; }); });
 
 /* ---------------- phone access */
-let phUrl = '', phTimer = null;
+let phInfo = null, phTimer = null, phChange = false;
+const PH = { password: ['First, make a password for your phone. Use one you don\'t use anywhere else.'],
+  install: ['Next, install Tailscale on this laptop and sign in. Your phone doesn\'t need it. Pick the free Personal plan.', 'Get Tailscale', () => api.open_url('https://tailscale.com/download/windows')],
+  login: ['Open Tailscale on this laptop and sign in. This continues by itself.'],
+  approve: ['Last step: allow the web link in your Tailscale account.', 'Allow the web link', () => api.open_url(phInfo.approve)],
+  connecting: ['Making your link…'], ready: [''], error: [''] };
 function phDraw(p) {
   if (!p) return;
+  phInfo = p; const s = PH[p.step] || [''], pw = p.step === 'password' || (phChange && p.step === 'ready');
   $('ph-on').checked = p.on; $('ph-box').hidden = !p.on;
-  $('ph-ts').hidden = p.running; $('ph-ready').hidden = !p.running; $('ph-ready').style.display = p.running ? 'flex' : 'none';
-  phUrl = p.url; if ($('ph-qr').getAttribute('src') !== p.qr) $('ph-qr').src = p.qr; $('ph-qr').hidden = !p.qr;
-  $('ph-state').className = p.running ? 'ok' : 'bad';
-  $('ph-state').textContent = p.note || p.error || (p.seen >= 0 && p.seen < 90 ? 'Your phone is connected.' : p.running ? 'Ready. Scan the QR code.' : '');
+  $('ph-pwform').hidden = !pw; $('ph-pwform').style.display = pw ? 'flex' : 'none'; $('ph-next').hidden = !s[1]; if (s[1]) $('ph-next').textContent = s[1];
+  $('ph-ready').style.display = p.step === 'ready' ? 'flex' : 'none'; $('ph-ready').hidden = p.step !== 'ready';
+  if ($('ph-qr').getAttribute('src') !== p.qr) $('ph-qr').src = p.qr; $('ph-qr').hidden = !p.qr; $('ph-url').textContent = p.url;
+  $('ph-state').className = p.step === 'error' ? 'bad' : p.step === 'ready' ? 'ok' : '';
+  $('ph-state').textContent = p.error || (p.step === 'ready' ? (p.seen >= 0 && p.seen < 90 ? 'Your phone is connected.' : p.phones ? `Ready. ${p.phones} phone${p.phones > 1 ? 's' : ''} logged in.` : 'Ready. Scan the QR code.') : s[0]);
 }
 async function phPoll() {
   clearTimeout(phTimer); if (view !== 'settings') return;
@@ -1911,10 +1921,13 @@ async function phPoll() {
   phTimer = setTimeout(phPoll, 2500);
 }
 $('ph-on').onchange = async (e) => phDraw(await api.ph_set(e.target.checked));
-$('ph-get').onclick = () => api.open_url('https://tailscale.com/download/windows');
-$('ph-copy').onclick = async () => { if (phUrl && await api.copy(phUrl)) toast('Link copied. Keep it private.'); };
-$('ph-new').onclick = async () => { if (confirm('Reset the link? Your phone has to scan the new QR code.')) phDraw(await api.ph_newlink()); };
-$('ph-test').onclick = async () => { toast(await api.ph_test() ? 'Sent. Check your phone.' : 'Could not send it. Check the internet.'); };
+$('ph-next').onclick = () => { const s = phInfo && PH[phInfo.step]; if (s && s[2]) s[2](); };
+$('ph-pwform').onsubmit = async (e) => { e.preventDefault(); const r = await api.ph_password($('ph-pw').value);
+  if (r.error) { toast(r.error); return; } $('ph-pw').value = ''; phChange = false; phDraw(r.info); toast('Password saved'); };
+$('ph-chg').onclick = () => { phChange = !phChange; phDraw(phInfo); if (phChange) $('ph-pw').focus(); };
+$('ph-copy').onclick = async () => { if (phInfo && await api.copy(phInfo.url)) toast('Link copied'); };
+$('ph-out').onclick = async () => { if (confirm('Log out every phone? They need the password again.')) phDraw(await api.ph_logout()); };
+$('ph-test').onclick = async () => { const n = await api.ph_test(); toast(n ? 'Sent. Check your phone.' : 'No phone has notifications on yet.'); };
 
 /* ---------------- first-time setup */
 let wStep = 0, wSt = null;

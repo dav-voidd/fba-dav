@@ -12,6 +12,7 @@ REQUIRED = {
     "imageio_ffmpeg": "imageio-ffmpeg",  # ffmpeg for the Cover tab
     "playwright": "playwright",  # drives your Chrome for Shopee link shortening
     "webview": "pywebview",  # the new-look window (Edge WebView2, built into Windows 10/11)
+    "cryptography": "cryptography",  # signs the phone notifications
     "segno": "segno",  # the QR code in Settings → Phone
 }  # import name -> pip name
 
