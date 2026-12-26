@@ -1452,6 +1452,7 @@ $('sm-apply').onclick = async () => {
 /* ---------------- boss file */
 let xSaved = '';
 const lines = (t) => t.split('\n').map((l) => l.trim()).filter(Boolean);
+const rowsOf = (t) => { const r = t.split('\n').map((l) => l.trim()); while (r.length && !r[r.length - 1]) r.pop(); return r; };   // keeps empty rows, so links stay next to their sub IDs
 const codeOf = (sub) => { const m = sub.match(/^[A-Za-z]{3}\d{1,2}([A-Z]+)(?=[a-z0-9])/); return m ? m[1] : ''; };
 function xRefresh() {
   const l = lines($('x-links').value), sb = lines($('x-subs').value);
@@ -1496,7 +1497,7 @@ $('x-other').onclick = async () => {
   if (!r.subids.length) { $('x-status').textContent = r.msg || 'No sub IDs on the other Page yet.'; $('x-statusline').classList.add('err'); return; }
   const S = lines($('x-subs').value).filter((x) => !r.subids.includes(x));
   if (r.links && r.links.length) {                       // keep links next to their sub IDs
-    const L = lines($('x-links').value); while (L.length < S.length) L.push('');
+    const L = rowsOf($('x-links').value); while (L.length < S.length) L.push('');
     $('x-links').value = L.slice(0, S.length).concat(r.links).join('\n') + '\n';
   }
   $('x-subs').value = S.concat(r.subids).join('\n') + '\n';
@@ -1516,11 +1517,12 @@ $('x-shorten').onclick = async () => {
   const poll = async () => {
     const st = await api.x_shorten_state();
     if (!st.active) { $('x-shorten').disabled = false; btnProgress($('x-shorten'), null); return; }
-    if (!st.result) btnProgress($('x-shorten'), st.total ? st.done / st.total : 0.04, st.captcha ? 'Captcha!' : (st.taken ? `${st.done}/${st.total}` : 'Opening…'));
+    if (!st.result) btnProgress($('x-shorten'), st.total ? st.done / st.total : 0.04, st.captcha ? 'Captcha!' : st.taken ? `${st.done}/${st.total}` : st.login ? 'Log in first' : st.waited > 20 ? 'Try again' : 'Opening…');
+    $('x-shorten').disabled = st.taken || st.waited <= 20;      // never stuck: after 20s you can press it again
     if (st.result) {
       const map = {}; st.links.forEach((l, i) => { map[l] = st.result[i]; });
       let bad = 0;
-      const N = lines($('x-links').value).map((l) => { const s2 = map[l]; if (!s2) return l; if (s2.startsWith('FAILED')) { bad++; return l; } return s2; });
+      const N = rowsOf($('x-links').value).map((l) => { const s2 = map[l]; if (!s2) return l; if (s2.startsWith('FAILED')) { bad++; return l; } return s2; });
       $('x-links').value = N.join('\n') + '\n'; xRefresh();
       $('x-status').textContent = st.msg + (bad ? ` ${bad} failed: they stay as they were, press Shorten links again.` : ' Links replaced in the same rows.');
       $('x-statusline').classList.toggle('err', !!bad);
@@ -1528,8 +1530,10 @@ $('x-shorten').onclick = async () => {
       btnProgress($('x-shorten'), 1, bad ? `${bad} failed` : 'Shortened ✓'); setTimeout(() => btnProgress($('x-shorten'), null), 1800); return;
     }
     $('x-status').textContent = st.captcha ? 'CAPTCHA in Chrome: solve it there, shortening continues by itself.'
-      : (st.taken ? `${st.msg || 'Shortening…'} (${st.done}/${st.total})` : 'Waiting for Chrome… (is the fba-dav shortener extension installed in that profile?)');
-    $('x-statusline').classList.toggle('err', !!st.captcha);
+      : st.taken ? `${st.msg || 'Shortening…'} (${st.done}/${st.total})`
+      : st.login ? 'Shopee is logged out in Chrome. Log in there and shortening starts by itself.'
+      : st.waited > 20 ? 'Chrome is not answering. Check that Shopee is logged in, then reload the fba-dav extension at chrome://extensions and try again.' : 'Waiting for Chrome…';
+    $('x-statusline').classList.toggle('err', !!(st.captcha || st.login || (!st.taken && st.waited > 20)));
     xTimer = setTimeout(poll, 800);
   };
   clearTimeout(xTimer); poll();
@@ -1539,7 +1543,8 @@ $('x-fill').onclick = async () => {
   const r = await api.x_fill();
   const rows = r.rows || [];
   if (!rows.length) { $('x-status').textContent = 'No fill videos today. Use Fill IC in Collect videos first.'; $('x-statusline').classList.add('err'); return; }
-  let L = lines($('x-links').value), S = lines($('x-subs').value);
+  let L = rowsOf($('x-links').value), S = lines($('x-subs').value);
+  while (L.length < S.length) L.push('');
   if (L.length === S.length) {             // take out fill rows put in before (matched by link), they get replaced
     const fl = new Set(rows.map((x) => x.link));
     const keep = L.map((l, i) => !fl.has(l));

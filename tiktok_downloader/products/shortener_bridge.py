@@ -9,7 +9,9 @@ from __future__ import annotations
 import json
 import secrets
 import shutil
+import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -47,6 +49,11 @@ def _ext_token() -> str:
     return t
 
 
+class _Server(ThreadingHTTPServer):
+    # On Windows "reuse address" lets a second fba-dav share the port, and Chrome may then talk to the wrong one.
+    allow_reuse_address = sys.platform != "win32"
+
+
 class _Handler(BaseHTTPRequestHandler):
     def log_message(self, *args) -> None:   # quiet
         pass
@@ -64,7 +71,7 @@ class _Handler(BaseHTTPRequestHandler):
             with S.lock:
                 j = S.job
                 if j and j.get("result") is None:
-                    j["taken"] = True
+                    j["taken"], j["login"] = True, False
                     j["msg"] = j.get("msg") or "Chrome is shortening…"
                     return self._send(200, {"token": j["token"], "links": j["links"]})
             return self._send(204, {})
@@ -86,6 +93,12 @@ class _Handler(BaseHTTPRequestHandler):
                 return self._send(200, on_favs(links))
             except Exception as exc:                     # noqa: BLE001 — tell the extension instead of hanging
                 return self._send(500, {"error": str(exc)})
+        if self.path.startswith("/login"):             # Shopee sent the Custom Link page to its login page
+            with S.lock:
+                waiting = bool(S.job and not S.job["taken"] and S.job.get("result") is None)
+                if waiting:
+                    S.job["login"] = True
+            return self._send(200, {"waiting": waiting})
         with S.lock:
             j = S.job
             if not j or data.get("token") != j["token"]:
@@ -107,16 +120,16 @@ def start() -> str:
     if S.server:
         return ""
     try:
-        S.server = ThreadingHTTPServer(("127.0.0.1", PORT), _Handler)
-    except OSError as exc:
-        return f"Couldn't start the shortener bridge on port {PORT}: {exc}"
+        S.server = _Server(("127.0.0.1", PORT), _Handler)
+    except OSError:
+        return "Another fba-dav is still open. Close every fba-dav window, then open it again."
     threading.Thread(target=S.server.serve_forever, daemon=True).start()
     return ""
 
 
 def new_job(links: list[str]) -> dict:
     with S.lock:
-        S.job = {"token": secrets.token_hex(8), "links": links, "taken": False, "done": 0, "total": len(links),
+        S.job = {"token": secrets.token_hex(8), "links": links, "taken": False, "login": False, "at": time.monotonic(), "done": 0, "total": len(links),
                  "msg": "Opening Chrome…", "captcha": False, "result": None}
     return state()
 
@@ -132,7 +145,8 @@ def state() -> dict:
         if not j:
             return {"active": False}
         return {"active": True, "taken": j["taken"], "done": j["done"], "total": j["total"], "msg": j["msg"],
-                "captcha": j["captcha"], "result": j["result"], "links": j["links"]}
+                "captcha": j["captcha"], "result": j["result"], "links": j["links"], "login": j["login"],
+                "waited": 0 if j["taken"] else int(time.monotonic() - j["at"])}
 
 
 # --------------------------------------------------------------------------- the extension files
@@ -140,12 +154,13 @@ def state() -> dict:
 MANIFEST = {
     "manifest_version": 3,
     "name": "fba-dav",
-    "version": "1.1",
+    "version": "1.2",
     "description": "Shortens Shopee links and sends TikTok Favorites to the fba-dav app on this PC.",
     "host_permissions": [f"http://127.0.0.1:{PORT}/*"],
     "background": {"service_worker": "bg.js"},
     "content_scripts": [{"matches": ["https://affiliate.shopee.ph/offer/custom_link*"],
                          "js": ["content.js"], "run_at": "document_idle"},
+                        {"matches": ["https://shopee.ph/buyer/login*"], "js": ["login.js"], "run_at": "document_idle"},
                         {"matches": ["https://www.tiktok.com/*"], "js": ["fav.js"], "run_at": "document_idle"}],
 }
 
@@ -207,10 +222,29 @@ document.addEventListener('click', (e) => {
 })();
 """
 
+LOGIN_JS = r"""(async () => {
+// Shopee sent the Custom Link page to its login page: tell the app, and say so here. After you log in, Shopee
+// goes back to Custom Link by itself and shortening starts. Nothing on this page is read or typed.
+if (!/custom_link/.test(decodeURIComponent(location.href))) return;
+const ask = () => new Promise((res) => chrome.runtime.sendMessage({ t: 'login', body: {} }, (r) => { void chrome.runtime.lastError; res(r); }));
+for (let i = 0; i < 300; i++) {
+  const r = await ask();
+  if (r && r.waiting && !document.getElementById('fbaL')) {
+    const B = document.createElement('div'); B.id = 'fbaL';
+    B.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:100000;background:#C8102E;color:#fff;font:bold 16px sans-serif;padding:12px;text-align:center';
+    B.textContent = 'fba-dav: log in to Shopee here. Shortening starts by itself after.';
+    document.body.appendChild(B);
+  }
+  await new Promise((r2) => setTimeout(r2, 2000));
+}
+})();
+"""
+
 CONTENT_JS = r"""(async () => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const ask = (t, body) => new Promise((res) => chrome.runtime.sendMessage({ t, body }, res));
-const job = await ask('job');
+const ask = (t, body) => new Promise((res) => chrome.runtime.sendMessage({ t, body }, (r) => { void chrome.runtime.lastError; res(r); }));
+let job = null;
+for (let i = 0; i < 6 && !(job && job.links); i++) { job = await ask('job'); if (!job) await sleep(1000); }
 if (!job || !job.links || !job.links.length) return;            // no job from the app: normal browsing
 for (let i = 0; i < 80 && !document.querySelector('textarea.ant-input'); i++) await sleep(250);
 const P = document.createElement('div');
@@ -254,7 +288,7 @@ for (let i = 0; i < job.links.length; i++) {
       document.querySelector('.ant-modal-close')?.click(); await sleep(400);
       const box = document.querySelector('textarea.ant-input:not([disabled])');
       if (!box) { await sleep(1000); continue; }
-      setVal(box, link);
+      setVal(box, a ? link.split('?')[0] : link);      // 2nd try: without the tracking part after "?"
       const sub = document.getElementById('customLink_sub_id1'); if (sub) setVal(sub, '');
       await sleep(300);
       const before = (document.querySelector('.success-modal-content textarea') || {}).value || '';
@@ -282,5 +316,6 @@ def install_files() -> Path:
     (EXT_DIR / "manifest.json").write_text(json.dumps(MANIFEST, indent=2), encoding="utf-8")
     (EXT_DIR / "bg.js").write_text(BG_JS, encoding="utf-8")
     (EXT_DIR / "content.js").write_text(CONTENT_JS, encoding="utf-8")
+    (EXT_DIR / "login.js").write_text(LOGIN_JS, encoding="utf-8")
     (EXT_DIR / "fav.js").write_text(FAV_JS.replace("__TOKEN__", _ext_token()), encoding="utf-8")
     return EXT_DIR

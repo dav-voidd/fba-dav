@@ -862,9 +862,6 @@ class Api:
         links = [str(l).strip() for l in links if str(l).strip()]
         if not links:
             return {"ok": False, "msg": "No links to shorten (they're all s.shopee.ph already)."}
-        # sir's caption links carry long tracking extras (?extraParams=…&image_ids=…) that Custom Link can choke
-        # on; the product is the part before "?", so only that is sent
-        links = [l.split("?", 1)[0] if re.match(r"https?://(www\.)?shopee\.ph/", l) else l for l in links]
         err = bridge.start()
         if err:
             return {"ok": False, "msg": err}
