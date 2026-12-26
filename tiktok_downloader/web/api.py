@@ -826,6 +826,12 @@ class Api:
         links, subs = excel.lines(links_text), excel.lines(subs_text)
         if not links and not subs:
             return {"ok": False, "msg": "Nothing to save yet: paste links and sub IDs first."}
+        raw = [l.strip() for l in (links_text or "").splitlines()]
+        while raw and not raw[-1]:
+            raw.pop()
+        gaps = [n for n, l in enumerate(raw, 1) if not l]
+        if gaps:            # an empty row in the middle would shift every link after it onto the wrong sub ID
+            return {"ok": False, "msg": f"Row {gaps[0]} has no link yet ({len(gaps)} empty). Paste links to fill them first."}
         picked = self._window.create_file_dialog(webview.SAVE_DIALOG, directory=self.engine.settings.output_dir or "",
                                                  save_filename=excel.safe_filename(name),
                                                  file_types=("Excel file (*.xlsx)",)) if self._window else None
@@ -856,6 +862,9 @@ class Api:
         links = [str(l).strip() for l in links if str(l).strip()]
         if not links:
             return {"ok": False, "msg": "No links to shorten (they're all s.shopee.ph already)."}
+        # sir's caption links carry long tracking extras (?extraParams=…&image_ids=…) that Custom Link can choke
+        # on; the product is the part before "?", so only that is sent
+        links = [l.split("?", 1)[0] if re.match(r"https?://(www\.)?shopee\.ph/", l) else l for l in links]
         err = bridge.start()
         if err:
             return {"ok": False, "msg": err}

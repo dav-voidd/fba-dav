@@ -1468,13 +1468,28 @@ async function loadExcel() {
   $('x-other').hidden = !other; if (other) $('x-other').innerHTML = `Add ${esc(other.code || other.name)} sub IDs<small>The other Page's videos, at the end</small>`;
   const x = await api.x_info();
   if (!$('x-name').value.trim()) $('x-name').value = x.name;
+  if (!$('x-links').value.trim() && !$('x-subs').value.trim()) await xAutoFill();   // fills itself: no Add clicks
   xRefresh();
 }
+async function xAutoFill() {             // this Page's sub IDs, then today's fill rows, then the other Page's
+  try {
+    if ((await api.x_info()).subids) await $('x-mine').onclick();
+    const f = await api.x_fill(); if (f && f.rows && f.rows.length) await $('x-fill').onclick();
+    const o = await api.x_other(); if (o && o.subids && o.subids.length) await $('x-other').onclick();
+    $('x-statusline').classList.remove('err');
+  } catch (e) { api.log('file auto fill: ' + e); }
+}
 $('x-links').addEventListener('input', xRefresh); $('x-subs').addEventListener('input', xRefresh);
-$('x-plinks').onclick = async () => {        // box already has links: the pasted ones go at the end
-  const add = (await api.read_clipboard()).trim(), cur = $('x-links').value.trim();
-  $('x-links').value = (cur ? cur + '\n' : '') + add + '\n'; xRefresh();
-  if (cur) toast('Added to the end of the links');
+$('x-plinks').onclick = async () => {        // pasted links fill the empty rows first (in order), the rest go at the end
+  const add = (await api.read_clipboard()).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const L = $('x-links').value.replace(/\s+$/, '').split('\n').map((l) => l.trim());
+  if (L.length === 1 && !L[0]) L.length = 0;
+  const S = lines($('x-subs').value); while (L.length < S.length) L.push('');
+  let filled = 0;
+  for (const link of add) { const i = L.indexOf(''); if (i >= 0) { L[i] = link; filled++; } else L.push(link); }
+  while (L.length && !L[L.length - 1]) L.pop();
+  $('x-links').value = L.join('\n') + '\n'; xRefresh();
+  if (add.length) toast(filled ? `Put ${filled} link(s) in the empty rows` + (add.length > filled ? `, ${add.length - filled} at the end` : '') : 'Added to the end of the links');
 };
 $('x-other').onclick = async () => {
   const r = await api.x_other();

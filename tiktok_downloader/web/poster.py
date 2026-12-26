@@ -258,6 +258,16 @@ class Poster:
                 self.jobs.append(Job(video, link, sub_id, caption_name(sub_id, name), page_id=page["id"],
                                      token=page.get("token", ""), page_name=page.get("name", "")))
         self.routing = "  ·  ".join(counts) if auto else ""
+        if auto and len(plan) > 1:              # post the Pages in turns: IC, DT, IC, DT… (same as the split)
+            by_page: dict[str, list[Job]] = {}
+            for job in self.jobs:
+                by_page.setdefault(job.page_id, []).append(job)
+            queues, mixed = list(by_page.values()), []
+            while any(queues):
+                for q in queues:
+                    if q:
+                        mixed.append(q.pop(0))
+            self.jobs = mixed
         s.fb_template = self.template
         s.save()
         from ..products import photo_posts
