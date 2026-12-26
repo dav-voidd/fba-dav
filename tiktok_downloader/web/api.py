@@ -65,6 +65,22 @@ class Api:
         except OSError:
             pass
         bridge.start()
+        from .phone import Phone
+        self._phone = Phone(self)                    # fba-dav on your phone (off until turned on in Settings)
+
+    def ph_info(self) -> dict:
+        return self._phone.info()
+
+    def ph_set(self, on: bool) -> dict:
+        self._phone.set_on(on)
+        return self._phone.info()
+
+    def ph_test(self) -> bool:
+        return self._phone.notify("fba-dav", "Notifications work.")
+
+    def ph_newlink(self) -> dict:
+        self._phone.new_key()
+        return self._phone.info()
 
     def _favs(self, links: list[str]) -> dict:
         before = len(self.engine.items)

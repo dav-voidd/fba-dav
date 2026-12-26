@@ -63,7 +63,8 @@ def _read_note(folder: Path) -> dict[str, list[str]]:
     data = _load()
     rows: dict[str, list[str]] = {}
     try:
-        videos = [p for p in Path(folder).iterdir() if p.is_file() and p.suffix.lower() in (".mp4", ".mov", ".m4v")]
+        videos = [p for p in Path(folder).iterdir() if p.is_file() and p.suffix.lower() in
+                  (".mp4", ".mov", ".m4v", ".jpg", ".jpeg", ".png", ".webp")]       # photo posts are checked too
     except OSError:
         return rows
     for video in videos:

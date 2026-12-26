@@ -63,6 +63,8 @@ class Poster:
         self.jobs: list[Job] = []
         self.routing = ""
         self.running = False
+        self.runs = 0                             # how many times posting started (phone notifications)
+        self.uneven: list[str] = []               # Pages whose files and links don't add up
         self._stop = threading.Event()
         self.status, self.status_cls = "Pick the converted links file from your boss, then Load.", "wait"
         self.folder = self.settings.output_dir
@@ -175,7 +177,7 @@ class Poster:
         folder_p, sheet_p = Path(folder or self.settings.output_dir), Path(sheet or "")
         self.folder, self.sheet = str(folder_p), str(sheet_p) if sheet else ""
         self.template = (template or "").strip() or facebook.DEFAULT_TEMPLATE
-        self.jobs, self.routing = [], ""
+        self.jobs, self.routing, self.uneven = [], "", []
         if not folder_p.is_dir():
             self._say("Choose the folder with your numbered videos.", "bad")
             return self.state()
@@ -251,6 +253,8 @@ class Poster:
                 return self.state()
             videos += page_videos
             counts.append(f"{page['name']}: {len(page_videos)} videos / {len(rows)} links")
+            if len(page_videos) != len(rows):
+                self.uneven.append(f"{page['name']}: {len(page_videos)} files in the folder but {len(rows)} links")
             for i, video in enumerate(page_videos):
                 link, sub_id = rows[i] if i < len(rows) else ("", "")
                 slug = slug_from_subid(sub_id)
@@ -322,8 +326,10 @@ class Poster:
                 matched += 1
                 job.match, job.match_cls = f"{where}✓ {job.sub_id}", "ok"
             else:
-                same = [info[j][2] for j in (i - 1, i + 1) if 0 <= j < len(info) and info[j][0] == slug
-                        and info[j][2] != "?"]
+                mine = [j for j, x in enumerate(self.jobs) if x.page_id == job.page_id]   # rows alternate IC/DT:
+                at = mine.index(i)                                                      # compare within the Page
+                near = mine[max(0, at - 1):at] + mine[at + 1:at + 2]
+                same = [info[j][2] for j in near if info[j][0] == slug and info[j][2] != "?"]
                 if same and all(v == "ok" for v in same):
                     matched += 1
                     job.match, job.match_cls = f"{where}≈ probably {job.sub_id} (scan saw “{name[:40]}”)", "warn"
@@ -391,8 +397,13 @@ class Poster:
         return self.state()
 
     def _ready(self, job: Job) -> bool:
-        needs_name = "{product}" in self.template
-        return bool(job.link) and (not needs_name or len(job.caption.splitlines()) >= 2)
+        return bool(job.link) and not self._no_name(job)
+
+    def _no_name(self, job: Job) -> bool:
+        """The caption should have a product name under the link but doesn't (sir's ready-made captions never need one)."""
+        if photo_posts.is_image(job.video) and photo_posts.info(job.video).get("caption"):
+            return False
+        return "{product}" in self.template and len(job.caption.splitlines()) < 2
 
     def _refresh_ready(self) -> None:
         if self.running:
@@ -421,7 +432,7 @@ class Poster:
         s.fb_delay = delay
         s.save()
         if "{product}" in self.template:
-            short = [i + 1 for i, j in enumerate(self.jobs) if j.state != "done" and len(j.caption.splitlines()) < 2]
+            short = [i + 1 for i, j in enumerate(self.jobs) if j.state != "done" and self._no_name(j)]
             if short and not force:
                 self._say(f"⚠ Video {', '.join(map(str, short[:8]))} has no product name in its caption. Type it in, "
                           "or press Start posting again to post anyway.", "bad")
@@ -432,6 +443,7 @@ class Poster:
         if skipped:
             self._say(f"⚠ {skipped} video(s) have no converted link and will NOT be posted.", "warn")
         self.running = True
+        self.runs += 1
         self._stop.clear()
 
         def finish(client: facebook.FacebookClient, job: Job, video_id: str, page_id: str, text: str) -> None:

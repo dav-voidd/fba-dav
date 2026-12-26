@@ -1,0 +1,74 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>fba-dav</title><link rel="icon" href="/logo.png"><meta name="theme-color" content="#C8102E">
+<style>
+:root{--red:#C8102E;--bg:#F5F5F7;--card:#fff;--text:#1D1D1F;--muted:#6E6E76;--line:#E4E4E9;--green:#16803C;--amber:#A84A06;--bad:#B42318}
+@media(prefers-color-scheme:dark){:root{--bg:#151215;--card:#221E21;--text:#F5F2F3;--muted:#ABA3A7;--line:#3A3438;--green:#5BC983;--amber:#F0A65A;--bad:#FF8A80}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 Inter,system-ui,sans-serif;padding:16px 16px 170px;-webkit-tap-highlight-color:transparent}
+button,.up{font:600 16px Inter,system-ui,sans-serif;border:0;border-radius:18px;corner-shape:squircle;min-height:52px;padding:0 18px;cursor:pointer;color:var(--text);background:var(--card);border:1px solid var(--line)}
+button:disabled{opacity:.45}.red{background:var(--red);color:#fff;border-color:var(--red)}
+header{display:flex;align-items:center;gap:12px;margin-bottom:16px}header img{width:42px;height:42px;border-radius:13px;corner-shape:squircle}h1{font-size:24px;margin:0;letter-spacing:-.02em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:22px;corner-shape:squircle;padding:16px;margin-bottom:12px}
+.up{display:flex;align-items:center;justify-content:center;width:100%}.up input{position:absolute;opacity:0;width:1px;height:1px}.up:focus-within{outline:3px solid var(--red);outline-offset:2px}
+.sub{color:var(--muted);font-size:14px}.file{overflow-wrap:anywhere;margin-top:10px}
+.stop{border-color:var(--bad)}.stop b{color:var(--bad)}.stop ul{margin:6px 0 0;padding-left:20px}
+.r{padding:12px 0;border-top:1px solid var(--line)}.r:first-child{border:0}.r summary{list-style:none;display:grid;grid-template-columns:26px 38px 1fr;gap:8px;align-items:start;cursor:pointer}.r summary::-webkit-details-marker{display:none}
+.n{color:var(--muted);font-variant-numeric:tabular-nums}.pg{font-size:12px;font-weight:700;text-align:center;border-radius:8px;padding:2px 0;background:var(--red);color:#fff}.pg.DT{background:#2563EB}
+.id{font-weight:600;overflow-wrap:anywhere}.t{font-size:14px}.ok{color:var(--green)}.warn{color:var(--amber)}.bad{color:var(--bad)}.run,.wait{color:var(--muted)}
+.cap{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;margin:8px 0 0 72px;color:var(--muted)}
+.big{font-size:36px;font-weight:700;letter-spacing:-.03em}pre{white-space:pre-wrap;font:14px/1.5 ui-monospace,monospace;margin:12px 0}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+.bar>button{width:100%}#go{position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}#go i{position:absolute;inset:0;background:rgba(0,0,0,.25);transform-origin:left;transform:scaleX(0)}#go.h i{transform:scaleX(1);transition:transform .9s linear}#go span{position:relative}
+nav{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}nav button{min-height:46px;background:transparent;border-color:transparent;color:var(--muted)}nav .on{background:var(--bg);color:var(--text)}
+#msg{position:fixed;left:16px;right:16px;bottom:170px;background:#111;color:#fff;border-radius:16px;padding:14px 16px;z-index:5}[hidden]{display:none!important}
+</style></head><body>
+<header><img src="/logo.png" alt=""><h1 id="title">Post</h1></header>
+<main id="post">
+ <section class="card"><label class="up" id="uplab"><input type="file" id="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><span id="uptext">Upload file</span></label>
+  <div class="sub file" id="sheet">Sir's converted Excel file</div></section>
+ <section class="card stop" id="stopbox" hidden role="alert"><b>Can't post yet</b><ul id="why"></ul></section>
+ <section class="card" id="sum" hidden><div class="big" id="count"></div><div class="t" id="status"></div></section>
+ <section class="card" id="rows" hidden></section>
+ <button id="ads" style="width:100%" hidden>Copy ads rows</button>
+</main>
+<main id="pay" hidden>
+ <section class="card"><div class="sub" id="range">Counting posts…</div><div class="big" id="money"></div><pre id="summary"></pre><button class="red" id="copysum" style="width:100%" disabled>Copy summary</button></section>
+ <section class="card"><b>Notifications</b><div class="sub" style="margin:4px 0 12px">Install the ntfy app, then tap this once.</div><a id="ntfy" style="text-decoration:none"><button style="width:100%" tabindex="-1">Turn on notifications</button></a></section>
+</main>
+<div id="msg" hidden role="status"></div>
+<div class="bar"><button class="red" id="go" disabled><i></i><span id="gotext">Hold to start posting</span></button><button id="halt" hidden>Stop posting</button>
+ <nav><button id="tpost" class="on">Post</button><button id="tpay">Pay</button></nav></div>
+<script>
+const $=(i)=>document.getElementById(i),esc=(s)=>String(s??'').replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let S=null,pay=null,tab='post',busy=false,last='',mt=0;
+const say=(t)=>{$('msg').textContent=t;$('msg').hidden=false;clearTimeout(mt);mt=setTimeout(()=>$('msg').hidden=true,4500)};
+async function call(p,o){let r;try{r=await fetch(p,o)}catch(e){throw Error("Can't reach the laptop. Check that Tailscale is on in both.")}
+ const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||'Scan the QR code again.');return j}
+const post=(p,body,h)=>call(p,{method:'POST',headers:{'X-Fba':'1',...h},body});
+function draw(s){S=s;$('ntfy').href='ntfy://ntfy.sh/'+encodeURIComponent(s.topic)+'?display=fba-dav';
+ const left=s.total-s.done;$('sheet').textContent=s.sheet||"Sir's converted Excel file";
+ $('uplab').hidden=s.running;$('uptext').textContent=busy?'Uploading…':s.sheet?'Upload another file':'Upload file';
+ $('stopbox').hidden=!s.problems.length||s.running;$('why').innerHTML=s.problems.map((p)=>`<li>${esc(p)}</li>`).join('');
+ $('sum').hidden=!s.total&&s.cls!=='bad';$('count').textContent=s.total?`${s.done}/${s.total} posted`:'';$('status').textContent=s.status;$('status').className='t '+s.cls;
+ const k=JSON.stringify(s.rows);if(k!==last){last=k;const open=new Set([...document.querySelectorAll('.r[open]')].map((d)=>d.dataset.i));
+  $('rows').innerHTML=s.rows.map((r)=>`<details class="r" data-i="${r.i}" ${open.has(String(r.i))?'open':''}><summary><span class="n">${r.i+1}</span><span class="pg ${esc(r.code)}">${esc(r.code||'?')}</span><span><span class="id">${esc(r.sub_id||r.video)}</span><br><span class="t ${esc(r.cls)}">${esc(r.text)}</span>${r.state!=='done'&&r.match_cls!=='ok'?`<br><span class="t ${esc(r.match_cls)}">${esc(r.match)}</span>`:''}</span></summary><div class="cap">${esc(r.video)}\n\n${esc(r.caption)}</div></details>`).join('')}
+ $('rows').hidden=!s.rows.length;$('ads').hidden=!s.done||s.running;
+ $('go').hidden=s.running||tab!=='post';$('halt').hidden=!s.running||tab!=='post';$('go').disabled=busy||!left||!!s.problems.length;
+ $('gotext').textContent=!s.total?'Upload the file first':!left?'All posted':s.problems.length?'Fix the red rows first':`Hold to post ${left}`}
+async function poll(){if(!document.hidden&&!busy){try{draw(await call('/api/state'))}catch(e){say(e.message)}}setTimeout(poll,S&&S.running?2500:5000)}
+$('file').onchange=async(e)=>{const f=e.target.files[0];if(!f)return;busy=true;if(S)draw(S);
+ try{const r=await post('/api/upload',f,{'X-Name':encodeURIComponent(f.name)});busy=false;if(r.error)say(r.error);else draw(r)}catch(x){busy=false;say(x.message)}
+ busy=false;e.target.value='';if(S)draw(S)};
+async function begin(anyway){busy=true;try{const r=await post('/api/start',JSON.stringify({anyway}));busy=false;draw(r);if(r.error)say(r.error);
+ else if(r.ask){if(confirm(r.ask.replace(/ Type it in.*$/,'')+'\n\nPost anyway?'))await begin(true)}else say('Posting started. You can lock your phone.')}catch(x){busy=false;say(x.message)}}
+let hold=0;const g=$('go'),down=(e)=>{if(g.disabled||hold)return;g.classList.add('h');hold=setTimeout(()=>{up();begin(false)},900)},up=()=>{clearTimeout(hold);hold=0;g.classList.remove('h')};
+g.addEventListener('pointerdown',down);['pointerup','pointercancel','pointerleave'].forEach((n)=>g.addEventListener(n,up));g.oncontextmenu=(e)=>e.preventDefault();
+g.addEventListener('keydown',(e)=>{if((e.key===' '||e.key==='Enter')&&!e.repeat)down()});g.addEventListener('keyup',up);
+$('halt').onclick=async()=>{try{draw(await post('/api/stop',''));say('Stops after the current post.')}catch(x){say(x.message)}};
+function copy(t){const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;top:0;opacity:0';document.body.appendChild(a);a.focus();a.select();a.setSelectionRange(0,t.length);const ok=document.execCommand('copy');a.remove();return ok}
+let ads='';$('ads').onclick=async()=>{if(!ads){try{const r=await post('/api/ads','');if(!r.text){say(r.status);return}ads=r.text;if(copy(ads)){say(`Copied ${r.count} ads rows`);ads='';return}$('ads').textContent='Tap again to copy';return}catch(x){say(x.message);return}}
+ say(copy(ads)?'Copied ads rows':"Your browser blocked copying");ads='';$('ads').textContent='Copy ads rows'};
+async function loadPay(){$('range').textContent='Counting posts…';$('copysum').disabled=true;try{pay=await call('/api/pay');$('range').textContent=`${pay.range} · ${pay.total} posts`;$('money').textContent='₱'+pay.pay.toLocaleString();$('summary').textContent=pay.summary;$('copysum').disabled=false}catch(x){$('range').textContent=x.message}}
+$('copysum').onclick=()=>say(copy(pay.summary)?'Summary copied':'Your browser blocked copying');
+function go(t){tab=t;$('post').hidden=t!=='post';$('pay').hidden=t!=='pay';$('title').textContent=t==='post'?'Post':'Pay';$('tpost').className=t==='post'?'on':'';$('tpay').className=t==='pay'?'on':'';if(S)draw(S);if(t==='pay')loadPay();scrollTo(0,0)}
+$('tpost').onclick=()=>go('post');$('tpay').onclick=()=>go('pay');document.addEventListener('visibilitychange',async()=>{if(!document.hidden)try{draw(await call('/api/state'))}catch(e){}});poll();
+</script></body></html>

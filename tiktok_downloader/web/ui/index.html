@@ -515,6 +515,7 @@ nav.side .profbtn .mini-av{width:40px!important;height:40px!important;margin:0!i
 .tcard b{font-size:15px}.tcard span{font-size:13px;color:var(--muted)}
 #view-subids header.top,#view-excel header.top,#view-post header.top{padding-top:2px}
 .darkbar[hidden],.statusline[hidden]{display:none!important}
+.phsteps{margin:0 0 12px;padding-left:20px;line-height:1.7}
 .splist{display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto;margin:4px 0}
 .sprow{display:grid;grid-template-columns:28px 52px 1fr 56px;gap:8px;align-items:center;font-size:13px}
 .sprow .n{font-family:var(--mono);color:var(--muted)}.sprow .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -940,6 +941,21 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
   </section>
 
   <section class="card set">
+    <div><h2>Phone</h2><div class="hint">Post and copy your pay summary from your phone while this laptop stays open at home.</div></div>
+    <div class="field"><label class="chk" style="white-space:nowrap"><input type="checkbox" id="ph-on"> Use fba-dav on my phone</label></div>
+    <div id="ph-box" hidden>
+      <div class="ok" id="ph-state" style="margin-bottom:10px"></div>
+      <div id="ph-ts" hidden><ol class="phsteps"><li>Install <b>Tailscale</b> on this laptop and sign in with Google. <button class="linkish" id="ph-get">Get Tailscale</button></li><li>Install <b>Tailscale</b> on your phone and sign in with the same Google account.</li></ol><div class="sub">A QR code shows here once this laptop is connected.</div></div>
+      <div id="ph-ready" hidden style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap">
+        <img id="ph-qr" alt="QR code to open fba-dav on your phone" style="width:190px;height:190px;border-radius:14px;background:#fff">
+        <div style="flex:1;min-width:260px"><ol class="phsteps"><li>On your phone, turn on Tailscale and scan this with the camera.</li><li>Install the <b>ntfy</b> app. In fba-dav on your phone, open <b>Pay</b> and tap <b>Turn on notifications</b>.</li><li>Press the test button here.</li></ol>
+        <div class="row" style="gap:10px;align-items:center"><button class="btn" id="ph-test">Send test notification</button><button class="linkish" id="ph-copy">Copy link</button><button class="linkish" id="ph-new">Reset link</button></div></div>
+      </div>
+      <div class="sub" style="margin-top:12px">Keep the laptop plugged in with the lid open. It won't go to sleep while this is on.</div>
+    </div>
+  </section>
+
+  <section class="card set">
     <div><h2>Gemini (product scan)</h2><div class="hint" id="s-gem">…</div></div>
     <div class="field"><label for="s-key">New API key</label>
       <div class="row" style="gap:8px"><input class="t" id="s-key" type="password" placeholder="Paste a key from aistudio.google.com/apikey" autocomplete="off"><button class="btn" id="s-keysave" style="height:36px;white-space:nowrap">Save key</button></div></div>
@@ -1041,7 +1057,7 @@ function go(where) {
     if (where === 'check') loadCheck();
     if (where === 'cover') loadCover();
     if (where === 'best') bSetup();
-    if (where === 'settings') loadSettings();
+    if (where === 'settings') { loadSettings(); phPoll(); }
     const railOf = { subids: 'collect', best: 'tools', check: 'tools', postids: 'tools', cover: 'tools' };
     document.querySelectorAll('.menu button').forEach((b) => b.classList.toggle('on', b.dataset.go === (railOf[where] || where)));
     document.querySelector('.setbtn').classList.toggle('on', where === 'settings');
@@ -1878,6 +1894,27 @@ $('c-rows').addEventListener('mouseover', (e) => { const t = e.target.closest('.
   t.dataset.live = 1; t.querySelectorAll('img').forEach((im) => { im.dataset.still = im.src; im.src = t.dataset.prev; }); });
 $('c-rows').addEventListener('mouseout', (e) => { const t = e.target.closest('.thumb[data-live]'); if (!t || t.contains(e.relatedTarget)) return;
   delete t.dataset.live; t.querySelectorAll('img').forEach((im) => { im.src = im.dataset.still; }); });
+
+/* ---------------- phone access */
+let phUrl = '', phTimer = null;
+function phDraw(p) {
+  if (!p) return;
+  $('ph-on').checked = p.on; $('ph-box').hidden = !p.on;
+  $('ph-ts').hidden = p.running; $('ph-ready').hidden = !p.running; $('ph-ready').style.display = p.running ? 'flex' : 'none';
+  phUrl = p.url; if ($('ph-qr').getAttribute('src') !== p.qr) $('ph-qr').src = p.qr; $('ph-qr').hidden = !p.qr;
+  $('ph-state').className = p.running ? 'ok' : 'bad';
+  $('ph-state').textContent = p.note || p.error || (p.seen >= 0 && p.seen < 90 ? 'Your phone is connected.' : p.running ? 'Ready. Scan the QR code.' : '');
+}
+async function phPoll() {
+  clearTimeout(phTimer); if (view !== 'settings') return;
+  try { phDraw(await api.ph_info()); } catch (e) { api.log('phone: ' + e); }
+  phTimer = setTimeout(phPoll, 2500);
+}
+$('ph-on').onchange = async (e) => phDraw(await api.ph_set(e.target.checked));
+$('ph-get').onclick = () => api.open_url('https://tailscale.com/download/windows');
+$('ph-copy').onclick = async () => { if (phUrl && await api.copy(phUrl)) toast('Link copied. Keep it private.'); };
+$('ph-new').onclick = async () => { if (confirm('Reset the link? Your phone has to scan the new QR code.')) phDraw(await api.ph_newlink()); };
+$('ph-test').onclick = async () => { toast(await api.ph_test() ? 'Sent. Check your phone.' : 'Could not send it. Check the internet.'); };
 
 /* ---------------- first-time setup */
 let wStep = 0, wSt = null;
