@@ -9,7 +9,7 @@ from pathlib import Path
 
 OLD = "_old videos"
 KEEP_DAYS = 6
-VIDEO = (".mp4", ".mov", ".m4v", ".webm")
+VIDEO = (".mp4", ".mov", ".m4v", ".webm", ".jpg", ".jpeg", ".png", ".webp")   # photo posts move too
 ALSO = ("sub_ids.txt",)          # the old notepad goes with its videos
 
 

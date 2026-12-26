@@ -104,6 +104,9 @@ class Scanner:
             if not photos:
                 raise ScanError("No photos to scan.")
             return self._client.upload(photos[0], "image/jpeg")
+        if path.is_file() and path.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"):   # a photo post
+            from .photo_posts import mime
+            return self._client.upload(path, mime(path))
         if not path.is_file():
             # moved/renamed since download? find it by its number prefix (e.g. "003_")
             prefix = path.name.split("_", 1)[0] + "_" if "_" in path.name else ""

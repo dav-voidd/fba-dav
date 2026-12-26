@@ -4,6 +4,7 @@ and sub ID code the classic window used, without any tkinter. The web page polls
 from __future__ import annotations
 
 import base64
+import re
 import subprocess
 import sys
 import threading
@@ -17,8 +18,8 @@ from ..downloader import assign_numbers, Downloader
 from ..links import extract_links
 from ..models import Quality, QueueItem, Status
 from ..network import NO_INTERNET, has_internet
-from ..products import renumber, gdrive, scan_memory
-from ..products.facebook import video_files
+from ..products import renumber, gdrive, scan_memory, photo_posts
+from ..products.facebook import post_files, video_files
 from ..products.scanner import Scanner
 from ..products.shopee import search_url
 from ..products.subid import assign_subids, date_prefix
@@ -49,6 +50,11 @@ class _ScanListener:
     def on_scan_finished(self, found, failed): self.e._scan_finished()
     def on_scan_status(self, message): self.e.scan_status = message
     def on_scan_model(self, model): pass
+
+
+def facebook_log() -> dict:
+    from ..products import facebook
+    return facebook.load_log()
 
 
 class Engine:
@@ -134,11 +140,28 @@ class Engine:
 
     def _read_drive_now(self, links: list[str], file_ids: list[str] | None = None) -> None:
         groups, errors = [], []
+        extra: dict[str, dict] = {}                # Drive file ID -> caption / product link / folder (photo posts)
         for n, link in enumerate(links, 1):
             self._say(f"Reading Drive folder {n}/{len(links)}…")
             try:
                 name, files = gdrive.list_folder(link)
-                groups.append((name or f"Folder {n}", gdrive.sort_files(files, "name")))
+                posts = gdrive.sort_files(files, "name")
+                images = [f for f in posts if f.is_image]
+                if images:                         # sir's product folder: 1 video + photos + ready-made captions
+                    texts = [gdrive.fetch_text(c) for c in gdrive.captions(files)]
+                    texts = [t for t in texts if t]
+                    link_of = next((photo_posts.first_link(t) for t in texts if photo_posts.first_link(t)), "")
+                    group = gdrive.folder_id(link)
+                    for f in posts:
+                        extra[f.id] = {"link": link_of, "group": group}
+                    for k, f in enumerate(images):
+                        if k < len(texts):
+                            extra[f.id]["caption"] = texts[k]
+                            extra[f.id]["link"] = photo_posts.first_link(texts[k]) or link_of
+                    if len(texts) < len(images):
+                        errors.append(f"#{n}: {len(images)} photos but {len(texts)} caption(s) — "
+                                      "photos without one get the normal caption")
+                groups.append((name or f"Folder {n}", posts))
             except gdrive.DriveError as exc:
                 errors.append(f"#{n}: {exc}")
         if file_ids:                               # single video links, in the order pasted
@@ -151,7 +174,7 @@ class Engine:
         save = self.folder
         files = [(f, n, name) for n, (name, fs) in enumerate(groups, 1) for f in fs]
         if not files:
-            self._say("No videos found in those Drive links.", True)
+            self._say("No videos or photos found in those Drive links.", True)
             return
         number = gdrive.start_number(save, [f for f, _n, _name in files])
         if save == self.folder and self.settings.numbered_filenames:
@@ -166,7 +189,10 @@ class Engine:
             shown = int(have.name.split("_", 1)[0]) if have and have.name.split("_", 1)[0].isdigit() else number
             if not have:
                 number += 1
-            rows.append({"file": f, "folder_n": n, "folder_name": name, "number": shown,
+            x = extra.get(f.id, {})
+            if have and x:
+                photo_posts.remember(have, x.get("caption", ""), x.get("link", ""), x.get("group", ""))
+            rows.append({"file": f, "folder_n": n, "folder_name": name, "number": shown, "extra": x,
                          "state": "saved" if have else "waiting", "pct": 100 if have else 0, "error": ""})
         with self._lock:
             self.drive_files, self.drive_save = rows, save
@@ -174,8 +200,10 @@ class Engine:
         if waiting and self._go and not self.drive_running:      # Download was already pressed: start them too
             threading.Thread(target=self._download_drive, args=([r for r in rows if r["state"] == "waiting"],),
                              daemon=True).start()
-        self._say(f"{len(rows)} Drive videos from {len(groups)} folder(s), {waiting} to download"
-                  + (f". {len(errors)} folder(s) couldn't be read (not shared?)." if errors else "."), bool(errors))
+        photos = sum(1 for r in rows if r["file"].is_image)
+        self._say(f"{len(rows) - photos} Drive video(s)" + (f" + {photos} photo(s)" if photos else "")
+                  + f" from {len(groups)} folder(s), {waiting} to download"
+                  + (". " + " · ".join(errors) if errors else "."), bool(errors))
 
     # ------------------------------------------------------------------ downloading
 
@@ -204,7 +232,7 @@ class Engine:
         folder videos that still need a Gemini scan."""
         folder = folder or self.folder
         self._repair_numbers(folder)
-        videos = video_files(folder) if folder.is_dir() else []
+        videos = post_files(folder) if folder.is_dir() else []
         with self._lock:
             known = {str(Path(i.saved_path)).lower(): i for i in self.items if i.saved_path}
             ordered = []
@@ -275,8 +303,11 @@ class Engine:
                 break
             row["state"], row["pct"] = "downloading", 0
             try:
-                gdrive.download(row["file"], folder / gdrive.numbered_name(row["number"], row["file"].name),
-                                lambda f, r=row: r.__setitem__("pct", int(f * 100)))
+                saved = gdrive.download(row["file"], folder / gdrive.numbered_name(row["number"], row["file"].name),
+                                        lambda f, r=row: r.__setitem__("pct", int(f * 100)))
+                x = row.get("extra") or {}
+                if x:
+                    photo_posts.remember(saved, x.get("caption", ""), x.get("link", ""), x.get("group", ""))
                 row["state"], row["pct"] = "saved", 100
             except gdrive.DriveError as exc:
                 failed += 1
@@ -287,7 +318,7 @@ class Engine:
         if self._drive_stop.is_set():
             self._say("Drive download stopped.")
             return
-        self._say("Drive videos saved." + (f" {failed} failed: press Download again to retry." if failed else ""),
+        self._say("Drive files saved." + (f" {failed} failed: press Download again to retry." if failed else ""),
                   bool(failed))
         if folder == self.folder:
             unscanned = self._folder_first(folder)         # in number order with what's already there
@@ -403,6 +434,59 @@ class Engine:
     def remember(self) -> None:
         scan_memory.remember(self.items)
 
+    # ------------------------------------------------------------------ split posts between the Pages
+
+    def split_plan(self) -> dict:
+        """The posts in this Page's folder with a suggested Page each: IC, DT, IC, DT… (even)."""
+        self.reload_settings()
+        from .api import _ordered
+        pages = [p for p in _ordered(self.settings.fb_pages) if p.get("folder")]
+        posted = {k.replace("\\", "/").lower() for k in facebook_log()}
+        files = [f for f in post_files(self.folder)
+                 if str(f.resolve()).replace("\\", "/").lower() not in posted]
+        rows = [{"name": f.name, "kind": "photo" if photo_posts.is_image(f) else "video",
+                 "page": pages[k % len(pages)]["id"] if pages else ""} for k, f in enumerate(files)]
+        return {"pages": [{"id": p["id"], "code": p.get("code") or p["name"], "name": p["name"]} for p in pages],
+                "rows": rows, "here": self.settings.fb_page_id}
+
+    def split_apply(self, plan: list) -> dict:
+        """Move each post to its Page's folder (numbered after what's there, same order); renumber this one."""
+        import os
+        import shutil
+        self.reload_settings()
+        if self.downloader.is_running or self.scanner.is_running or self.drive_running:
+            self._say("Wait for the download/scan to finish first.", True)
+            return self.state()
+        folders = {p["id"]: Path(p["folder"]) for p in self.settings.fb_pages if p.get("folder")}
+        here = self.folder
+        moved: dict[str, int] = {}
+        renames, before = [], {}
+        for row in plan or []:
+            src = here / str(row.get("name", ""))
+            dest_dir = folders.get(str(row.get("page", "")))
+            if not src.is_file() or not dest_dir or dest_dir.resolve() == here.resolve():
+                continue
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            from ..downloader import highest_number
+            rest = re.sub(r"^\d+_", "", src.name)
+            dest = dest_dir / f"{highest_number(dest_dir) + 1:03d}_{rest}"
+            before[str(src)] = scan_memory._print(src)
+            shutil.move(str(src), str(dest))
+            renames.append((str(src), str(dest)))
+            code = next((p.get("code") or p["name"] for p in self.settings.fb_pages if p["id"] == row.get("page")), "?")
+            moved[code] = moved.get(code, 0) + 1
+        scan_memory.carry(renames, before)          # scans follow the videos/photos
+        try:
+            renumber.close_gaps(here)
+        except Exception as exc:
+            log_exception(exc, "split renumber")
+        with self._lock:
+            self.items = [i for i in self.items if not i.saved_path or Path(i.saved_path).parent != here]
+        self._folder_first(here)
+        self._say("Split done: " + (", ".join(f"{n} to {c}" for c, n in moved.items()) or "nothing moved")
+                  + ". Switch Page to see the other Page's posts.")
+        return self.state()
+
     def delete_videos(self, indexes: list) -> dict:
         """Delete videos from the list: their files move to "_old videos\\<today>" (gone for good after 6 days),
         then the rest are numbered 001, 002… again so the order has no gaps."""
@@ -453,9 +537,9 @@ class Engine:
             return self.state()
         path = Path(folder or self.settings.output_dir)
         self._repair_numbers(path)
-        videos = video_files(path) if path.is_dir() else []
+        videos = post_files(path) if path.is_dir() else []
         if not videos:
-            self._say(f"No .mp4 videos in {path.name or 'that folder'}.", True)
+            self._say(f"No videos or photos in {path.name or 'that folder'}.", True)
             return self.state()
         new_items = []
         for number, video in enumerate(videos, 1):
@@ -556,6 +640,13 @@ class Engine:
             return ""
         if path in self._still_cache:
             return self._still_cache[path]
+        if photo_posts.is_image(path):                       # a photo post: show the photo itself
+            try:
+                uri = f"data:{photo_posts.mime(path)};base64," + base64.b64encode(Path(path).read_bytes()).decode()
+                self._still_cache[path] = uri
+                return uri
+            except OSError:
+                return ""
         try:
             from ..products.cover import ffmpeg
             for seek in ("1", "0"):
@@ -609,6 +700,7 @@ class Engine:
                          "short": p.short_name if p else "", "shop": p.shop if p else "",
                          "subid": p.display_sub_id if p and ready else "", "edited": bool(p and p.custom_sub_id),
                          "status": st, "cls": cls, "has_file": bool(item.saved_path),
+                         "kind": "photo" if item.saved_path and photo_posts.is_image(item.saved_path) else "video",
                          "thumb": (item.post.cover_url or "") if item.post else "",
                          "preview": (item.post.preview_url or "") if item.post else "",
                          "pct": 100 if item.saved_path or item.status is Status.DONE

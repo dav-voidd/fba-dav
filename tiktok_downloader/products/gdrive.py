@@ -17,6 +17,7 @@ from typing import Callable
 from urllib.request import Request, urlopen
 
 VIDEO_EXTENSIONS = (".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi")
+IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp")
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
 MAX_FILE_BYTES = 2 * 1024 ** 3      # 2 GB per video, a safety cap
 
@@ -41,6 +42,17 @@ class DriveFile:
     @property
     def is_video(self) -> bool:
         return not self.is_folder and self.name.lower().endswith(VIDEO_EXTENSIONS)
+
+    @property
+    def is_image(self) -> bool:
+        return not self.is_folder and self.name.lower().endswith(IMAGE_EXTENSIONS)
+
+    @property
+    def is_caption(self) -> bool:
+        """A ready-made caption: .txt / .docx, or a Google Doc (Drive lists those without an extension)."""
+        n = self.name.lower()
+        return not self.is_folder and (n.endswith((".txt", ".docx")) or
+                                       "." not in n.rsplit("/", 1)[-1][-6:])
 
 
 def folder_id(link: str) -> str:
@@ -133,9 +145,35 @@ def _natural(text: str):
 def sort_files(files: list[DriveFile], order: str) -> list[DriveFile]:
     """order: "name" (A–Z, 2 before 10) or "drive" (the order Drive lists them)."""
     videos = [f for f in files if f.is_video]
+    images = [f for f in files if f.is_image]          # photo posts come after the folder's video(s)
     if order == "name":
-        return sorted(videos, key=lambda f: _natural(f.name))
-    return videos
+        return sorted(videos, key=lambda f: _natural(f.name)) + sorted(images, key=lambda f: _natural(f.name))
+    return videos + images
+
+
+def captions(files: list[DriveFile]) -> list[DriveFile]:
+    """The folder's caption files, A–Z (caption 1 goes with photo 1)."""
+    return sorted((f for f in files if f.is_caption), key=lambda f: _natural(f.name))
+
+
+def fetch_text(file: DriveFile) -> str:
+    """A caption file's text (.txt / .docx, or a Google Doc exported as plain text). "" when it can't be read."""
+    from .photo_posts import caption_text
+    n = file.name.lower()
+    urls = ([f"https://docs.google.com/document/d/{file.id}/export?format=txt"] if not n.endswith((".txt", ".docx"))
+            else []) + [f"https://drive.usercontent.google.com/download?id={file.id}&export=download&confirm=t"]
+    for url in urls:
+        try:
+            with _get(url, timeout=30) as response:
+                if "text/html" in (response.headers.get("Content-Type") or "").lower():
+                    continue
+                raw = response.read(2_000_000)
+            text = caption_text(raw, file.name if n.endswith((".txt", ".docx")) else "doc.txt")
+            if text:
+                return text
+        except Exception:
+            continue
+    return ""
 
 
 def safe_name(name: str) -> str:

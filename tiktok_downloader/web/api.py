@@ -225,24 +225,31 @@ class Api:
         rate = int(s.pay_rate if s.pay_rate is not None else 30)
         rate_other = int(s.pay_rate_other if s.pay_rate_other is not None else 20)
         tiktok = weekly.tiktok_counts(pages, days) if pages else {}
-        split = {str(d): (tt, other) for d, tt, other in weekly.split(counts, tiktok, days, names)}
+        photos = weekly.photo_counts(pages, days) if pages else {}
+        rate_photo = int(getattr(s, "pay_rate_photo", 10) if getattr(s, "pay_rate_photo", None) is not None else 10)
+        split = {}
+        for d, tt, other in weekly.split(counts, tiktok, days, names):
+            ph = min(other, sum(photos.get(str(d), {}).get(n, 0) for n in names))
+            split[str(d)] = (tt, other - ph, ph)
         today = dt.date.today()
         rows = []
         for day in days:
             c = counts.get(str(day), {})
-            tt, other = split[str(day)]
+            tt, other, ph = split[str(day)]
             rows.append({"label": day.strftime("%b%d").upper(), "dow": day.strftime("%a").upper(),
-                         "future": day > today, "today": day == today, "tiktok": tt, "other": other,
+                         "future": day > today, "today": day == today, "tiktok": tt, "other": other, "photo": ph,
                          "parts": [{"code": codes[n], "n": c.get(n, 0)} for n in names], "total": sum(c.values())})
         total = sum(r["total"] for r in rows)
         tt_total = sum(r["tiktok"] for r in rows)
-        other_total = total - tt_total
+        ph_total = sum(r["photo"] for r in rows)
+        other_total = total - tt_total - ph_total
         per_page = [{"code": codes[n], "n": sum(counts.get(str(d), {}).get(n, 0) for d in days)} for n in names]
         return {"offset": offset, "range": f"{days[0].strftime('%a %b %d')} – {days[-1].strftime('%a %b %d')}",
                 "days": rows, "per_page": per_page, "total": total, "rate": rate, "rate_other": rate_other,
-                "tiktok": tt_total, "other": other_total, "pay": tt_total * rate + other_total * rate_other,
+                "tiktok": tt_total, "other": other_total, "photo": ph_total, "rate_photo": rate_photo,
+                "pay": tt_total * rate + other_total * rate_other + ph_total * rate_photo,
                 "source": source,
-                "summary": weekly.summary(counts, days, names, rate, tiktok, rate_other)}
+                "summary": weekly.summary(counts, days, names, rate, tiktok, rate_other, photos, rate_photo)}
 
     def overall(self) -> dict:
         """Everything posted with the app (this profile's posting log): pay per week, per Page, per month."""
@@ -261,32 +268,34 @@ class Api:
             except ValueError:
                 continue
             tt = weekly.is_tiktok(path, entry.get("posted_at", ""), record)
-            col = 0 if tt else 1
+            col = 2 if weekly.is_photo(path) else 0 if tt else 1
             sunday = str(weekly.week_of(day)[0])
             for bucket, key in ((weeks, sunday), (per_page, pages.get(entry.get("page_id", ""), "Other")),
                                 (months, when[:7])):
-                bucket.setdefault(key, [0, 0])[col] += 1
+                bucket.setdefault(key, [0, 0, 0])[col] += 1
         if weeks:          # every week from the first one to this one, empty weeks too
             first = dt.date.fromisoformat(min(weeks))
             this = weekly.week_of(dt.date.today())[0]
             while first <= this:
-                weeks.setdefault(str(first), [0, 0])
+                weeks.setdefault(str(first), [0, 0, 0])
                 first += dt.timedelta(days=7)
-        pay = lambda c: c[0] * rate + c[1] * other_rate
+        photo_rate = int(getattr(s, "pay_rate_photo", 10) if getattr(s, "pay_rate_photo", None) is not None else 10)
+        pay = lambda c: c[0] * rate + c[1] * other_rate + c[2] * photo_rate
         week_rows = [{"start": k, "label": dt.date.fromisoformat(k).strftime("%b %d"), "tiktok": c[0], "other": c[1],
-                      "posts": c[0] + c[1], "pay": pay(c)} for k, c in sorted(weeks.items())]
+                      "photo": c[2], "posts": sum(c), "pay": pay(c)} for k, c in sorted(weeks.items())]
         tt = sum(r["tiktok"] for r in week_rows)
         ot = sum(r["other"] for r in week_rows)
+        ph = sum(r["photo"] for r in week_rows)
         done = [r for r in week_rows[:-1]] or week_rows       # finished weeks, for the average
         best = max(week_rows, key=lambda r: r["pay"]) if week_rows else None
         order = {p.get("code") or p["name"]: i for i, p in enumerate(_ordered(s.fb_pages))}
-        return {"rate": rate, "rate_other": other_rate, "tiktok": tt, "other": ot, "posts": tt + ot,
-                "pay": tt * rate + ot * other_rate, "since": week_rows[0]["start"] if week_rows else "",
+        return {"rate": rate, "rate_other": other_rate, "tiktok": tt, "other": ot, "photo": ph, "posts": tt + ot + ph,
+                "pay": tt * rate + ot * other_rate + ph * photo_rate, "since": week_rows[0]["start"] if week_rows else "",
                 "weeks": week_rows, "average": round(sum(r["pay"] for r in done) / len(done)) if done else 0,
                 "best": best,
-                "pages": [{"code": k, "posts": c[0] + c[1], "pay": pay(c)}
+                "pages": [{"code": k, "posts": sum(c), "pay": pay(c)}
                           for k, c in sorted(per_page.items(), key=lambda kv: order.get(kv[0], 99))],
-                "months": [{"label": dt.date.fromisoformat(k + "-01").strftime("%B %Y"), "posts": c[0] + c[1],
+                "months": [{"label": dt.date.fromisoformat(k + "-01").strftime("%B %Y"), "posts": sum(c),
                             "pay": pay(c)} for k, c in sorted(months.items())]}
 
     def money_hidden(self, hidden=None) -> bool:
@@ -355,6 +364,12 @@ class Api:
 
     def s_shops_list(self, text: str, start_index=None) -> dict:
         return self.engine.shops_from_list(text, start_index)
+
+    def s_split_plan(self) -> dict:
+        return self.engine.split_plan()
+
+    def s_split_apply(self, plan: list) -> dict:
+        return self.engine.split_apply(plan)
 
     def s_delete(self, indexes: list) -> dict:
         return self.engine.delete_videos(indexes)
@@ -762,7 +777,11 @@ class Api:
         from ..products import fill
         skip = fill.today_subids()   # fill videos come in with the "Add fill" button, with their links
         subids = "\n".join(x for x in e.all_subids().splitlines() if x not in skip)
-        return {"name": f"{e.date}{e.settings.subid_code}", "subids": subids, "folder": e.settings.output_dir}
+        from ..products import photo_posts       # sir's Drive folders carry each product's link: fill those in too
+        links = [photo_posts.info(i.saved_path).get("link", "") if i.saved_path else ""
+                 for i in e.items if i.product and i.product.display_sub_id and i.product.display_sub_id not in skip]
+        return {"name": f"{e.date}{e.settings.subid_code}", "subids": subids, "folder": e.settings.output_dir,
+                "links": "\n".join(links) if any(links) else ""}
 
     def x_other(self) -> dict:
         """The other Page's sub IDs (e.g. DT while IC is picked), from its videos folder in video order."""
@@ -777,7 +796,7 @@ class Api:
         from ..products.subid import assign_subids, clean_code
         code = clean_code(other.get("code") or "")
         items = []
-        for n, v in enumerate(facebook.video_files(folder), 1):
+        for n, v in enumerate(facebook.post_files(folder), 1):
             item = QueueItem(index=n, url=v.as_uri(), status=Status.DONE, saved_path=str(v))
             scan_memory.restore(item)
             if item.product and item.product.custom_sub_id:
@@ -788,7 +807,10 @@ class Api:
         assign_subids(items, code, prefix=self.engine.date)     # this Page's code, today's date
         subs = [i.product.display_sub_id if i.product else "" for i in items]
         missing = sum(1 for x in subs if not x)
+        from ..products import photo_posts
+        links = [photo_posts.info(i.saved_path).get("link", "") for i, x in zip(items, subs) if x]
         return {"code": other.get("code") or other.get("name", ""), "subids": [x for x in subs if x],
+                "links": links if any(links) else [],
                 "msg": f"{missing} {other.get('code')} video(s) have no sub ID yet: scan them first." if missing else ""}
 
     def x_fill(self) -> dict:
@@ -895,6 +917,7 @@ class Api:
                 "quality": s.quality, "numbered": s.numbered_filenames, "auto_scan": s.auto_scan,
                 "output_dir": s.output_dir, "rate": int(s.pay_rate or 30), "ad_account": s.ad_account,
                 "rate_other": int(s.pay_rate_other if s.pay_rate_other is not None else 20),
+                "rate_photo": int(getattr(s, "pay_rate_photo", 10) if getattr(s, "pay_rate_photo", None) is not None else 10),
                 "template": s.fb_template, "delay": int(s.fb_delay or 30), "shopee_email": s.shopee_chrome_email,
                 "chrome_profiles": [p["email"] for p in __import__("tiktok_downloader.products.chrome_profile",
                                     fromlist=["profiles"]).profiles() if p["email"]]}
@@ -911,6 +934,8 @@ class Api:
             s.pay_rate = max(0, int(data["rate"] or 0))
         if "rate_other" in data:
             s.pay_rate_other = max(0, int(data["rate_other"] or 0))
+        if "rate_photo" in data and str(data["rate_photo"]).strip() != "":
+            s.pay_rate_photo = max(0, int(data["rate_photo"] or 0))
         if "delay" in data:
             s.fb_delay = max(1, int(data["delay"] or 30))
         if "ad_account" in data:

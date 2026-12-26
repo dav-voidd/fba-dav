@@ -56,7 +56,7 @@ def counts(s: Settings) -> dict:
     per = []
     for p in s.fb_pages:
         folder = Path(p.get("folder") or "")
-        n = len(facebook.video_files(folder)) if p.get("folder") and folder.is_dir() else 0
+        n = len(facebook.post_files(folder)) if p.get("folder") and folder.is_dir() else 0   # photo posts count too
         per.append({"code": p.get("code") or p.get("name", "?"), "videos": n})
     total = sum(x["videos"] for x in per)
     return {"pages": per, "total": total, "target": DAILY_TARGET, "fill": max(0, DAILY_TARGET - total)}

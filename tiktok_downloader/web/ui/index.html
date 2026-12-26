@@ -515,6 +515,12 @@ nav.side .profbtn .mini-av{width:40px!important;height:40px!important;margin:0!i
 .tcard b{font-size:15px}.tcard span{font-size:13px;color:var(--muted)}
 #view-subids header.top,#view-excel header.top,#view-post header.top{padding-top:2px}
 .darkbar[hidden],.statusline[hidden]{display:none!important}
+.splist{display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto;margin:4px 0}
+.sprow{display:grid;grid-template-columns:28px 52px 1fr 56px;gap:8px;align-items:center;font-size:13px}
+.sprow .n{font-family:var(--mono);color:var(--muted)}.sprow .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sptag{border:0;cursor:pointer;height:26px;border-radius:8px;corner-shape:squircle;font-weight:700}
+.kind{font-size:10.5px;font-weight:700;padding:2px 6px;border-radius:6px;background:var(--soft);color:var(--muted)}
+.kind.photo{background:#DBEAFE;color:#1D4ED8}
 #intro{position:fixed;inset:0;z-index:100;background:#111014;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;transition:opacity .45s cubic-bezier(.45,0,.55,1),transform .5s cubic-bezier(.45,0,.55,1)}
 #intro .it{font:700 64px/1 var(--font);letter-spacing:-.04em;color:#F5F5F7}
 #intro .w{display:inline-block;white-space:nowrap}#intro .w.red{color:#E0243F}
@@ -609,7 +615,8 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
         <div class="ttl">Pay breakdown</div>
         <div class="pb"><span class="dot t"></span><span class="k">TikTok downloads</span><span class="m" id="pb-tt">…</span></div>
         <div class="pb"><span class="dot o"></span><span class="k">Preloaded + GDrive</span><span class="m" id="pb-ot">…</span></div>
-        <div class="pbar"><i class="t" id="pb-bar-t"></i><i class="o" id="pb-bar-o"></i></div>
+        <div class="pb" id="pb-phrow"><span class="dot" style="background:#2563EB"></span><span class="k">Photo posts</span><span class="m" id="pb-ph">…</span></div>
+        <div class="pbar"><i class="t" id="pb-bar-t"></i><i class="o" id="pb-bar-o"></i><i id="pb-bar-p" style="background:#2563EB"></i></div>
       </section>
     </div>
   </div>
@@ -651,6 +658,7 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
         <div class="row" style="gap:8px">
           <button class="btn" id="c-stop" hidden>Stop</button>
           <button class="btn" id="c-retry" hidden>Retry failed</button>
+          <button class="btn" id="c-split">Split to IC / DT</button>
           <button class="btn" id="c-load">Load saved</button>
           <button class="btn" id="c-folder">Scan a folder</button>
           <button class="btn" id="c-clear">Clear list</button>
@@ -732,6 +740,16 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
       <button class="btn" id="w-back">Back</button>
       <div class="row" style="gap:8px"><button class="btn" id="w-skip">Skip</button><button class="btn primary" id="w-next">Next</button></div>
     </div>
+  </div>
+</div>
+
+<div class="modal" id="splitmodal" hidden>
+  <div class="box" style="width:560px">
+    <div class="row" style="justify-content:space-between;align-items:center"><b style="font-size:16px">Split to IC / DT</b><span class="sub" id="sp-count"></span></div>
+    <div class="sub">Alternates Page by Page. Click a tag to move that post to the other Page. Nothing moves until you press Apply.</div>
+    <div class="splist" id="sp-rows"></div>
+    <div class="row" style="justify-content:space-between;align-items:center"><button class="linkish" id="sp-alt">Reset to alternate</button>
+      <div class="row" style="gap:8px"><button class="btn" id="sp-cancel">Cancel</button><button class="btn primary" id="sp-apply">Apply</button></div></div>
   </div>
 </div>
 
@@ -955,6 +973,7 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
     <div class="field"><label for="s-ad">Ad account label</label><input class="t" id="s-ad" style="width:240px"></div>
     <div class="field"><label for="s-rate">₱ per TikTok-downloaded post</label><input class="t" id="s-rate" type="number" min="0" style="width:120px"></div>
     <div class="field"><label for="s-rate2">₱ per preloaded / GDrive post</label><input class="t" id="s-rate2" type="number" min="0" style="width:120px"></div>
+    <div class="field"><label for="s-rate3">₱ per photo post</label><input class="t" id="s-rate3" type="number" min="0" style="width:120px"></div>
   </section>
 </main>
 </div>
@@ -1096,6 +1115,8 @@ function renderReport(w) {
   $('pb-ot').textContent = `${w.other} × ₱${w.rate_other} = ₱${(w.other * w.rate_other).toLocaleString()}`;
   $('pb-bar-t').style.width = `${w.total ? w.tiktok / w.total * 100 : 0}%`;
   $('pb-bar-o').style.width = `${w.total ? w.other / w.total * 100 : 0}%`;
+  $('pb-ph').textContent = `${w.photo || 0} × ₱${w.rate_photo || 10} = ₱${((w.photo || 0) * (w.rate_photo || 10)).toLocaleString()}`;
+  $('pb-bar-p').style.width = `${w.total ? (w.photo || 0) / w.total * 100 : 0}%`;
 }
 
 var moneyHidden = false;
@@ -1306,7 +1327,7 @@ function renderList(force) {
   if (key !== lastRows && (force || !editing)) {
     lastRows = key;
     const driveRows = s.drive.map((d) => `<tr class="drive"><td class="n">${String(d.n).padStart(3, '0')}</td><td>${esc(d.source)}</td><td>${esc(d.name)}</td><td></td><td class="st ${d.cls}">${esc(d.status)}</td></tr>`).join('');
-    $('c-rows').innerHTML = driveRows + s.rows.map((r) => `<tr class="r ${r.n === pvIndex ? 'sel' : ''}" data-n="${r.n}"><td class="n">${String(r.n).padStart(2, '0')}</td><td><div class="vcell">${thumbHtml(r)}<span>${esc(r.source)}</span></div></td><td>${esc(r.product || '–')}</td><td class="sid">${esc(r.subid || '–')}</td><td class="st ${r.cls}">${esc(r.status)}</td></tr>`).join('')
+    $('c-rows').innerHTML = driveRows + s.rows.map((r) => `<tr class="r ${r.n === pvIndex ? 'sel' : ''}" data-n="${r.n}"><td class="n">${String(r.n).padStart(2, '0')}</td><td><div class="vcell">${thumbHtml(r)}<span>${r.kind === 'photo' ? '<span class="kind photo">Photo</span> ' : ''}${esc(r.source)}</span></div></td><td>${esc(r.product || '–')}</td><td class="sid">${esc(r.subid || '–')}</td><td class="st ${r.cls}">${esc(r.status)}</td></tr>`).join('')
       || (driveRows ? '' : '<tr><td colspan="5" class="sub" style="padding:20px">Nothing here yet. Paste links above, or press Load saved to bring back this Page\'s folder.</td></tr>');
     $('s2-rows').innerHTML = s.rows.map((r) => `<tr class="r ${selected.has(r.n) ? 'sel' : ''}" data-n="${r.n}">
         <td style="width:30px"><input type="checkbox" class="pick" ${selected.has(r.n) ? 'checked' : ''} aria-label="Select ${r.n}"></td>
@@ -1459,6 +1480,10 @@ $('x-other').onclick = async () => {
   const r = await api.x_other();
   if (!r.subids.length) { $('x-status').textContent = r.msg || 'No sub IDs on the other Page yet.'; $('x-statusline').classList.add('err'); return; }
   const S = lines($('x-subs').value).filter((x) => !r.subids.includes(x));
+  if (r.links && r.links.length) {                       // keep links next to their sub IDs
+    const L = lines($('x-links').value); while (L.length < S.length) L.push('');
+    $('x-links').value = L.slice(0, S.length).concat(r.links).join('\n') + '\n';
+  }
   $('x-subs').value = S.concat(r.subids).join('\n') + '\n';
   xRefresh(); toast(`Added ${r.subids.length} ${r.code} sub IDs at the end` + (r.msg ? '. ' + r.msg : ''));
 };
@@ -1518,7 +1543,9 @@ $('x-fill').onclick = async () => {
 $('x-mine').onclick = async () => {
   const x = await api.x_info();
   if (!x.subids) { $('x-status').textContent = 'No sub IDs yet. Scan in Sub IDs first (or Load saved in Collect).'; $('x-statusline').classList.add('err'); return; }
-  $('x-subs').value = x.subids + '\n'; xRefresh();
+  $('x-subs').value = x.subids + '\n';
+  if (x.links && !$('x-links').value.trim()) { $('x-links').value = x.links + '\n'; toast('Links from sir\'s Drive captions filled in'); }
+  xRefresh();
 };
 $('x-create').onclick = async () => {
   const r = await api.x_create($('x-links').value, $('x-subs').value, $('x-name').value);
@@ -1877,6 +1904,33 @@ $('w-next').onclick = async () => {
 };
 $('s-wizard').onclick = () => wizard(0);
 
+/* ---------------- split posts between the Pages */
+let spPlan = null;
+function spDraw() {
+  const p = spPlan, code = (id) => (p.pages.find((x) => x.id === id) || {}).code || '?';
+  $('sp-rows').innerHTML = p.rows.map((r, i) => `<div class="sprow"><span class="n">${String(i + 1).padStart(2, '0')}</span>
+    <span class="kind ${r.kind}">${r.kind === 'photo' ? 'Photo' : 'Video'}</span><span class="nm" title="${esc(r.name)}">${esc(r.name)}</span>
+    <button class="tag sptag" data-i="${i}" style="background:${colorOf(code(r.page), p.pages.findIndex((x) => x.id === r.page))};color:#fff">${esc(code(r.page))}</button></div>`).join('')
+    || '<div class="sub" style="padding:12px 0">Nothing to split: this Page\'s folder has no posts that aren\'t posted yet.</div>';
+  $('sp-count').textContent = p.pages.map((pg) => `${pg.code} ${p.rows.filter((r) => r.page === pg.id).length}`).join(' · ');
+  $('sp-apply').disabled = !p.rows.length;
+}
+$('c-split').onclick = async () => {
+  spPlan = await api.s_split_plan();
+  if (!spPlan.pages || spPlan.pages.length < 2) { toast('Connect both Pages and set their folders in Settings first'); return; }
+  $('splitmodal').hidden = false; spDraw();
+};
+$('sp-rows').addEventListener('click', (e) => { const b = e.target.closest('.sptag'); if (!b) return;
+  const r = spPlan.rows[+b.dataset.i], k = spPlan.pages.findIndex((x) => x.id === r.page);
+  r.page = spPlan.pages[(k + 1) % spPlan.pages.length].id; spDraw(); });
+$('sp-alt').onclick = () => { spPlan.rows.forEach((r, i) => { r.page = spPlan.pages[i % spPlan.pages.length].id; }); spDraw(); };
+$('sp-cancel').onclick = () => { $('splitmodal').hidden = true; };
+$('sp-apply').onclick = async () => {
+  $('sp-apply').disabled = true;
+  cs = await api.s_split_apply(spPlan.rows); $('splitmodal').hidden = true; lastRows = ''; renderList(true); fPoll(true);
+  toast('Split done');
+};
+
 /* ---------------- tools: cover */
 let vData = null, vCur = null, vBoxes = [], vStyle = 'Blur', vDrag = null, vTimer = null;
 async function loadCover(folder) {
@@ -1971,6 +2025,7 @@ async function loadSettings() {
   $('s-ad').value = st.ad_account; $('s-ad').oninput = (e) => saveSoon({ ad_account: e.target.value });
   $('s-rate').value = st.rate; $('s-rate').oninput = (e) => e.target.value !== '' && saveSoon({ rate: parseInt(e.target.value, 10) });
   $('s-rate2').value = st.rate_other; $('s-rate2').oninput = (e) => e.target.value !== '' && saveSoon({ rate_other: parseInt(e.target.value, 10) });
+  $('s-rate3').value = st.rate_photo ?? 10; $('s-rate3').oninput = (e) => e.target.value !== '' && saveSoon({ rate_photo: parseInt(e.target.value, 10) });
 }
 $('s-connect').onclick = async () => {
   const t = $('s-token').value.trim(); if (!t) return;

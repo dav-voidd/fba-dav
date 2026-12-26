@@ -76,7 +76,8 @@ def close_gaps(folder: Path) -> list[tuple[str, str]] | None:
     """After videos were deleted: number the rest 001, 002, 003… again, same order. Scans, the TikTok-rate
     record and today's fill list follow the new names. None = skipped because a video here was already posted
     (its posting record is tied to its file name, so renaming could mix up what's been posted)."""
-    vids = [p for p in sorted(folder.iterdir()) if p.is_file() and p.suffix.lower() == ".mp4" and _NUMBERED.match(p.name)] \
+    vids = [p for p in sorted(folder.iterdir()) if p.is_file() and p.suffix.lower() in (".mp4", ".jpg", ".jpeg", ".png", ".webp")
+            and _NUMBERED.match(p.name)] \
         if folder.is_dir() else []
     vids.sort(key=lambda p: (int(_NUMBERED.match(p.name).group(1)), p.name))
     posted = {k.replace("\\", "/").lower() for k in facebook.load_log()}

@@ -111,6 +111,8 @@ def looks_downloaded(name: str) -> bool:
 def is_tiktok(path: str, posted_at: str = "", record: dict | None = None) -> bool:
     """Downloaded by the app's TikTok downloader -> the TikTok rate. Drive, preloaded and anything else -> the other rate."""
     name = (path or "").replace("\\", "/").rsplit("/", 1)[-1].lower()
+    if is_photo(name):
+        return False            # photo posts have their own rate
     record = _record() if record is None else record
     if name in record.get("files", {}):
         return True
@@ -122,6 +124,24 @@ def is_tiktok(path: str, posted_at: str = "", record: dict | None = None) -> boo
     if since and posted_at and posted_at >= since:
         return False            # posted after the list started and not on it: not a TikTok download
     return looks_downloaded(name)
+
+
+def is_photo(path: str) -> bool:
+    return (path or "").lower().endswith((".jpg", ".jpeg", ".png", ".webp"))
+
+
+def photo_counts(pages: list[dict], days: list[dt.date]) -> dict[str, dict[str, int]]:
+    """From this PC's posting log: photo posts per day per Page ({day: {page name: n}})."""
+    names = {p["id"]: p["name"] for p in pages}
+    first, last = str(days[0]), str(days[-1])
+    out: dict[str, dict[str, int]] = {}
+    for path, entry in facebook.all_posts():
+        day = entry.get("posted_at", "")[:10]
+        name = names.get(entry.get("page_id", ""))
+        if name and first <= day <= last and is_photo(path):
+            out.setdefault(day, {}).setdefault(name, 0)
+            out[day][name] += 1
+    return out
 
 
 def tiktok_counts(pages: list[dict], days: list[dt.date]) -> dict[str, dict[str, int]]:
@@ -150,13 +170,15 @@ def split(counts: dict, tiktok: dict, days: list[dt.date], names: list[str]) -> 
 
 
 def summary(counts: dict[str, dict[str, int]], days: list[dt.date], names: list[str], rate: int,
-            tiktok: dict | None = None, rate_other: int = 20) -> str:
-    """The copyable text: DEC06 - 30 … then TikTok x 30, preloaded + Drive x 20, total."""
+            tiktok: dict | None = None, rate_other: int = 20, photos: dict | None = None, rate_photo: int = 10) -> str:
+    """The copyable text: DEC06 - 30 … then TikTok x 30, preloaded + Drive x 20, photos x 10, total."""
     rows = split(counts, tiktok or {}, days, names)
     text = "\n".join(f"{day.strftime('%b%d').upper()} - {tt + other}" for day, tt, other in rows)
     tt = sum(r[1] for r in rows)
-    other = sum(r[2] for r in rows)
-    return (text + "\n\nTotal:"
-            f"\nTikTok downloads: {tt} x {rate} = {tt * rate:,}"
-            f"\nPreloaded + GDrive: {other} x {rate_other} = {other * rate_other:,}"
-            f"\nTotal = {tt + other} posts = {tt * rate + other * rate_other:,}")
+    ph = min(sum(r[2] for r in rows), sum(sum((photos or {}).get(str(d), {}).get(n, 0) for n in names) for d in days))
+    other = sum(r[2] for r in rows) - ph
+    lines = (f"\nTikTok downloads: {tt} x {rate} = {tt * rate:,}"
+             f"\nPreloaded + GDrive: {other} x {rate_other} = {other * rate_other:,}"
+             + (f"\nPhoto posts: {ph} x {rate_photo} = {ph * rate_photo:,}" if ph else ""))
+    return (text + "\n\nTotal:" + lines +
+            f"\nTotal = {tt + other + ph} posts = {tt * rate + other * rate_other + ph * rate_photo:,}")

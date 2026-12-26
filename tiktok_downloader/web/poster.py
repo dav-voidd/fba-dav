@@ -21,6 +21,7 @@ from pathlib import Path
 from ..config import Settings
 from ..errors import log_line
 from ..models import QueueItem, Status
+from ..products import photo_posts
 from ..products import excel, facebook, scan_memory
 from ..products.gemini import nice_names
 from ..products.subid import caption_name, slug_from_subid, split_known, split_words
@@ -72,6 +73,14 @@ class Poster:
 
     # ------------------------------------------------------------------ helpers
 
+    def _caption_for(self, video: Path, link: str, product: str) -> str:
+        """A photo post keeps sir's ready-made caption (his link swapped for the converted one); Reels use the template."""
+        if photo_posts.is_image(video):
+            ready = photo_posts.info(video).get("caption", "")
+            if ready:
+                return photo_posts.with_link(ready, link)
+        return facebook.caption(self.template, link, product)
+
     def _say(self, text: str, cls: str = "wait") -> None:
         self.status, self.status_cls = text, cls
 
@@ -96,7 +105,7 @@ class Poster:
                 name = item.product.short_name.title()
                 if name != job.product:
                     job.product = name
-                    job.caption = facebook.caption(self.template, job.link, name)
+                    job.caption = self._caption_for(job.video, job.link, name)
                     fixed += 1
         self._refresh_ready()
         self._say(f"Captions now use each video's own product name ({fixed} changed). Links and sub IDs are "
@@ -235,7 +244,7 @@ class Poster:
                 plan.append((page, where, rows))
         counts, videos = [], []
         for page, where, rows in plan:
-            page_videos = facebook.video_files(where)
+            page_videos = facebook.post_files(where)          # Reels and photo posts, in number order
             if auto and not page_videos:
                 self._say(f"No videos found for {page['name']} in {where}. Check its folder in Settings.", "bad")
                 self.jobs = []
@@ -251,8 +260,9 @@ class Poster:
         self.routing = "  ·  ".join(counts) if auto else ""
         s.fb_template = self.template
         s.save()
+        from ..products import photo_posts
         for job in self.jobs:
-            job.caption = facebook.caption(self.template, job.link, job.product)
+            job.caption = self._caption_for(job.video, job.link, job.product)
         matched, wrong, unknown = self._check_order()
         note = "" if len(videos) == len(pairs) else f"  ⚠ {len(videos)} videos but {len(pairs)} links: check the order."
         if self.routing:
@@ -354,7 +364,7 @@ class Poster:
                 name = caption_name(job.sub_id, names.get(slug_from_subid(job.sub_id), ""))
                 if not job.product and name:
                     job.product = name
-                    job.caption = facebook.caption(self.template, job.link, name)
+                    job.caption = self._caption_for(job.video, job.link, name)
                     fixed += 1
             self._refresh_ready()
             left = sum(1 for j in self.jobs if not j.product)
@@ -455,16 +465,26 @@ class Poster:
                 stage = (lambda st, j=job: (setattr(j, "text", st), setattr(j, "text_cls", "run")))
                 try:
                     client = client_for(job)
-                    video_id = client.publish_reel(job.video, captions[i], on_stage=stage)
-                    # Published: log it NOW so it can never be posted twice, even if the app closes.
-                    page_id = job.page_id or s.fb_page_id
-                    job.state, job.video_id = "done", video_id
-                    facebook.save_to_log(job.video, video_id, "", page_id)
-                    job.url = f"https://www.facebook.com/reel/{video_id}"
-                    job.text, job.text_cls = "✓ Published · Facebook is processing it…", "ok"
-                    # Processing + post ID + link comment run in the background; the next Reel doesn't wait.
-                    followups.append(after.submit(finish, client, job, video_id, page_id,
-                                                  captions[i] if comment else ""))
+                    if photo_posts.is_image(job.video):            # a photo post: published at once, no processing
+                        stage("Posting the photo…")
+                        photo_id, post_id = client.publish_photo(job.video, captions[i])
+                        page_id = job.page_id or s.fb_page_id
+                        job.state, job.video_id, job.post_id = "done", photo_id, post_id
+                        facebook.save_to_log(job.video, photo_id, post_id, page_id)
+                        number = facebook.split_id(post_id)[1] if post_id else photo_id
+                        job.url = facebook.post_url(page_id, number) if page_id else f"https://www.facebook.com/{number}"
+                        job.text, job.text_cls = f"✓ Posted photo · {number}", "ok"
+                    else:
+                        video_id = client.publish_reel(job.video, captions[i], on_stage=stage)
+                        # Published: log it NOW so it can never be posted twice, even if the app closes.
+                        page_id = job.page_id or s.fb_page_id
+                        job.state, job.video_id = "done", video_id
+                        facebook.save_to_log(job.video, video_id, "", page_id)
+                        job.url = f"https://www.facebook.com/reel/{video_id}"
+                        job.text, job.text_cls = "✓ Published · Facebook is processing it…", "ok"
+                        # Processing + post ID + link comment run in the background; the next Reel doesn't wait.
+                        followups.append(after.submit(finish, client, job, video_id, page_id,
+                                                      captions[i] if comment else ""))
                 except facebook.FacebookError as exc:
                     job.state, job.text, job.text_cls = "failed", f"✕ {exc}", "bad"
                     if "token" in str(exc).lower() or "permission" in str(exc).lower():
@@ -617,7 +637,7 @@ class Poster:
                       state="done", video_id=entry.get("video_id", ""), page_id=page_id, token=s.fb_token,
                       page_name=s.fb_page_name)
             jobs.append((i, job))
-            captions[i] = facebook.caption(self.template, link, job.product)
+            captions[i] = self._caption_for(job.video, link, job.product)
         self._pending["update"] = (jobs, captions)
         return {"ok": True, "ask": f"{len(posts)} posts on {s.fb_page_name} on {day}, {len(mine)} rows in the Excel.\n\n"
                                    f"Update the first {n} posts, in posting order, with rows 1–{n}?\n"

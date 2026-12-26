@@ -8,6 +8,7 @@ Only these Meta hosts are ever contacted: graph.facebook.com and rupload.faceboo
 from __future__ import annotations
 
 import json
+import os
 import re
 import threading
 import time
@@ -183,6 +184,16 @@ def video_files(folder: Path) -> list[Path]:
     return sorted((p for p in folder.glob("*.mp4") if p.is_file()), key=order)
 
 
+def post_files(folder: Path) -> list[Path]:
+    """Everything to post from a folder, in number order: videos (Reels) and photos (photo posts)."""
+    from .photo_posts import IMAGES
+    def order(path: Path):
+        match = re.match(r"\d+", path.name)
+        return (0, int(match.group()), path.name.lower()) if match else (1, 0, path.name.lower())
+    return sorted((p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in (".mp4",) + IMAGES),
+                  key=order) if folder.is_dir() else []
+
+
 class FacebookClient:
     def __init__(self, token: str, page_id: str = ""):
         if not token.strip():
@@ -264,6 +275,25 @@ class FacebookClient:
         self._call("POST", reels, {"upload_phase": "finish", "video_id": video_id,
                                    "video_state": "PUBLISHED", "description": text})
         return self.after_publish(video_id, comment, on_stage)
+
+    def publish_photo(self, photo: Path, text: str) -> tuple[str, str]:
+        """A photo post with its caption. Returns (photo ID, post ID)."""
+        from .photo_posts import mime
+        if not self.page_id:
+            self.connect()
+        boundary = "----fbadav" + os.urandom(8).hex()
+        parts = []
+        for name, value in (("message", text), ("published", "true"), ("access_token", self._token)):
+            parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode())
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="source"; filename="{photo.name}"\r\n'
+                     f'Content-Type: {mime(photo)}\r\n\r\n'.encode() + photo.read_bytes() + b"\r\n")
+        body = b"".join(parts) + f"--{boundary}--\r\n".encode()
+        res = self._call("POST", f"{GRAPH}/{self.page_id}/photos", data=body, timeout=300,
+                         headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+        photo_id, post_id = str(res.get("id") or ""), str(res.get("post_id") or "")
+        if not photo_id and not post_id:
+            raise FacebookError("Facebook didn't accept the photo.")
+        return photo_id, post_id
 
     def publish_reel(self, video: Path, text: str, on_stage: Callable[[str], None] = lambda _s: None) -> str:
         """Upload + publish only. Returns the video ID; run ``after_publish`` for the post ID and comment."""
