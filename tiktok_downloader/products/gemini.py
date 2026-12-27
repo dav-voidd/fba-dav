@@ -215,6 +215,11 @@ class GeminiClient:
                 "thinkingConfig": {"thinkingBudget": 0},     # answer straight away
             },
         }
+        return parse_batch(self.generate(body, timeout, f"watching {len(videos)} video(s)", fast=True))
+
+    def generate(self, body: dict, timeout: float = 90, doing: str = "reading", fast: bool = False) -> dict:
+        """One request, moving to another free model when one is busy, too slow or out of quota.
+        ``fast``: skip thinking and use small frames (plenty for naming a product)."""
         config = body["generationConfig"]
         last_error = "Gemini did not answer."
         if _avoided(self._model):                 # slow/busy a few minutes ago: don't wait on it again
@@ -223,17 +228,17 @@ class GeminiClient:
             except ScanError:
                 pass
         for _ in range(self.MAX_ATTEMPTS):
-            if self._model in _NO_SPEED_OPTIONS:
+            if not fast or self._model in _NO_SPEED_OPTIONS:
                 config.pop("thinkingConfig", None)
                 config.pop("mediaResolution", None)
             else:
                 config.setdefault("mediaResolution", "MEDIA_RESOLUTION_LOW")
                 config.setdefault("thinkingConfig", {"thinkingBudget": 0})
-            self._status(f"Gemini is watching {len(videos)} video(s) ({self._model})…")
+            self._status(f"Gemini is {doing} ({self._model})…")
             status, data = _post_json(
                 f"{API_ROOT}/v1beta/models/{self._model}:generateContent?key={self._key}", body, timeout)
             if status == 200:
-                return parse_batch(data)
+                return data
 
             last_error = (data.get("error") or {}).get("message", f"HTTP {status}")
             log_line(f"gemini {self._model} HTTP {status}", last_error[:700])
@@ -315,12 +320,16 @@ def rank_models(names: list[str]) -> list[str]:
     return sorted(set(names), key=key)
 
 
-def parse_batch(data: dict) -> dict[int, dict]:
+def answer_text(data: dict) -> str:
     try:
-        text = data["candidates"][0]["content"]["parts"][0]["text"]
+        return "".join(p["text"] for p in data["candidates"][0]["content"]["parts"] if p.get("text") and not p.get("thought"))
     except (KeyError, IndexError) as exc:
         reason = (data.get("promptFeedback") or {}).get("blockReason", "empty response")
         raise ScanError(f"Gemini returned no answer ({reason}).") from exc
+
+
+def parse_batch(data: dict) -> dict[int, dict]:
+    text = answer_text(data)
     results: dict[int, dict] = {}
     for entry in json.loads(text):
         try:

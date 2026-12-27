@@ -562,7 +562,49 @@ class Api:
             return {"ok": False, "msg": "Something went wrong. Try again.", "items": []}
         if not items:
             return {"ok": False, "msg": "No sub ID, Shopee link or Reel link in that text.", "items": []}
-        return {"ok": True, "items": items, "reply": sir_check.reply(items), "msg": ""}
+        self._sir = {"text": str(text), "items": items}
+        done = getattr(self, "_sir_ai", None)
+        if done and done["text"] == str(text):       # checked again after a fix: keep what the AI said
+            from ..products import sir_ai
+            sir_ai.merge(items, done["ai"])
+        return {"ok": True, "items": items, "reply": sir_check.reply(items), "msg": "",
+                "ai": bool(done and done["text"] == str(text)), "other": done["ai"]["other"] if done and done["text"] == str(text) else []}
+
+    def sc_delete(self, item: int, post: int, full: str) -> dict:
+        """Delete one mismatched post from the list on screen. The page asks him first, every time."""
+        from ..products import sir_check
+        if self.poster.running:
+            return {"ok": False, "msg": "Posting is running. Wait until it's done."}
+        try:
+            p = self._sir["items"][int(item)]["posts"][int(post)]
+        except (AttributeError, IndexError, KeyError):
+            p = {}
+        if not full or p.get("full") != full:
+            return {"ok": False, "msg": "The list changed. Check again."}
+        return sir_check.delete(Settings.load().fb_pages, p)
+
+    def sc_ai(self) -> dict:
+        """Let Gemini watch the videos and read the message that was just checked. Changes nothing on Facebook."""
+        from ..products import sir_ai, sir_check
+        now = getattr(self, "_sir", None)
+        s = Settings.load()
+        if not now:
+            return {"ok": False, "msg": "Check the message first."}
+        if not s.gemini_api_key:
+            return {"ok": False, "msg": "To use AI, add your Gemini key in Settings."}
+        folders = [Path(f) for f in dict.fromkeys([s.output_dir, *(p.get("folder") or "" for p in s.fb_pages)]) if f]
+        self._sir_say = "AI is starting…"
+        try:
+            ai = sir_ai.read_with_limit(s.gemini_api_key, s.gemini_model, now["text"], now["items"], folders,
+                                        lambda t: setattr(self, "_sir_say", t))
+        except Exception as exc:                     # noqa: BLE001
+            return {"ok": False, "msg": f"AI couldn't help this time ({str(exc)[:120]}). The check below still works."}
+        self._sir_ai = {"text": now["text"], "ai": ai}
+        sir_ai.merge(now["items"], ai)
+        return {"ok": True, "items": now["items"], "reply": sir_check.reply(now["items"]), "other": ai["other"], "msg": ""}
+
+    def sc_ai_state(self) -> str:
+        return getattr(self, "_sir_say", "")
 
     def sc_fix(self, page_id: str, post: str, video_id: str, photo: bool, old: str, new: str) -> dict:
         from ..products import sir_check

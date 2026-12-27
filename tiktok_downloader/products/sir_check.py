@@ -85,7 +85,7 @@ def _records(pages: list[dict]) -> list[dict]:
         if day and codes.get(page) and code != codes[page]:   # a DT video scanned while IC was picked
             sub_id = day + codes[page] + sub_id[len(day) + len(code):]
         out.append({"video_id": str(p.get("video_id") or ""), "page_id": page, "post": post,
-                    "file": name, "photo": is_image(name), "posted_at": p.get("posted_at", ""),
+                    "file": name, "size": int(p.get("size") or 0), "photo": is_image(name), "posted_at": p.get("posted_at", ""),
                     "sub_id": sub_id, "product": e.get("name", "")})
     return out
 
@@ -279,9 +279,12 @@ def reply(items: list[dict]) -> str:
     """The facts for the boss, ready to paste. Only things that were read from Facebook just now."""
     out = []
     for item in items:
+        words = (item.get("ai") or {}).get("reply", "")          # the AI's sentence; every link and ID below is the app's
         lines = [item["title"]] if item["title"] != "Shopee links" else []
+        if any(p["state"] in ("fix", "choose", "doubt") for p in item["posts"]):
+            words = ""
         for p in item["posts"]:
-            if p["live"] != "yes" or p["state"] in ("fix", "choose"):      # not fixed yet: don't send him a wrong link
+            if p["live"] != "yes" or p["state"] in ("fix", "choose", "doubt"):      # not settled yet: don't send him something wrong
                 continue
             if p["state"] == "wrong":
                 lines.append(f"{p['url']} is {product_word(p['sub_id'])}, not {product_word(sub_ids(item['title'])[0])}. "
@@ -292,9 +295,12 @@ def reply(items: list[dict]) -> str:
             lines += [f"Post: {p['url']}", f"Post ID: {p['full']}"] + [f"Caption link: {l}" for l in p["links"]]
             if p["twice"]:
                 lines.append("This sub ID is on two posts. One needs a new sub ID and link.")
+        if words:
+            lines.insert(1 if item["title"] != "Shopee links" else 0, words)
         if len(lines) > (item["title"] != "Shopee links"):
             out.append("\n".join(lines))
-    return "\n\n".join(out)
+    text = "\n\n".join(out)
+    return f"Hi sir, here are my answers:\n\n{text}\n\nThank you, sir." if text and any(i.get("ai") for i in items) else text
 
 
 def put_link(pages: list[dict], page_id: str, post: str, video_id: str, photo: bool, old: str, new: str) -> dict:
@@ -326,3 +332,26 @@ def put_link(pages: list[dict], page_id: str, post: str, video_id: str, photo: b
         return {"ok": False, "msg": "Facebook accepted it but still shows the old caption. Check again in a minute."}
     return {"ok": True, "msg": "Link changed" + (" in the caption and comment." if comments else
                                                  " in the caption. Check the comment on Facebook.")}
+
+
+MISMATCH = ("wrong", "fix", "choose", "doubt")       # only these can be deleted from this screen
+
+
+def delete(pages: list[dict], post: dict) -> dict:
+    """Delete one post that doesn't match, after the user said yes. Reads it again first: if the caption isn't what
+    was on screen when he decided, nothing is deleted."""
+    page = next((p for p in pages if p.get("id") == post["page_id"] and p.get("token")), None)
+    if post.get("state") not in MISMATCH or not page or not post.get("full"):
+        return {"ok": False, "msg": "This post can't be deleted from here."}
+    client = facebook.FacebookClient(page["token"], post["page_id"])
+    try:
+        now = (client._call("GET", f"{facebook.GRAPH}/{post['full']}", {"fields": "message"}).get("message") or "").strip()
+        if now != post["message"]:
+            return {"ok": False, "msg": "The caption changed since the check, so nothing was deleted. Check again."}
+        client.delete_post(post["full"])
+    except facebook.FacebookError as exc:
+        log_line("sir delete", f"{post['full']}: {str(exc)[:200]}")
+        return {"ok": False, "msg": f"Facebook didn't delete it: {str(exc)[:160]}"}
+    log_line("deleted by user", f"{post['full']} {post['file']} {post['sub_id']}")
+    facebook.forget_posts({post["post"]})
+    return {"ok": True, "msg": "Post deleted."}
