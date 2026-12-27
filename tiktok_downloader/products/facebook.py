@@ -345,13 +345,13 @@ class FacebookClient:
                 note = (note + "; " if note else "") + f"the comment failed ({last})"
         return Posted(video_id, post_id, commented, note)
 
-    def posts_on_day(self, page_id: str, day: "date") -> list[dict]:
-        """Every post on the Page published on ``day`` (this PC's time zone), oldest first.
+    def posts_on_day(self, page_id: str, day: "date", days: int = 1) -> list[dict]:
+        """Every post on the Page published on ``day`` (or ``days`` days from it, this PC's time zone), oldest first.
 
         Each item: {"id": "pageid_postid", "time": "21:04", "message": "..."}."""
         import datetime as dt
         start = dt.datetime.combine(day, dt.time.min)
-        since, until = int(start.timestamp()), int((start + dt.timedelta(days=1)).timestamp())
+        since, until = int(start.timestamp()), int((start + dt.timedelta(days=days)).timestamp())
         params = {"fields": "id,created_time,message,permalink_url", "since": since, "until": until, "limit": 100}
         posts, seen = [], set()
         for _ in range(20):                                   # up to 2,000 posts in a day
@@ -418,6 +418,10 @@ class FacebookClient:
             caption_ok = True
         except FacebookError as exc:
             log_line("facebook caption edit failed", f"{video_id}: {str(exc)[:200]}")
+        return caption_ok, self.fix_comments(video_id, post_id, text)
+
+    def fix_comments(self, video_id: str, post_id: str, text: str) -> int:
+        """Change the Page's own Shopee comment(s) on a post to ``text``. Returns how many were changed."""
         full_post = post_id if "_" in post_id else (f"{self.page_id}_{post_id}" if post_id else "")
         fixed = 0
         for target in [t for t in dict.fromkeys([video_id, full_post]) if t]:
@@ -440,7 +444,7 @@ class FacebookClient:
                     log_line("facebook comment edit failed", f"{c.get('id')}: {str(exc)[:200]}")
             if fixed:
                 break
-        return caption_ok, fixed
+        return fixed
 
     def find_post_id(self, video_id: str, attempts: int = 6) -> str:
         """The Page post ID for a Reel (what Business Suite shows). "" if Facebook won't say yet."""

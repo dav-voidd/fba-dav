@@ -548,6 +548,41 @@ class Api:
         return {"rows": rows, "bad": bad, "msg": f"{found} of {len(rows)} posts found on Facebook."
                 + (f" {missing} not found: check those IDs." if missing else " All good ✓")}
 
+    def sc_check(self, text: str) -> dict:
+        """Sir's message -> the posts it is about, their live captions and what to fix. Changes nothing."""
+        from ..errors import log_line
+        from ..products import sir_check
+        s = self.settings = Settings.load()
+        try:
+            items = sir_check.check(str(text), s.fb_pages)
+        except facebook.FacebookError as exc:
+            return {"ok": False, "msg": str(exc), "items": []}
+        except Exception as exc:                     # noqa: BLE001
+            log_line("sir check", repr(exc)[:300])
+            return {"ok": False, "msg": "Something went wrong. Try again.", "items": []}
+        if not items:
+            return {"ok": False, "msg": "No sub ID, Shopee link or Reel link in that text.", "items": []}
+        return {"ok": True, "items": items, "reply": sir_check.reply(items), "msg": ""}
+
+    def sc_fix(self, page_id: str, post: str, video_id: str, photo: bool, old: str, new: str) -> dict:
+        from ..products import sir_check
+        if self.poster.running:
+            return {"ok": False, "msg": "Posting is running. Wait until it's done."}
+        s = self.settings = Settings.load()
+        return sir_check.put_link(s.fb_pages, page_id, post, video_id, bool(photo), old, new)
+
+    def _excel_warnings(self, subs: list[str]) -> list[str]:
+        from ..errors import log_line
+        from ..products import sir_check
+        try:
+            e, other = self.engine, self.x_other()
+            videos = {e.settings.subid_code.upper(): [x for x in e.all_subids().splitlines() if x],
+                      str(other.get("code", "")).upper(): other.get("subids") or []}
+            return sir_check.excel_warnings(subs, videos, self.settings.fb_pages)
+        except Exception as exc:                     # noqa: BLE001 — a failed check must not block saving
+            log_line("excel check", repr(exc)[:300])
+            return []
+
     def t_posted_ids(self) -> str:
         return "\n".join(facebook.split_id(j.post_id)[1] for j in self.poster.jobs if j.post_id)
 
@@ -839,7 +874,7 @@ class Api:
         self._reload_fill_items()            # Collect / Sub IDs show the new dates too
         return {"rows": [{"link": l, "sub_id": sb} for l, sb in rows]}
 
-    def x_create(self, links_text: str, subs_text: str, name: str) -> dict:
+    def x_create(self, links_text: str, subs_text: str, name: str, anyway: bool = False) -> dict:
         import webview
         from ..products import excel
         links, subs = excel.lines(links_text), excel.lines(subs_text)
@@ -851,6 +886,9 @@ class Api:
         gaps = [n for n, l in enumerate(raw, 1) if not l]
         if gaps:            # an empty row in the middle would shift every link after it onto the wrong sub ID
             return {"ok": False, "msg": f"Row {gaps[0]} has no link yet ({len(gaps)} empty). Paste links to fill them first."}
+        warn = [] if anyway else self._excel_warnings(subs)
+        if warn:
+            return {"ok": False, "msg": "", "ask": "Check this before you send it to sir:\n\n" + "\n".join(warn) + "\n\nSave anyway?"}
         picked = self._window.create_file_dialog(webview.SAVE_DIALOG, directory=self.engine.settings.output_dir or "",
                                                  save_filename=excel.safe_filename(name),
                                                  file_types=("Excel file (*.xlsx)",)) if self._window else None

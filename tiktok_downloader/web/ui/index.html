@@ -833,6 +833,14 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
   </footer>
 </main>
 
+<main id="view-sir" hidden>
+  <header class="top"><div><div class="sub">Tools</div><h1>Check sir's message</h1></div>
+    <div class="row" style="gap:8px"><button class="btn" id="sc-paste">Paste</button><button class="btn primary" id="sc-go">Check</button></div></header>
+  <section class="card set"><textarea class="t" id="sc-text" aria-label="Sir's message" placeholder="Paste sir's whole message here" style="height:120px"></textarea></section>
+  <div class="statusline" id="sc-statusline" role="status"><span id="sc-status">Checking only reads your posts. Nothing changes until you press Put this link.</span></div>
+  <div id="sc-items"></div>
+</main>
+
 <main id="view-check" hidden>
   <header class="top"><div><div class="sub">Tools</div><h1>Check posts</h1></div>
     <div class="row" style="gap:8px"><button class="btn" id="k-copy">Copy full IDs</button><button class="btn primary" id="k-go">Check on Facebook</button></div></header>
@@ -896,6 +904,7 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
     <button class="card tcard" data-go="best"><b>Best to repost</b><span>Your Reels ranked by how likely they do well again</span></button>
     <button class="card tcard" data-go="subids"><b>Sub IDs & shops</b><span>Edit sub IDs, set shops, copy them</span></button>
     <button class="card tcard" data-go="postids"><b>Posts by date</b><span>Post IDs, ads rows and Reel links for any day</span></button>
+    <button class="card tcard" data-go="sir"><b>Check sir's message</b><span>Finds the posts he means and fixes wrong links</span></button>
     <button class="card tcard" data-go="check"><b>Check posts</b><span>Paste post IDs to see which are live</span></button>
     <button class="card tcard" data-go="cover"><b>Cover a name / logo</b><span>Blur or block a mark on every video</span></button>
   </div>
@@ -1033,7 +1042,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let api = null, info = null, week = null, weekOffset = 0, view = 'collect';
 let both = false;
-const VIEWS = ['collect', 'subids', 'excel', 'post', 'report', 'settings', 'check', 'postids', 'cover', 'best', 'tools'];
+const VIEWS = ['collect', 'subids', 'excel', 'post', 'report', 'settings', 'sir', 'check', 'postids', 'cover', 'best', 'tools'];
 let dMode = 'postids';
 try { both = localStorage.getItem('fba-both') === '1'; } catch (e) { /* storage off: start on one Page */ }
 
@@ -1587,7 +1596,8 @@ $('x-mine').onclick = async () => {
   xRefresh();
 };
 $('x-create').onclick = async () => {
-  const r = await api.x_create($('x-links').value, $('x-subs').value, $('x-name').value);
+  let r = await api.x_create($('x-links').value, $('x-subs').value, $('x-name').value);
+  if (r.ask) { if (!confirm(r.ask)) return; r = await api.x_create($('x-links').value, $('x-subs').value, $('x-name').value, true); }
   if (r.msg) { $('x-status').textContent = r.msg; $('x-statusline').classList.toggle('err', !r.ok); }
   if (r.ok) { xSaved = r.path; $('x-open').disabled = false; }
 };
@@ -1707,6 +1717,47 @@ $('k-copy').onclick = async () => { if (kRows.length && await api.copy(kRows.map
 $('k-rows').addEventListener('click', async (e) => {
   const a = e.target.closest('[data-url]'); if (a) { e.preventDefault(); api.open_url(a.dataset.url); return; }
   const c = e.target.closest('[data-copy]'); if (c && await api.copy(c.dataset.copy)) toast(`Copied ${c.dataset.copy}`);
+});
+
+/* ---------------- tools: check sir's message */
+let scItems = [], scReply = '';
+const SC = { ok: ['ok', 'Correct'], fix: ['bad', 'Wrong link'], choose: ['bad', 'Wrong link'], wrong: ['bad', 'Wrong video'], look: ['warn', 'Look at this'], gone: ['bad', 'Not on Facebook'], unknown: ['warn', "Couldn't check"] };
+function renderSir() {
+  const link = (u) => `<a href="#" data-url="${esc(u)}" style="color:var(--blue);overflow-wrap:anywhere">${esc(u.replace('https://www.', '').replace('https://', ''))}</a>`;
+  $('sc-items').innerHTML = scItems.map((it, i) => `<section class="card" style="padding:16px 18px;margin-bottom:12px"><b style="overflow-wrap:anywhere">${esc(it.title)}</b>
+    ${it.posts.map((p, j) => { const s = SC[p.state]; return `<div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px;line-height:1.6">
+      <div><span class="${s[0]}" style="font-weight:600">${s[1]}</span> <span>${esc(p.say)}</span></div>
+      <div class="sub">${link(p.url)}${p.page ? ' · ' + esc(p.page) : ''}${p.product ? ' · ' + esc(p.product) : ''}</div>
+      ${p.links.length ? `<div class="sub">Caption link: ${p.links.map(link).join(', ')}</div>` : ''}
+      ${p.twice ? `<div class="warn">${esc(p.twice)}</div>` : ''}
+      ${p.options.length ? `<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">${p.options.map((o, k) => `<button class="btn${p.state === 'fix' ? ' primary' : ''}" data-sc="${i},${j},${k}">Put this link: ${esc(o.replace('https://', ''))}</button>`).join('')}</div>` : ''}</div>`; }).join('')}
+    ${it.notes.map((n) => `<div class="warn" style="margin-top:10px;overflow-wrap:anywhere">${esc(n)}</div>`).join('')}</section>`).join('')
+    + (scReply ? `<section class="card" style="padding:16px 18px;margin-bottom:12px"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px"><div><b>Details for your reply</b>${scItems.some((x) => x.posts.some((p) => p.state === 'fix' || p.state === 'choose')) ? '<div class="sub">Posts with a wrong link are left out until you fix them.</div>' : ''}</div><button class="btn" id="sc-copy">Copy</button></div><textarea class="t" id="sc-reply" aria-label="Details for your reply" style="height:180px">${esc(scReply)}</textarea></section>` : '');
+}
+function scSay(text, bad) { $('sc-status').textContent = text; $('sc-statusline').classList.toggle('err', !!bad); }
+async function scCheck(before) {
+  const b = $('sc-go'); if (b.disabled) return;
+  if (!$('sc-text').value.trim()) { scSay("Paste sir's message first.", true); return; }
+  b.disabled = true; b.textContent = 'Checking…'; scSay((before ? before + ' ' : '') + 'Reading your posts on Facebook…');
+  try {
+    const r = await api.sc_check($('sc-text').value);
+    scItems = r.items || []; scReply = r.reply || ''; renderSir();
+    const all = scItems.flatMap((x) => x.posts), n = all.filter((p) => ['fix', 'choose', 'wrong', 'gone'].includes(p.state)).length, u = all.filter((p) => p.state === 'unknown').length;
+    scSay((before ? before + ' ' : '') + (r.msg || `${all.length} post${all.length === 1 ? '' : 's'} checked. ${n ? n + ' to fix.' : 'No wrong links found.'}${u ? ` ${u} couldn't be read.` : ''}`), !r.ok);
+  } catch (e) { api.log('sir: ' + e); scSay('Something went wrong. Try again.', true); }
+  b.disabled = false; b.textContent = 'Check';
+}
+$('sc-go').onclick = () => scCheck();
+$('sc-paste').onclick = async () => { const t = (await api.read_clipboard() || '').trim(); if (t) { $('sc-text').value = t; scCheck(); } else toast('Copy his message first'); };
+$('sc-items').addEventListener('click', async (e) => {
+  const a = e.target.closest('[data-url]'); if (a) { e.preventDefault(); api.open_url(a.dataset.url); return; }
+  if (e.target.closest('#sc-copy')) { if (await api.copy($('sc-reply').value)) toast('Copied'); return; }
+  const b = e.target.closest('[data-sc]'); if (!b || $('sc-go').disabled) return;
+  const [i, j, k] = b.dataset.sc.split(',').map(Number), p = scItems[i].posts[j], to = p.options[k];
+  if (!confirm(`Change the link on this post?\n\n${p.url}\n\nFrom: ${p.links[0]}\nTo: ${to}`)) return;
+  document.querySelectorAll('[data-sc]').forEach((x) => { x.disabled = true; }); scSay('Changing the caption…');
+  const r = await api.sc_fix(p.page_id, p.post, p.video_id, p.photo, p.links[0], to);
+  if (r.ok) await scCheck(r.msg); else { renderSir(); scSay(r.msg, true); }
 });
 
 /* ---------------- tools: post IDs / reel links by date */
