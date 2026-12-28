@@ -677,6 +677,7 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
     </div>
     <label style="font-size:12px;color:#CDBFC4;display:flex;align-items:center;gap:6px">Fill
       <input class="t" id="f-n" type="number" min="0" max="60" style="width:64px;height:36px;background:#fff"></label>
+    <button class="btn" id="f-redo" style="height:38px" hidden>Redo fill</button>
     <button class="btn primary" id="f-go" style="height:38px">Fill IC</button>
   </div>
 </main>
@@ -1803,19 +1804,36 @@ async function fPoll(first) {
   $('f-title').textContent = f.fill ? `Fill ${f.fill} more to reach ${f.target} today` : `Today already reached ${f.target}`;
   if (first || !fTouched) $('f-n').value = f.fill;
   $('f-go').disabled = !!f.busy || !f.ic;
+  $('f-redo').hidden = !f.redo || !!f.busy; $('f-redo').textContent = `Redo fill (${f.redo})`; $('f-redo').dataset.n = f.redo || 0;
+  if (!f.busy && fPoll.was && f.removed && f.removed.length) fSwap(f.removed);
   if (f.busy) btnProgress($('f-go'), (f.done || 0) / Math.max(1, f.steps || 1), `Filling ${f.done || 0}/${f.steps || '…'}`);
   else if (fPoll.was) { sfx.done(); btnProgress($('f-go'), 1, (f.result || []).length ? 'Filled ✓' : 'Done'); setTimeout(() => btnProgress($('f-go'), null), 1600); }
   fPoll.was = !!f.busy;
   const prog = $('f-prog');
   prog.hidden = !f.busy;
   if (f.busy && f.steps) prog.firstElementChild.style.width = Math.round(100 * (f.done || 0) / f.steps) + '%';
-  let d = f.msg || (f.fill ? 'Your best IC Reels from the last 60 days, with their sub IDs and links. A Reel used here rests 7 days.'
+  let d = f.msg || (f.fill ? 'Your TikTok videos from last month with the best chance of views and sales. Never sir\'s videos.'
                            : 'To fill more anyway, move the slider.');
   if (!f.busy && f.errors && f.errors.length && f.result && f.result.length) d += '  ' + f.errors.join(' ');
   $('f-desc').textContent = d;
   if (f.busy && view === 'collect') fTimer = setTimeout(() => fPoll(false), 800);
   else if (!first && f.result && f.result.length) pollList(true);
 }
+// File still shows the old fill rows: take exactly those out and put the new ones in
+async function fSwap(old) {
+  const L = rowsOf($('x-links').value), S = lines($('x-subs').value); if (!S.length) return;
+  const gone = new Set(old.map((x) => x.sub_id)), even = L.length === S.length;
+  $('x-subs').value = S.filter((x) => !gone.has(x)).join('\n') + '\n';
+  if (even) $('x-links').value = L.filter((_, i) => !gone.has(S[i])).join('\n') + '\n';
+  else { const gl = new Set(old.map((x) => x.link)); $('x-links').value = L.filter((x) => !gl.has(x)).join('\n') + '\n'; }
+  if (!lines($('x-subs').value).length) { $('x-subs').value = ''; $('x-links').value = ''; }
+  await $('x-fill').onclick();
+}
+$('f-redo').onclick = async () => {
+  if (!confirm(`Swap today's ${$('f-redo').dataset.n} fill videos for your best TikTok videos from last month?\n\nThey get new sub IDs and links. The old ones move to "_old videos". If you already sent sir the Excel, send him the new one.`)) return;
+  const f = await api.f_redo(); if (f.busy) fPoll.was = true; else if (f.msg) toast(f.msg);
+  fPoll(false);
+};
 $('f-n').oninput = () => { fTouched = true; };
 $('f-go').onclick = async () => {
   const n = +$('f-n').value || 0;

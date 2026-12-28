@@ -208,15 +208,16 @@ def _key(product: str) -> str:
     return " ".join(sorted(words[:4]))
 
 
-def _robust_z(values: list[float]) -> list[float]:
+def _robust_z(values: list[float], top: float = 4.0) -> list[float]:
     if not values:
         return []
     med = median(values)
     mad = median(abs(v - med) for v in values) * 1.4826 or (max(values) - min(values)) / 4 or 1.0
-    return [max(-3.0, min(4.0, (v - med) / mad)) for v in values]
+    return [max(-3.0, min(top, (v - med) / mad)) for v in values]
 
 
-def rank(pages: list[dict], days: int, one_per_product: bool = True) -> dict:
+def rank(pages: list[dict], days: int, one_per_product: bool = True, keep=None, weights: dict | None = None) -> dict:
+    """``keep(row)``: only return the Reels it says yes to (they are still scored against all the others)."""
     log = facebook.load_log()
     cache = _load_cache()
     now = dt.datetime.now()
@@ -275,9 +276,10 @@ def rank(pages: list[dict], days: int, one_per_product: bool = True) -> dict:
             feats["action"].append(math.log(act + 1e-6))
             feats["shares"].append(math.log(shr + 1e-6))
         has_hold = any(feats["hold"])
-        z = {k: _robust_z(v) for k, v in feats.items()}
+        # Fill (own weights) wants the biggest hits first: 120,000 views must beat 30,000, so views aren't capped there
+        z = {k: _robust_z(v, 12.0 if weights and k == "breakout" else 4.0) for k, v in feats.items()}
         for i, r in enumerate(group):
-            w = dict(WEIGHTS)
+            w = dict(weights or WEIGHTS)
             if not has_hold:                      # no watch-time numbers: spread its weight
                 w["breakout"] += w.pop("hold") * .6
                 w["action"] += .08
@@ -304,6 +306,8 @@ def rank(pages: list[dict], days: int, one_per_product: bool = True) -> dict:
                 r["verdict"] = "Good"
             else:
                 r["verdict"] = "Skip"
+    if keep:
+        out = [r for r in out if keep(r)]
     out.sort(key=lambda r: -r["score"])
     if one_per_product:
         seen, kept = set(), []

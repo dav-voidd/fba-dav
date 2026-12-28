@@ -717,10 +717,20 @@ class Api:
             self._reload_fill_items()        # old-dated fill sub IDs were just moved to today's date
         c = fill.counts(s)
         c["ic"] = bool(fill.ic_page(s))
+        c["redo"] = len(fill.to_redo(s))
         st = getattr(self, "_fill", None) or {}
-        return {**c, **{k: st.get(k) for k in ("busy", "msg", "done", "result", "errors")}, "steps": st.get("total")}
+        return {**c, **{k: st.get(k) for k in ("busy", "msg", "done", "result", "errors", "removed")}, "steps": st.get("total")}
 
-    def f_run(self, n: int) -> dict:
+    def f_redo(self) -> dict:
+        """Swap today's fill videos for a new pick (the old ones go to _old videos)."""
+        from ..products import fill
+        s = self.settings = Settings.load()
+        e = self.engine
+        if self.poster.running or e.downloader.is_running or e.drive_running or e.scanner.is_running:
+            return {**self.f_info(), "msg": "Wait for the download, scan or posting to finish first."}
+        return self.f_run(len(fill.to_redo(s)), redo=True)
+
+    def f_run(self, n: int, redo: bool = False) -> dict:
         from ..products import fill
         if getattr(self, "_fill", {}).get("busy"):
             return self.f_info()
@@ -728,7 +738,7 @@ class Api:
         n = max(0, min(60, int(n or 0)))      # past 30 is fine: some days are bigger
         if not n:
             return {**self.f_info(), "msg": "Pick how many to fill first."}
-        self._fill = {"busy": True, "msg": "Ranking your IC Reels…", "done": 0, "total": n, "result": [], "errors": []}
+        self._fill = {"busy": True, "msg": "Ranking your IC Reels…", "done": 0, "total": n, "result": [], "errors": [], "removed": []}
 
         def progress(done, total, msg):
             if msg:
@@ -736,16 +746,20 @@ class Api:
 
         def work():
             try:
-                res = fill.run(s, n, progress, prefix=self.engine.date)
+                res = (fill.redo(s, progress, prefix=self.engine.date) if redo
+                       else fill.run(s, n, progress, prefix=self.engine.date))
                 ok = len(res["done"])
                 rebuilt = sum(1 for d in res["done"] if not d.get("exact"))
                 note = (f" {rebuilt} had no saved sub ID, so it was rebuilt from the product (the link is still "
                         "the original).") if rebuilt else ""
-                self._fill.update(busy=False, result=res["done"], errors=res["errors"],
+                self._fill.update(busy=False, result=res["done"], errors=res["errors"], removed=res.get("removed") or [],
                                   msg=(f"Filled {ok} video(s) into the IC folder. Sub IDs and links are ready; "
                                        "Post to Pages adds them after the boss's IC rows." + note) if ok else
                                       ("Nothing filled. " + " ".join(res["errors"])))
                 ic = fill.ic_page(Settings.load())
+                if res.get("removed"):               # the swapped-out videos leave the list too
+                    with self.engine._lock:
+                        self.engine.items = [i for i in self.engine.items if not i.saved_path or Path(i.saved_path).is_file()]
                 if ok and ic and Path(ic.get("folder") or "") == self.engine.folder:
                     self.engine._folder_first()          # show them in the Collect list
             except Exception as exc:

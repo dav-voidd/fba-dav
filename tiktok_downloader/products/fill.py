@@ -9,8 +9,10 @@ from the old post, so there's nothing to scan with Gemini and nothing to send to
 Post to Pages adds the fill rows after the boss file's IC rows by itself (in video order), so the
 videos, links and sub IDs stay in step.
 
-A Reel used for filling is skipped for 7 days (by the Reel and by its product); after that it can come back
-if it still ranks well."""
+David's rules (2026-12-28): only Reels from LAST month, never this month's; only videos he downloaded from TikTok
+himself, never the ones sir gave; best chance of views and sales first. The app can't see real sales, so "sales" is
+judged by what people did: comments, shares, reactions and watch time. A product already reposted this month waits,
+unless nobody saw that repost (a batch whose ads never started)."""
 
 from __future__ import annotations
 
@@ -26,7 +28,15 @@ from .subid import date_prefix, make_subid
 
 HISTORY = CONFIG_PATH.parent / "fill_history.json"
 TODAY = CONFIG_PATH.parent / "fill_today.json"
-REST_DAYS = 7
+REST_DAYS = 7          # also across the month change: a fill of Jan 30 doesn't come back on Feb 1
+MIN_OLD_DAYS = 28      # early in a month "last month" could mean last week: it must be about a month old too
+LOOK_BACK = 65
+SEEN = 100             # a repost with fewer views than this was never really shown to anyone
+WEIGHTS = {"breakout": .40, "action": .30, "shares": .15, "hold": .15}     # views + signs of buying interest
+# sir doesn't run ads on these (health claims, graphic skin videos), so they come last
+NO_ADS = re.compile(r"acne|blackhead|pimple|wart|pain|joint|syrup|slimming|weight loss|fungus|turmeric|lice", re.I)
+SEASONS = ((re.compile(r"christmas|xmas|santa|parol", re.I), (9, 1), (12, 20)),
+           (re.compile(r"halloween", re.I), (10, 1), (10, 31)), (re.compile(r"valentine", re.I), (1, 20), (2, 14)))
 DAILY_TARGET = 30      # the usual day; not a cap: you can fill or post past it
 
 
@@ -83,11 +93,11 @@ class _Scans:
         same_day = [e for e in cands if any(e["sub_id"].upper().startswith(p) for p in days)]
         if not same_day:
             return None
-        for e in same_day:
+        for e in same_day:                       # must be the product in the caption: 08.mp4 is a new video every day
             slug = slug_from_subid(e["sub_id"])
-            if slug and (name_fits(slug, product) or name_fits(slug, e.get("name", ""))):
+            if slug and name_fits(slug, product):
                 return e
-        return same_day[0] if len(same_day) == 1 else None
+        return None
 
 
 class _LinkBook:
@@ -245,38 +255,109 @@ def release_deleted(s: Settings) -> int:
     return len(gone)
 
 
-def pick(s: Settings, n: int, days: int = 60, on_progress=lambda d, t, m: None) -> tuple[list[dict], list[str]]:
+def cutoff(today: dt.date | None = None) -> dt.datetime:
+    """Fills come from Reels posted before this: before this month began, and about a month ago."""
+    today = today or dt.date.today()
+    return dt.datetime.combine(min(today.replace(day=1), today - dt.timedelta(days=MIN_OLD_DAYS)), dt.time.min)
+
+
+def used_this_month(today: dt.date | None = None) -> set[str]:
+    """Products reposted by Fill this month that people actually saw (no numbers yet counts as seen)."""
+    month = (today or dt.date.today()).strftime("%Y-%m")
+    cache = best._load_cache()
+    out = set()
+    for path, e in facebook.all_posts():
+        if "_fill_" not in path.lower() or not str(e.get("posted_at", "")).startswith(month):
+            continue
+        c = cache.get(e.get("video_id")) or {}
+        if "plays" in c and c["plays"] < SEEN:
+            continue
+        out.add(best._key(best._product(c.get("description", ""))))
+        out.add(best._key(re.split(r"_fill_", path.lower())[-1].rsplit(".", 1)[0].replace("-", " ")))
+    return out - {""}
+
+
+def in_season(product: str, today: dt.date) -> bool:
+    return all(first <= (today.month, today.day) <= last for words, first, last in SEASONS if words.search(product))
+
+
+def pick(s: Settings, n: int, on_progress=lambda d, t, m: None, replacing: list[dict] | None = None) -> tuple[list[dict], list[str]]:
+    """``replacing``: today's fill rows that are about to be swapped out, so they don't count as used."""
     page = ic_page(s)
     if not page or not page.get("token"):
         return [], ["Connect the IC Page first (Settings)."]
     release_deleted(s)
-    got = best.refresh([page], days, on_progress)
-    ranked = best.rank([page], days, one_per_product=True)["rows"]
+    got = best.refresh([page], LOOK_BACK, on_progress)
+    from . import weekly
+    today, until, record = dt.date.today(), cutoff(), weekly._record()
+
+    def mine(r: dict) -> bool:                       # last month's, and his own TikTok download (not a repost of one)
+        return (r["posted"] < until and "_fill_" not in r["file"].lower() and in_season(r["product"], today)
+                and weekly.is_tiktok(r["file"], r["posted"].strftime("%Y-%m-%d %H:%M"), record))
+    ranked = best.rank([page], LOOK_BACK, one_per_product=True, keep=mine, weights=WEIGHTS)["rows"]
     history = _read(HISTORY, {})
-    today = dt.date.today()
+    replacing = replacing or []
+    free = {k for r in replacing for k in ("v:" + r.get("from", ""), "p:" + best._key(r.get("product", "")))}
 
     def resting(key: str) -> bool:
-        when = history.get(key)
         try:
-            return bool(when) and (today - dt.date.fromisoformat(when)).days < REST_DAYS
+            when = dt.date.fromisoformat(history.get(key) or "")
         except ValueError:
             return False
+        if when == today and key in free:
+            return False
+        return (today - when).days < REST_DAYS
 
     # products the boss already gave today (scanned names in the folders) aren't filled again
-    today_keys = set()
+    today_keys, swapped = set(), {r["file"].lower() for r in replacing}
     for p in s.fb_pages:
         if p.get("folder") and Path(p["folder"]).is_dir():
-            for cols in scan_memory._read_note(Path(p["folder"])).values():
-                today_keys.add(best._key(cols[1]))
-    usable = [r for r in ranked if r["link"] and not resting("v:" + r["video_id"])
-              and not resting("p:" + best._key(r["product"])) and best._key(r["product"]) not in today_keys]
-    strong = [r for r in usable if r["verdict"] != "Skip"]
-    chosen = (strong + [r for r in usable if r["verdict"] == "Skip"])[:n]
+            for name, cols in scan_memory._read_note(Path(p["folder"])).items():
+                if name.lower() not in swapped:
+                    today_keys.add(best._key(cols[1]))
+    skip = today_keys | used_this_month(today)
+    usable = [r for r in ranked if r["link"] and r["product"] and not resting("v:" + r["video_id"])
+              and not resting("p:" + best._key(r["product"])) and best._key(r["product"]) not in skip]
+    chosen = sorted(usable, key=lambda r: (bool(NO_ADS.search(r["product"])), -r["score"]))[:n]
     errors = list(got["errors"])
     if len(chosen) < n:
-        errors.append(f"Only {len(chosen)} Reels can be used right now (others were reposted in the last "
-                      f"{REST_DAYS} days, have no link, or are today's products).")
+        errors.append(f"Only {len(chosen)} of your TikTok Reels from last month can be used (the others were already reposted "
+                      "this month, have no link, or are today's products).")
     return chosen, errors
+
+
+def to_redo(s: Settings) -> list[dict]:
+    """Today's fill rows that can still be swapped: [] when there are none or one of them was already posted."""
+    state, page = _read(TODAY, {}), ic_page(s)
+    if state.get("date") != dt.date.today().isoformat() or not page or not page.get("folder"):
+        return []
+    folder, log = Path(page["folder"]), facebook.load_log()
+    rows = [r for r in state.get("rows", []) if (folder / r["file"]).is_file()]
+    return [] if any(facebook.posted_entry(log, folder / r["file"]) for r in rows) else rows
+
+
+def redo(s: Settings, on_progress=lambda d, t, m: None, prefix: str | None = None) -> dict:
+    """Swap today's fill videos for a new pick. The new ones are chosen first; only then do the old ones move to
+    _old videos (kept 6 days), so a lost connection never leaves the folder empty."""
+    import shutil
+    from .old_videos import OLD
+    old, page = to_redo(s), ic_page(s)
+    if not old:
+        return {"done": [], "errors": ["No fill videos to redo: there are none today, or some were already posted."], "removed": []}
+    chosen, errors = pick(s, len(old), on_progress, replacing=old)
+    if not chosen:
+        return {"done": [], "errors": errors, "removed": []}
+    folder = Path(page["folder"])
+    target = folder / OLD / dt.date.today().isoformat()
+    target.mkdir(parents=True, exist_ok=True)
+    for r in old:
+        src, dest, k = folder / r["file"], target / r["file"], 2
+        while dest.exists():
+            dest, k = target / f"{src.stem} ({k}){src.suffix}", k + 1
+        shutil.move(str(src), str(dest))
+    release_deleted(s)
+    out = run(s, len(chosen), on_progress, prefix, chosen=chosen)
+    return {"done": out["done"], "errors": errors + out["errors"], "removed": [{"link": r["link"], "sub_id": r["sub_id"]} for r in old]}
 
 
 def _next_name(folder: Path, slug: str) -> Path:
@@ -287,7 +368,8 @@ def _next_name(folder: Path, slug: str) -> Path:
     return folder / f"{top + 1:0{width}d}_fill_{slug}.mp4"
 
 
-def run(s: Settings, n: int, on_progress=lambda d, t, m: None, prefix: str | None = None) -> dict:
+def run(s: Settings, n: int, on_progress=lambda d, t, m: None, prefix: str | None = None,
+        chosen: list[dict] | None = None) -> dict:
     """Download ``n`` fill Reels into the IC folder. Returns {"done": [...], "errors": [...]}."""
     page = ic_page(s)
     if not page:
@@ -296,8 +378,9 @@ def run(s: Settings, n: int, on_progress=lambda d, t, m: None, prefix: str | Non
     if not page.get("folder") or not folder.is_dir():
         return {"done": [], "errors": ["Set the IC Page's videos folder in Settings first."]}
     keep_last(s)
-    chosen, errors = pick(s, n, on_progress=on_progress)
-    log = facebook.load_log()
+    errors: list[str] = []
+    if chosen is None:
+        chosen, errors = pick(s, n, on_progress=on_progress)
     by_vid = {e.get("video_id"): (path, e) for path, e in facebook.all_posts()}
     scans = _Scans()
     book = _LinkBook(s)
@@ -335,9 +418,9 @@ def run(s: Settings, n: int, on_progress=lambda d, t, m: None, prefix: str | Non
         history["p:" + best._key(r["product"])] = today
         state["rows"].append({"file": saved.name, "link": r["link"], "sub_id": sub_id, "old_sub_id": old_sub,
                               "short": short, "product": r["product"],
-                              "from": r["video_id"], "exact_sub_id": bool(exact)})
+                              "from": r["video_id"], "posted": r["posted"], "exact_sub_id": bool(exact)})
         done.append({"file": saved.name, "product": r["product"], "sub_id": sub_id, "verdict": r["verdict"],
-                     "x_normal": r["x_normal"], "exact": bool(exact)})
+                     "x_normal": r["x_normal"], "exact": bool(exact), "posted": r["posted"]})
         _write(HISTORY, history)
         _write(TODAY, state)
     on_progress(len(chosen), len(chosen), "")
