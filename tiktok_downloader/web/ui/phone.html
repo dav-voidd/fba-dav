@@ -76,9 +76,9 @@ const raw=(s)=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.re
 const pushOn=(on)=>{$('pushon').disabled=on;$('pushon').textContent=on?'Notifications are on':'Turn on notifications'};
 if('serviceWorker'in navigator&&'PushManager'in window)navigator.serviceWorker.register('/sw.js').then(()=>navigator.serviceWorker.ready).then((r)=>r.pushManager.getSubscription()).then((s)=>pushOn(!!s&&Notification.permission==='granted')).catch(()=>{});
 else{$('pushon').disabled=true;$('pushtext').textContent='Open this in Chrome to get notifications.'}
-$('pushon').onclick=async()=>{try{if(await Notification.requestPermission()!=='granted'){say('Notifications are blocked. Allow them in Chrome for this site.');return}
+$('pushon').onclick=async()=>{if($('pushon').disabled)return;$('pushon').disabled=true;try{if(await Notification.requestPermission()!=='granted'){say('Notifications are blocked. Allow them in Chrome for this site.');return}
  const {key}=await post('/api/pushkey',''),r=await navigator.serviceWorker.ready,old=await r.pushManager.getSubscription();if(old)await old.unsubscribe();
- const s=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:raw(key)});await post('/api/push',JSON.stringify({endpoint:s.endpoint}));pushOn(true);say('On. A test is on its way.')}catch(x){say(x.message)}};
+ const s=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:raw(key)});await post('/api/push',JSON.stringify({endpoint:s.endpoint,old:old?old.endpoint:''}));pushOn(true);say('On. A test is on its way.')}catch(x){say(x.message)}finally{if($('pushon').textContent!=='Notifications are on')$('pushon').disabled=false}};
 let inst=null;addEventListener('beforeinstallprompt',(e)=>{e.preventDefault();inst=e;$('install').hidden=false});$('install').onclick=async()=>{if(inst){inst.prompt();await inst.userChoice;inst=null;$('install').hidden=true}};
 $('logout').onclick=async()=>{try{const r=await navigator.serviceWorker?.getRegistration();const s=await r?.pushManager.getSubscription();await s?.unsubscribe();await post('/logout','')}catch(x){}location.replace('/')};
 document.addEventListener('visibilitychange',async()=>{if(!document.hidden)try{draw(await call('/api/state'))}catch(e){}});poll();

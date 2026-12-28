@@ -55,6 +55,18 @@ class Api:
         self.engine = Engine()
         self.poster = Poster(self.engine)
         self._cover = {"busy": False, "msg": "", "cls": "wait", "done": []}
+        self._open_logs()
+
+    def _open_logs(self) -> None:
+        """Logs for the profile in use. The engine and poster tell it what finished (also when the phone started it)."""
+        from .history import History
+        self.history = h = History(self)
+        self.engine.log = lambda title, detail="", copy=None: h.add(title, detail, copy)
+        self.poster.log = lambda title, detail="", copy=None: h.add(title, detail, copy)
+        self.poster.log_run = h.posted_run
+        self.poster.log_load = lambda sheet, n: h.add(f"Loaded {Path(sheet).name}", f"{n} rows to post",
+                                                      again={"screen": "post", "sheet": sheet, "folder": self.poster.folder})
+        threading.Thread(target=h.catch_up, daemon=True).start()
 
     def attach(self, window) -> None:
         self._window = window
@@ -85,15 +97,24 @@ class Api:
     def ph_test(self) -> int:
         return self._phone.notify("fba-dav", "Notifications work.")
 
+    def _add_links(self, text: str, source: str = "") -> int:
+        had = {id(i) for i in self.engine.items}
+        r = self.engine.add(text)
+        new = [i.url for i in self.engine.items if id(i) not in had]
+        if new:
+            self.history.add(f"Added {len(new)} TikTok link{'s' if len(new) > 1 else ''}", source and f"From {source}",
+                             [["Links", "\n".join(new)]], {"type": "links", "added": True, "urls": new})
+        if r.get("drive"):
+            self.history.add(f"Added {r['drive']} Drive folder{'s' if r['drive'] > 1 else ''}", "", [["What you pasted", text]])
+        return len(new)
+
     def _favs(self, links: list[str]) -> dict:
         one: dict = {}                               # one row per video ID, also when TikTok gives two links for it
         for link in links:
             found = re.search(r"/(?:video|photo)/(\d+)", link)
             one.setdefault(found.group(1) if found else link, link)
         links = list(one.values())
-        before = len(self.engine.items)
-        self.engine.add("\n".join(links))
-        added = len(self.engine.items) - before
+        added = self._add_links("\n".join(links), "TikTok Favorites")
         return {"added": added, "skipped": len(links) - added}
 
     # ---------------------------------------------------------------- profiles
@@ -115,6 +136,7 @@ class Api:
         self.settings = Settings.load()
         self.engine = Engine()
         self.poster = Poster(self.engine)
+        self._open_logs()
         return {"ok": True, "profile": profile, "info": self.info()}
 
     # ------------------------------------------------------------ old videos
@@ -343,8 +365,34 @@ class Api:
     def c_state(self) -> dict:
         return self.engine.state()
 
+    # ------------------------------------------------------------------ logs
+
+    def l_view(self) -> dict:
+        return self.history.view()
+
+    def l_flip(self, entry_id: str) -> dict:
+        r = self.history.flip(str(entry_id))
+        return {**r, "view": self.history.view()}
+
+    def l_copy(self, entry_id: str, which: int) -> bool:
+        e = next((x for x in self.history.entries if x["id"] == entry_id), None)
+        return bool(e and 0 <= int(which) < len(e["copy"]) and self._clip(e["copy"][int(which)][1]))
+
+    def l_again(self, entry_id: str) -> dict:
+        """Load a logged links file into Post again, or give the File screen its text back."""
+        e = next((x for x in self.history.entries if x["id"] == entry_id), None)
+        a = (e or {}).get("again") or {}
+        if a.get("screen") == "file":
+            return {"ok": True, "screen": "file", "links": a["links"], "subs": a["subs"]}
+        if a.get("screen") != "post" or not Path(a["sheet"]).is_file():
+            return {"ok": False, "msg": "That file isn't on this PC any more."}
+        if self.poster.running:
+            return {"ok": False, "msg": "Posting is running. Wait until it's done."}
+        self.poster.load(a["folder"], a["sheet"], self.poster.template)
+        return {"ok": True, "screen": "post"}
+
     def c_add(self, text: str) -> dict:
-        self.engine.add(text)
+        self._add_links(text)
         return self.engine.state()
 
     def c_start(self) -> dict:
@@ -358,7 +406,13 @@ class Api:
         return self.engine.retry_failed()
 
     def c_clear(self) -> dict:
+        waiting = [i.url for i in self.engine.items if not i.saved_path]
+        had = len(self.engine.items)
         self.engine.clear()
+        if had and not self.engine.items:
+            self.history.add(f"Cleared the list ({had})", "Videos on your PC were kept",
+                             [["Links not downloaded", "\n".join(waiting)]],
+                             {"type": "links", "added": False, "urls": waiting} if waiting else None)
         return self.engine.state()
 
     def c_scan(self) -> dict:
@@ -378,28 +432,44 @@ class Api:
         return self.engine.open_video(index)
 
     def s_date(self, text: str = "", days_ahead=None) -> dict:
-        return self.engine.set_date(text, None if days_ahead is None else int(days_ahead))
+        before = self.engine.date
+        r = self.engine.set_date(text, None if days_ahead is None else int(days_ahead))
+        if self.engine.date != before:
+            self.history.add(f"Changed the sub ID date to {self.engine.date}", f"It was {before}", None,
+                             {"type": "date", "before": before, "after": self.engine.date})
+        return r
 
     def s_code(self, code: str) -> dict:
         return self.engine.set_code(code)
 
     def s_shop(self, indexes: list, shop: str) -> dict:
-        return self.engine.set_shop(indexes, shop)
+        self.history.subid_step(lambda: self.engine.set_shop(indexes, shop), f"Set the shop on {len(indexes)} sub IDs")
+        return self.engine.state()
 
     def s_shops_list(self, text: str, start_index=None) -> dict:
-        return self.engine.shops_from_list(text, start_index)
+        self.history.subid_step(lambda: self.engine.shops_from_list(text, start_index), "Added shops from your list")
+        return self.engine.state()
 
     def s_split_plan(self) -> dict:
         return self.engine.split_plan()
 
     def s_split_apply(self, plan: list) -> dict:
-        return self.engine.split_apply(plan)
+        def title(moves: list) -> str:
+            n = sum(1 for _c, a, b in moves if a and b and Path(a).parent != Path(b).parent)
+            return f"Split: moved {n} video{'' if n == 1 else 's'} to the other Page"
+        return self.history.files_step(title, lambda: self.engine.split_apply(plan))
 
     def s_delete(self, indexes: list) -> dict:
-        return self.engine.delete_videos(indexes)
+        from ..products.old_videos import OLD
+
+        def title(moves: list) -> str:
+            n = sum(1 for _c, a, b in moves if b and OLD in Path(b).parts and OLD not in Path(a).parts)
+            return f"Deleted {n} video{'' if n == 1 else 's'} from Batch"
+        return self.history.files_step(title, lambda: self.engine.delete_videos(indexes))
 
     def s_edit(self, index: int, text: str) -> dict:
-        return self.engine.edit_subid(index, text)
+        self.history.subid_step(lambda: self.engine.edit_subid(index, text), "Changed sub IDs")
+        return self.engine.state()
 
     def s_copy_all(self) -> int:
         text = self.engine.all_subids()
@@ -586,7 +656,11 @@ class Api:
             p = {}
         if not full or p.get("full") != full:
             return {"ok": False, "msg": "The list changed. Check again."}
-        return sir_check.delete(Settings.load().fb_pages, p)
+        r = sir_check.delete(Settings.load().fb_pages, p)
+        if r["ok"]:
+            self.history.add("Deleted a post from Facebook", f"{p.get('file') or p['full']}. This can't be undone",
+                             [["Its caption", p.get("message", "")], ["Its sub ID", p.get("sub_id", "")]])
+        return r
 
     def sc_ai(self) -> dict:
         """Let Gemini watch the videos and read the message that was just checked. Changes nothing on Facebook."""
@@ -616,7 +690,13 @@ class Api:
         if self.poster.running:
             return {"ok": False, "msg": "Posting is running. Wait until it's done."}
         s = self.settings = Settings.load()
-        return sir_check.put_link(s.fb_pages, page_id, post, video_id, bool(photo), old, new)
+        r = sir_check.put_link(s.fb_pages, page_id, post, video_id, bool(photo), old, new)
+        if r["ok"]:
+            url = f"https://www.facebook.com/reel/{video_id}" if video_id and not photo else facebook.post_url(page_id, post)
+            self.history.add("Changed the link on a post", f"{old} → {new}", [["Post link", url]],
+                             {"type": "caption", "page_id": page_id, "post": post, "video_id": video_id, "photo": bool(photo),
+                              "old": old, "new": new})
+        return r
 
     def _excel_warnings(self, subs: list[str]) -> list[str]:
         from ..errors import log_line
@@ -745,11 +825,18 @@ class Api:
                 self._fill.update(done=done, total=total, msg=msg)
 
         def work():
+            from . import history as hist
+            folders = self.history.folders()
+            before, fills = hist.snapshot(folders), hist._fill_files()
             try:
                 res = (fill.redo(s, progress, prefix=self.engine.date) if redo
                        else fill.run(s, n, progress, prefix=self.engine.date))
                 ok = len(res["done"])
                 rebuilt = sum(1 for d in res["done"] if not d.get("exact"))
+                self.history.log_files(lambda m: (f"Swapped today's fills for {ok} new ones" if redo else f"Filled {ok} videos"),
+                                       before, hist.snapshot(folders), fills, hist._fill_files(),
+                                       only=lambda p: "_fill_" in p.lower(), detail="IC",
+                                       copy=[["Sub IDs", "\n".join(d["sub_id"] for d in res["done"])]])
                 note = (f" {rebuilt} had no saved sub ID, so it was rebuilt from the product (the link is still "
                         "the original).") if rebuilt else ""
                 self._fill.update(busy=False, result=res["done"], errors=res["errors"], removed=res.get("removed") or [],
@@ -964,6 +1051,10 @@ class Api:
             return {"ok": False, "msg": "Can't save: that file is open in Excel. Close it and try again."}
         except Exception as exc:
             return {"ok": False, "msg": f"Couldn't save: {exc}"}
+        self.history.add(f"Saved {Path(path).name}", f"{rows} rows",
+                         [["Sub IDs", "\n".join(subs)], ["Links", "\n".join(links)],
+                          ["Links + sub IDs", "\n".join("\t".join(x) for x in zip(links, subs)) if len(links) == len(subs) else ""]],
+                         again={"screen": "file", "links": "\n".join(links), "subs": "\n".join(subs)})
         return {"ok": True, "msg": f"Saved {rows} rows to {Path(path).name} ✓", "path": path}
 
     def _pick_xlsx(self, multiple: bool) -> list[str]:
@@ -1106,7 +1197,14 @@ class Api:
     # ------------------------------------------------------------------- misc
 
     def copy(self, text: str) -> bool:
-        """Put text on the Windows clipboard."""
+        """Put text on the Windows clipboard and keep it in Logs."""
+        ok = self._clip(text)
+        if ok and str(text).strip() and ".ts.net" not in str(text):
+            from .history import label_for
+            self.history.add(f"Copied: {label_for(str(text))}", "", [["Copy again", str(text)]])
+        return ok
+
+    def _clip(self, text: str) -> bool:
         try:
             if sys.platform == "win32":
                 subprocess.run(["clip"], input=str(text).encode("utf-16"), check=True, creationflags=NO_WINDOW)

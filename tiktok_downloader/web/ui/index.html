@@ -534,6 +534,9 @@ nav.side .profbtn .mini-av{width:40px!important;height:40px!important;margin:0!i
 nav.side .brand{flex-direction:column;gap:4px!important}
 nav.side .brand>div{display:block!important;text-align:center}nav.side .brand .n{display:none}
 nav.side .brand .v{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
+nav.side .profbtn,nav.side .pagebox{flex:none}
+@media(max-height:800px){nav.side .seg button{height:26px}nav.side{gap:6px!important}nav.side .menu{gap:2px}nav.side .menu button,nav.side .setbtn{height:48px}}
+@media(max-height:660px){nav.side .menu button,nav.side .setbtn{height:40px;gap:2px}nav.side .menu button svg,nav.side .setbtn svg{width:16px;height:16px}nav.side .profbtn{width:34px;height:34px}nav.side .profbtn .mini-av{width:32px!important;height:32px!important}}
 .wdots{display:flex;gap:6px}.wdots i{height:5px;flex:1;border-radius:3px;background:var(--line)}.wdots i.on{background:var(--red)}.wdots i.done{background:color-mix(in srgb,var(--red) 45%,var(--line))}
 .wt{font-size:20px;margin:0 0 4px;letter-spacing:-.01em}.wlist{display:flex;flex-direction:column;gap:8px;margin-top:12px;font-size:14px}
 .wrow{display:grid;grid-template-columns:1fr 70px 1.4fr auto;gap:8px;align-items:center}.wrow .p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -557,6 +560,7 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
     <button data-go="post"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span>Post</span></button>
     <button data-go="report"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg><span>Pay</span></button>
     <button data-go="tools"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span>Tools</span></button>
+    <button data-go="logs"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg><span>Logs</span></button>
   </div>
   <div class="rspace"></div>
   <button class="profbtn" id="whochip" title="Switch profile"><span class="mini-av" id="whoav"></span><span style="flex:1;min-width:0"><b id="whoname">…</b><br><span class="sub" style="font-size:11px">Switch profile</span></span></button>
@@ -834,6 +838,14 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
   </footer>
 </main>
 
+<main id="view-logs" hidden>
+  <header class="top"><div><div class="sub">What you did, newest first</div><h1>Logs</h1></div>
+    <div class="row" style="gap:8px"><button class="btn" id="l-undo" disabled>Undo</button><button class="btn" id="l-redo" disabled>Redo</button></div></header>
+  <div class="row" style="gap:12px;align-items:center;margin-bottom:12px"><div class="seg2" id="l-tabs"><button data-l="now" class="on">Since you opened the app</button><button data-l="old">Earlier</button></div></div>
+  <div class="statusline" id="l-statusline" role="status" hidden><span id="l-status"></span></div>
+  <div id="l-list"></div>
+</main>
+
 <main id="view-sir" hidden>
   <header class="top"><div><div class="sub">Tools</div><h1>Check sir's message</h1></div>
     <div class="row" style="gap:8px"><button class="btn" id="sc-paste">Paste</button><button class="btn primary" id="sc-go">Check</button></div></header>
@@ -1044,7 +1056,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let api = null, info = null, week = null, weekOffset = 0, view = 'collect';
 let both = false;
-const VIEWS = ['collect', 'subids', 'excel', 'post', 'report', 'settings', 'sir', 'check', 'postids', 'cover', 'best', 'tools'];
+const VIEWS = ['collect', 'subids', 'excel', 'post', 'report', 'settings', 'sir', 'check', 'postids', 'cover', 'best', 'tools', 'logs'];
 let dMode = 'postids';
 try { both = localStorage.getItem('fba-both') === '1'; } catch (e) { /* storage off: start on one Page */ }
 
@@ -1071,6 +1083,7 @@ function go(where) {
     if (where === 'check') loadCheck();
     if (where === 'cover') loadCover();
     if (where === 'best') bSetup();
+    if (where === 'logs') loadLogs();
     if (where === 'settings') { loadSettings(); phPoll(); }
     const railOf = { subids: 'collect', best: 'tools', check: 'tools', postids: 'tools', cover: 'tools' };
     document.querySelectorAll('.menu button').forEach((b) => b.classList.toggle('on', b.dataset.go === (railOf[where] || where)));
@@ -1719,6 +1732,56 @@ $('k-copy').onclick = async () => { if (kRows.length && await api.copy(kRows.map
 $('k-rows').addEventListener('click', async (e) => {
   const a = e.target.closest('[data-url]'); if (a) { e.preventDefault(); api.open_url(a.dataset.url); return; }
   const c = e.target.closest('[data-copy]'); if (c && await api.copy(c.dataset.copy)) toast(`Copied ${c.dataset.copy}`);
+});
+
+/* ---------------- logs */
+let lv = null, lTab = 'now';
+const lTime = (at) => { const d = new Date(at); return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
+const lDay = (at) => new Date(at).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+let lTimer = null, lSeen = '';
+async function loadLogs() {                 // stays current while open (posting from the phone shows up too)
+  clearTimeout(lTimer); if (view !== 'logs') return;
+  try { lv = await api.l_view(); const k = JSON.stringify(lv); if (k !== lSeen) { lSeen = k; renderLogs(); } } catch (e) { api.log('logs: ' + e); }
+  lTimer = setTimeout(loadLogs, 4000);
+}
+function lSay(text, bad) { $('l-status').textContent = text; $('l-statusline').hidden = !text; $('l-statusline').classList.toggle('err', !!bad); }
+function renderLogs() {
+  if (!lv) return;
+  const name = (id) => (lv.rows.find((r) => r.id === id) || {}).title || '';
+  $('l-undo').disabled = !lv.undo; $('l-undo').title = lv.undo ? 'Undo: ' + name(lv.undo) : 'Nothing to undo';
+  $('l-redo').disabled = !lv.redo; $('l-redo').title = lv.redo ? 'Redo: ' + name(lv.redo) : 'Nothing to redo';
+  document.querySelectorAll('#l-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.l === lTab));
+  const rows = lv.rows.filter((r) => (r.session === lv.session) === (lTab === 'now'));
+  let day = '';
+  $('l-list').innerHTML = rows.length ? rows.map((r) => {
+    const d = lDay(r.at), head = lTab === 'old' && d !== day ? `<div class="sub" style="margin:14px 2px 6px;font-weight:600">${esc(d)}</div>` : ''; day = d;
+    return `${head}<section class="card" style="padding:12px 16px;margin-bottom:8px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+      <span class="sub" style="width:66px;flex:none">${esc(lTime(r.at))}</span>
+      <div style="flex:1;min-width:200px${r.undone ? ';opacity:.55' : ''}"><b style="overflow-wrap:anywhere">${esc(r.title)}</b>${r.undone ? ' <span class="warn">Undone</span>' : ''}${r.detail ? `<div class="sub" style="overflow-wrap:anywhere">${esc(r.detail)}</div>` : ''}</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">${(r.copy || []).map((c, i) => `<button class="btn" data-lcopy="${r.id}" data-i="${i}">${c[0] === 'Copy again' ? 'Copy again' : 'Copy ' + esc(c[0][0].toLowerCase() + c[0].slice(1))}</button>`).join('')}
+      ${r.again ? `<button class="btn" data-lagain="${r.id}">${r.again.screen === 'file' ? 'Open in File' : 'Load in Post'}</button>` : ''}
+      ${r.can ? `<button class="btn" data-lflip="${r.id}">${r.undone ? 'Redo' : 'Undo'}</button>` : ''}</div></section>`; }).join('')
+    : `<section class="card" style="padding:22px 18px"><b>${lTab === 'now' ? 'Nothing yet' : 'No earlier logs'}</b><div class="sub" style="margin-top:4px">${lTab === 'now' ? 'What you add, scan, copy, save and post will show up here.' : 'Logs are kept for 30 days.'}</div></section>`;
+}
+async function lFlip(id) {
+  const r = lv && lv.rows.find((x) => x.id === id); if (!r) return;
+  if (r.live && !confirm(`This changes a live post on Facebook.\n\n${r.detail}\n\n${r.undone ? 'Redo' : 'Undo'} it?`)) return;
+  document.querySelectorAll('#view-logs button').forEach((b) => { b.disabled = true; }); lSay('Working…');
+  let x; try { x = await api.l_flip(id); } catch (e) { api.log('logs flip: ' + e); x = { ok: false, msg: 'Something went wrong. Try again.' }; }
+  document.querySelectorAll('#l-tabs button').forEach((b) => { b.disabled = false; });
+  if (x.view) lv = x.view; lSeen = JSON.stringify(lv); renderLogs(); lSay(x.msg, !x.ok);
+  if (x.ok) { cs = null; lastRows = ''; pLastKey = ''; }
+}
+$('l-undo').onclick = () => lFlip(lv.undo); $('l-redo').onclick = () => lFlip(lv.redo);
+$('l-tabs').onclick = (e) => { const b = e.target.closest('[data-l]'); if (b) { lTab = b.dataset.l; lSay(''); renderLogs(); } };
+$('l-list').addEventListener('click', async (e) => {
+  const c = e.target.closest('[data-lcopy]'); if (c) { toast(await api.l_copy(c.dataset.lcopy, +c.dataset.i) ? 'Copied' : "Couldn't copy. Try again."); return; }
+  const f = e.target.closest('[data-lflip]'); if (f) { lFlip(f.dataset.lflip); return; }
+  const a = e.target.closest('[data-lagain]'); if (!a) return;
+  const r = await api.l_again(a.dataset.lagain); if (!r.ok) { lSay(r.msg, true); return; }
+  if (r.screen === 'post') { pTab = 'all'; pLastKey = ''; go('post'); return; }
+  if (lines($('x-subs').value).length && !confirm("Replace what's in File with this one?")) return;
+  $('x-links').value = r.links + '\n'; $('x-subs').value = r.subs + '\n'; go('excel'); xRefresh();
 });
 
 /* ---------------- tools: check sir's message */

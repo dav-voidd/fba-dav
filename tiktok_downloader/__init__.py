@@ -1,4 +1,4 @@
 """TikTok Downloader — bulk, in-order, watermark-free TikTok video downloader."""
 
 __app_name__ = "fba-dav"
-__version__ = "7.10.3"
+__version__ = "7.11.0"

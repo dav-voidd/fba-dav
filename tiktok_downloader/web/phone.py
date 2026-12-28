@@ -213,6 +213,7 @@ class Phone:
         self.seen = 0.0                               # when the phone last asked for something
         self.last_note = {"title": "fba-dav", "message": "Open fba-dav to see your posts."}
         self._start_lock, self._sync_lock, self._save_lock = threading.Lock(), threading.Lock(), threading.Lock()
+        self._sync_key = threading.Lock()
         data = self._read()
         self.on = bool(data.get("on"))
         self.password = data.get("password") or {}    # {"salt", "hash"}
@@ -356,6 +357,10 @@ class Phone:
     def _key(self):
         from cryptography.hazmat.primitives import serialization
         from cryptography.hazmat.primitives.asymmetric import ec
+        with self._sync_key:                          # two taps at once must not make two keys
+            return self._make_key(ec, serialization)
+
+    def _make_key(self, ec, serialization):
         if not self.vapid:
             key = ec.generate_private_key(ec.SECP256R1())
             self.vapid = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
@@ -381,11 +386,11 @@ class Phone:
         return {"Authorization": f"vapid t={body}.{sig}, k={self.push_key()}", "TTL": "3600", "Urgency": "high",
                 "Content-Length": "0"}
 
-    def add_push(self, endpoint: str) -> bool:
+    def add_push(self, endpoint: str, old: str = "") -> bool:
         u = urlparse(str(endpoint))
         if u.scheme != "https" or u.port or not PUSH_HOSTS.match(u.hostname or "") or len(endpoint) > 1000:
             return False
-        self.push = [e for e in self.push if e != endpoint][-4:] + [endpoint]
+        self.push = [e for e in self.push if e not in (endpoint, old)][-4:] + [endpoint]
         self._save()
         return True
 
@@ -402,7 +407,8 @@ class Phone:
                         sent += 1
                     break
                 except HTTPError as exc:
-                    if exc.code in (404, 410):        # the phone turned notifications off
+                    if exc.code in (403, 404, 410):   # turned off, or an older sign-up of a phone that signed up again
+                        log_line("push", f"HTTP {exc.code}, removed: {exc.read()[:200]!r}")
                         self.push = [e for e in self.push if e != endpoint]
                         self._save()
                         break
@@ -589,7 +595,7 @@ def _handler(phone: Phone):
                 if self.path == "/api/pushkey":
                     return self._json({"key": phone.push_key()})
                 if self.path == "/api/push":
-                    if not phone.add_push(str(json.loads(body).get("endpoint") or "")):
+                    if not phone.add_push(str(json.loads(body).get("endpoint") or ""), str(json.loads(body).get("old") or "")):
                         return self._json({"error": "This browser's notifications aren't supported. Use Chrome."}, 400)
                     threading.Thread(target=phone.notify, args=("Notifications are on", "You'll hear when posting is done."),
                                      daemon=True).start()

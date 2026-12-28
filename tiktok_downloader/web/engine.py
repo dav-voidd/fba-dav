@@ -79,6 +79,8 @@ class Engine:
         self._go = False                  # Download pressed and not finished: Drive folders read later start too
         self._drive_stop = threading.Event()
         self._still_cache: dict[str, str] = {}
+        self.log = lambda *a, **k: None       # set by the app: writes to Logs
+        self._logged_subs = ""
 
     # ------------------------------------------------------------------ helpers
 
@@ -318,6 +320,7 @@ class Engine:
         if self._drive_stop.is_set():
             self._say("Drive download stopped.")
             return
+        self.log(f"Downloaded {len(jobs) - failed} Drive files", folder.name + (f", {failed} failed" if failed else ""))
         self._say("Drive files saved." + (f" {failed} failed: press Download again to retry." if failed else ""),
                   bool(failed))
         if folder == self.folder:
@@ -373,6 +376,10 @@ class Engine:
             self._folder_first()          # videos that finished late go back to their number's place
         self._say(f"Done. {succeeded} saved" + (f", {failed} failed. Press Retry failed." if failed else "."),
                   bool(failed))
+        if succeeded:
+            links = [i.url for i in self.items if i.url.startswith("http")]
+            self.log(f"Downloaded {succeeded} video{'' if succeeded == 1 else 's'}", self.folder.name + (f", {failed} failed" if failed else ""),
+                     [["Links", "\n".join(links)]])
         if self.settings.auto_scan and succeeded:
             self.scan()
         elif self.scanner.is_running:
@@ -423,6 +430,10 @@ class Engine:
             threading.Timer(60, lambda: self.scan(items=retry)).start()
             return
         if not self.downloader.is_running:
+            subs = self.all_subids()
+            if scanned and subs != self._logged_subs:
+                self._logged_subs = subs
+                self.log(f"Sub IDs ready: {scanned} of {len(done)}", self.folder.name, [["Sub IDs", subs]])
             self._say(f"Sub IDs ready: {scanned} of {len(done)}" + (f", {failed} failed" if failed else ""),
                       bool(failed and not scanned))
         self.scan_status = ""

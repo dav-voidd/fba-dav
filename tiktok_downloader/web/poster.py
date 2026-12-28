@@ -71,6 +71,7 @@ class Poster:
         self.sheet = ""
         self.template = self.settings.fb_template or facebook.DEFAULT_TEMPLATE
         self._warned = False
+        self.log = self.log_run = self.log_load = lambda *a, **k: None      # set by the app: writes to Logs
         self._pending: dict = {}                  # plans waiting for a yes (update links / delete)
 
     # ------------------------------------------------------------------ helpers
@@ -296,6 +297,7 @@ class Poster:
         self._restore_posted()
         self._refresh_ready()
         self._name_missing()
+        self.log_load(self.sheet, len(self.jobs))
         return self.state()
 
     def _check_order(self) -> tuple[int, int, int]:
@@ -528,6 +530,9 @@ class Poster:
             for client in clients.values():
                 self._fix_missing_ids(client)
             self.running = False
+            posted = [self.jobs[i] for i in todo if self.jobs[i].state == "done"]
+            if posted:
+                self.log_run(posted)
             done = sum(1 for j in self.jobs if j.state == "done")
             failed = sum(1 for j in self.jobs if j.state == "failed")
             self._say(f"Done: {done} posted" + (f", {failed} failed (press Start posting to retry them)" if failed else "")
@@ -696,6 +701,8 @@ class Poster:
                     job.text, job.text_cls = f"⚠ {what}: fix it on Facebook", "warn"
                 time.sleep(2)
             self.running = False
+            self.log(f"Updated the links on {done} posts", f"{partial} need a manual check" if partial else "",
+                     [["New captions", "\n\n".join(captions[i] for i, _j in jobs)]])
             self._say(f"Links updated on {done} post(s)." + (f" {partial} need a manual check." if partial else " ✓"),
                       "warn" if partial else "ok")
 
@@ -753,6 +760,8 @@ class Poster:
                 time.sleep(1.5)
             facebook.forget_posts(gone)
             self.running = False
+            self.log(f"Deleted {len(gone)} posts from Facebook", "This can't be undone",
+                     [["Their captions", "\n\n".join(p["message"] for p in hits if facebook.split_id(p["id"])[1] in gone)]])
             self._say(f"Deleted {len(gone)} post(s)." + (f" {failed} couldn't be deleted (see error log)." if failed
                                                          else " ✓ Those videos can be posted again."),
                       "warn" if failed else "ok")
