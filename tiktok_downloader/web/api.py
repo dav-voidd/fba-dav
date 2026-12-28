@@ -86,6 +86,11 @@ class Api:
         return self._phone.notify("fba-dav", "Notifications work.")
 
     def _favs(self, links: list[str]) -> dict:
+        one: dict = {}                               # one row per video ID, also when TikTok gives two links for it
+        for link in links:
+            found = re.search(r"/(?:video|photo)/(\d+)", link)
+            one.setdefault(found.group(1) if found else link, link)
+        links = list(one.values())
         before = len(self.engine.items)
         self.engine.add("\n".join(links))
         added = len(self.engine.items) - before

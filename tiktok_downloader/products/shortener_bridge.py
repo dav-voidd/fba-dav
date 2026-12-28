@@ -154,7 +154,7 @@ def state() -> dict:
 MANIFEST = {
     "manifest_version": 3,
     "name": "fba-dav",
-    "version": "1.2",
+    "version": "1.3",
     "description": "Shortens Shopee links and sends TikTok Favorites to the fba-dav app on this PC.",
     "host_permissions": [f"http://127.0.0.1:{PORT}/*"],
     "background": {"service_worker": "bg.js"},
@@ -179,7 +179,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
 
 FAV_JS = r"""(() => {
 // TikTok Favorites -> fba-dav: click the FIRST video you favorited for this batch; every favorite from it up to
-// the newest is sent in that order (bottom to top = the order you favorited = sir's product order).
+// the newest gets a number (click one to skip it), then Send adds them in that order (bottom to top = the order you favorited = sir's product order).
 if (window.__fbaFav) return; window.__fbaFav = true;
 const TOKEN = '__TOKEN__';
 const css = document.createElement('style');
@@ -187,37 +187,69 @@ css.textContent = `#fba-fav{position:fixed;right:22px;bottom:22px;z-index:214748
   background:#C8102E;color:#fff;border:0;border-radius:14px;padding:12px 16px;box-shadow:0 8px 24px rgba(0,0,0,.25);cursor:pointer}
   #fba-tip{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:2147483647;font:600 14px system-ui;
   background:#111;color:#fff;border-radius:12px;padding:10px 16px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
-  .fba-pick a[href*="/video/"],.fba-pick a[href*="/photo/"]{outline:3px solid #C8102E;outline-offset:-3px;cursor:crosshair}`;
+  .fba-pick a[href*="/video/"],.fba-pick a[href*="/photo/"]{outline:3px solid #C8102E;outline-offset:-3px;cursor:crosshair}
+  #fba-fav:disabled{opacity:.5;cursor:default}
+  #fba-no{position:fixed;right:22px;bottom:76px;z-index:2147483647;font:600 14px system-ui;background:#111;color:#fff;border:0;border-radius:14px;padding:10px 16px;cursor:pointer}
+  #fba-layer{position:absolute;left:0;top:0;width:0;height:0;z-index:2147483000}
+  .fba-n{position:absolute;box-sizing:border-box;border:4px solid #C8102E;border-radius:8px;background:rgba(200,16,46,.18);color:#fff;font:800 34px system-ui;text-shadow:0 1px 6px #000;cursor:pointer;padding:0}
+  .fba-n.off{border-color:#888;background:rgba(0,0,0,.65);font-size:18px}`;
 document.documentElement.appendChild(css);
 const btn = document.createElement('button'); btn.id = 'fba-fav'; btn.textContent = 'fba-dav: grab favorites';
 const tip = (t, ms) => { let el = document.getElementById('fba-tip'); if (!el) { el = document.createElement('div'); el.id = 'fba-tip'; document.body.appendChild(el); }
   el.textContent = t; clearTimeout(tip.t); if (ms) tip.t = setTimeout(() => el.remove(), ms); };
 const show = () => { const on = /^\/@[^/]+\/?$/.test(location.pathname); if (on && !btn.isConnected) document.body.appendChild(btn); if (!on) btn.remove(); };
 setInterval(show, 1000); show();
-const tiles = () => { const seen = new Set(), out = [];
-  document.querySelectorAll('a[href*="/video/"],a[href*="/photo/"]').forEach((a) => {
-    const u = a.href.split('?')[0]; if (!/\/(video|photo)\/\d+/.test(u) || seen.has(u)) return; seen.add(u); out.push({ a, u }); });
-  return out; };
-let picking = false;
+const LINK = 'a[href*="/video/"],a[href*="/photo/"]';
+const idOf = (a) => (a.href.match(/\/(?:video|photo)\/(\d+)/) || [])[1];
+const box = (el) => el.getBoundingClientRect();
+// Only the tiles you can see in the same grid as the one you clicked. TikTok keeps other video links in the page too
+// (hidden tabs, the side menu, a small player): those have no size, another size, or float above the page.
+const floats = (el) => { for (; el && el !== document.body; el = el.parentElement) if (/fixed|sticky/.test(getComputedStyle(el).position)) return true; return false; };
+const biggest = (root) => { const m = new Map();
+  root.querySelectorAll(LINK).forEach((a) => { const id = idOf(a), b = box(a); if (!id || b.width < 40 || b.height < 40 || getComputedStyle(a).visibility === 'hidden') return;
+    const old = m.get(id); if (!old || b.width * b.height > old.b.width * old.b.height) m.set(id, { id, a, b, u: a.href.split('?')[0] }); });
+  return m; };
+const tiles = (clicked) => { const root = clicked.closest('[data-e2e="favorites-item-list"]') || document, all = biggest(root), me = all.get(idOf(clicked));
+  if (!me) return [];
+  const near = (x, y) => Math.abs(x - y) <= y * 0.15;
+  const grid = [...all.values()].filter((t) => near(t.b.width, me.b.width) && near(t.b.height, me.b.height) && !floats(t.a));
+  return grid.sort((p, q) => (Math.abs(p.b.top - q.b.top) > me.b.height / 2 ? p.b.top - q.b.top : p.b.left - q.b.left)); };   // as you see it: newest first
+let picking = false, picked = [];
+const off = new Set();
+const layer = document.createElement('div'); layer.id = 'fba-layer';
+const chosen = () => picked.filter((t) => !off.has(t.id));
+const paint = () => { layer.textContent = ''; const on = chosen();
+  picked.forEach((t) => { const b = box(t.a), n = on.indexOf(t), el = document.createElement('button'); el.className = 'fba-n' + (n < 0 ? ' off' : ''); el.textContent = n < 0 ? 'Skipped' : n + 1;
+    el.title = n < 0 ? 'Click to add it back' : 'Click to skip this video'; el.style.cssText = `left:${b.left + scrollX}px;top:${b.top + scrollY}px;width:${b.width}px;height:${b.height}px`;
+    el.onclick = () => { if (n < 0) off.delete(t.id); else off.add(t.id); paint(); }; layer.appendChild(el); });
+  btn.textContent = on.length ? `Send ${on.length} video${on.length > 1 ? 's' : ''} to fba-dav` : 'Nothing picked'; btn.disabled = !on.length; };
+const stop = () => { picking = false; picked = []; off.clear(); layer.remove(); no.remove(); btn.disabled = false; document.documentElement.classList.remove('fba-pick'); btn.textContent = 'fba-dav: grab favorites'; };
+const no = document.createElement('button'); no.id = 'fba-no'; no.textContent = 'Cancel'; no.onclick = () => { stop(); tip('Nothing sent', 1500); };
+let later = 0; const again = () => { if (picked.length && !later) later = requestAnimationFrame(() => { later = 0; if (picked.length) paint(); }); };
+addEventListener('resize', again); addEventListener('scroll', again, true);       // TikTok scrolls a box inside the page
 btn.onclick = () => {
-  if (picking) { picking = false; document.documentElement.classList.remove('fba-pick'); tip('Cancelled', 1500); btn.textContent = 'fba-dav: grab favorites'; return; }
+  if (picking) { stop(); tip('Cancelled', 1500); return; }
+  if (picked.length) {
+    const links = chosen().map((t) => t.u); btn.disabled = true; tip('Sending…');
+    chrome.runtime.sendMessage({ t: 'favs', body: { token: TOKEN, links } }, (r) => {
+      if (!r) { btn.disabled = false; tip('fba-dav is not open on this PC. Open it, then press Send again.', 5000); return; }
+      stop(); tip(`Sent to fba-dav: ${r.added} added` + (r.skipped ? `, ${r.skipped} already in the list` : '') + '. Press Download in the app.', 6000);
+    });
+    return;
+  }
   picking = true; document.documentElement.classList.add('fba-pick'); btn.textContent = 'Cancel';
   tip('Click the FIRST video you favorited for this batch');
 };
 document.addEventListener('click', (e) => {
   if (!picking) return;
-  const a = e.target.closest('a[href*="/video/"],a[href*="/photo/"]'); if (!a) return;
+  const a = e.target.closest(LINK); if (!a) return;
   e.preventDefault(); e.stopPropagation();
-  picking = false; document.documentElement.classList.remove('fba-pick'); btn.textContent = 'fba-dav: grab favorites';
-  const all = tiles(), i = all.findIndex((t) => t.u === a.href.split('?')[0]);
+  const all = tiles(a), i = all.findIndex((t) => t.id === idOf(a));
   if (i < 0) { tip('That video is not in the list. Try again.', 3000); return; }
-  const links = all.slice(0, i + 1).reverse().map((t) => t.u);     // newest is first on the page: flip to oldest first
-  if (!confirm(`Send ${links.length} video${links.length > 1 ? 's' : ''} to fba-dav, in the order you favorited them?`)) { tip('Nothing sent', 1500); return; }
-  tip('Sending…');
-  chrome.runtime.sendMessage({ t: 'favs', body: { token: TOKEN, links } }, (r) => {
-    if (!r) tip('fba-dav is not open on this PC. Open it, then try again.', 5000);
-    else tip(`Sent to fba-dav: ${r.added} added` + (r.skipped ? `, ${r.skipped} already in the list` : '') + '. Press Download in the app.', 6000);
-  });
+  picking = false; document.documentElement.classList.remove('fba-pick');
+  picked = all.slice(0, i + 1).reverse();                          // newest is first on the page: flip to oldest first
+  document.body.append(layer, no); paint();
+  tip('Check the numbers. Click a video to skip it, then press Send.');
 }, true);
 })();
 """
