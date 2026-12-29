@@ -722,13 +722,15 @@ class Api:
                             for i in items]
         return excel_check.check(pairs, videos, s.fb_pages)
 
-    def x_check(self, links_text: str = "", subs_text: str = "", pick: bool = False) -> dict:
+    def x_check(self, links_text: str = "", subs_text: str = "", pick: bool = False, rows_in: list | None = None) -> dict:
         """Check what's in the File screen, or a saved Excel (``pick``)."""
         from itertools import zip_longest
         from ..errors import log_line
         from ..products import excel
         name = ""
-        if pick:
+        if rows_in:                                      # the same rows again, after something was checked
+            pairs = [(str(l), str(x)) for l, x in rows_in]
+        elif pick:
             picked = self._pick_xlsx(False)
             if not picked:
                 return {"ok": False, "msg": ""}
@@ -749,6 +751,121 @@ class Api:
         except Exception as exc:                         # noqa: BLE001
             log_line("excel check", repr(exc)[:300])
             return {"ok": False, "msg": f"The check didn't work: {exc}"}
+
+    # ---- the real Shopee products: pages you open yourself, screenshots, photo comparison
+
+    def x_products(self, rows: list) -> dict:
+        """Start: open the first product this app doesn't know yet (in your Chrome); you go through the rest."""
+        from ..products import chrome_profile, excel, link_book, product_book, shortener_bridge as bridge
+        pairs = [(excel.tidy(str(l)), str(x)) for l, x in rows]
+        links = [l for l, _x in pairs]
+        self._pc = {"pairs": pairs, "phase": "pages", "msg": "", "stop": False}
+        known, todo = product_book.info(links), {}
+        book = link_book.load()
+        for link in links:
+            if not link or known.get(link, {}).get("real"):
+                continue
+            key, p = product_book.key_of(link, book)
+            if p:                                        # a converted link of unknown origin is never opened
+                todo.setdefault(key, {"item": key, "shop": p["shop"], "url": f"https://shopee.ph/product/{p['shop']}/{key}"})
+        if not todo:
+            self._compare_products()
+            return {"ok": True, "open": 0}
+        err = bridge.start()
+        if err:
+            return {"ok": False, "msg": err}
+        bridge.on_product = product_book.save
+        bridge.look_at(list(todo.values()))
+        s = self.settings = Settings.load()
+        ok, who = chrome_profile.open_url(s.shopee_chrome_email, next(iter(todo.values()))["url"])
+        if not ok:
+            bridge.look_at([])
+            return {"ok": False, "msg": who}
+        return {"ok": True, "open": len(todo)}
+
+    def x_products_state(self) -> dict:
+        from ..products import shortener_bridge as bridge
+        pc = getattr(self, "_pc", None)
+        if not pc:
+            return {"phase": ""}
+        pages = bridge.pages_state()
+        if pc["phase"] == "pages" and pages["total"] and not pages["left"]:
+            self._compare_products()
+        return {"phase": pc["phase"], "msg": pc["msg"], **pages}
+
+    def x_products_stop(self) -> bool:
+        """Stop opening pages, or stop comparing. What was saved stays."""
+        pc = getattr(self, "_pc", None)
+        if pc and pc["phase"] == "pages":
+            self._compare_products()
+        elif pc:
+            pc["stop"] = True
+        return True
+
+    def _compare_products(self) -> None:
+        import threading
+        from ..products import shortener_bridge as bridge
+        pc = self._pc
+        if pc["phase"] == "ai":
+            return
+        pc["phase"], pc["msg"] = "ai", "Comparing videos with Shopee's photos…"
+        bridge.look_at([])
+
+        def work() -> None:
+            from ..products import product_ai, product_book
+            from ..products.gemini import GeminiClient
+            try:
+                s = Settings.load()
+                known, seen = product_book.info(l for l, _s in pc["pairs"]), product_book.verdicts()
+                jobs: dict[str, list] = {}
+                for r in self._check_pairs(pc["pairs"])["rows"]:
+                    k = known.get(r["link"], {})
+                    if r["path"] and k.get("real") and not seen.get(f"{product_book.video_key(r['path'])}@{k['item']}", {}).get("match"):
+                        jobs.setdefault(k["item"], [k["name"], []])[1].append(Path(r["path"]))
+                if not jobs:
+                    pc["msg"] = ""
+                elif not s.gemini_api_key:
+                    pc["msg"] = "Add your Gemini key in Settings to compare the videos with Shopee's photos."
+                else:
+                    say = lambda t: pc.update(msg=t)
+                    done, failed = product_ai.compare(GeminiClient(s.gemini_api_key, s.gemini_model, None),
+                                                      [(k, t, v) for k, (t, v) in jobs.items()], say, lambda: pc["stop"])
+                    left = sum(len(v) for _t, v in jobs.values()) - done
+                    pc["msg"] = f"{left} video(s) couldn't be compared. Press Check products to try them again." if left else ""
+            except Exception as exc:                     # noqa: BLE001
+                from ..errors import log_line
+                log_line("check products", repr(exc)[:300])
+                pc["msg"] = f"The comparison stopped: {exc}"
+            pc["phase"] = "done"
+        threading.Thread(target=work, daemon=True).start()
+
+    def x_shot(self, data_url: str) -> dict:
+        """A pasted screenshot of a product page: Gemini reads the product and shop name; you confirm them."""
+        import base64
+        from ..products import product_ai
+        from ..products.gemini import GeminiClient
+        s = Settings.load()
+        if not s.gemini_api_key:
+            return {"ok": False, "msg": "Add your Gemini key in Settings first."}
+        try:
+            raw = base64.b64decode(str(data_url).split(",", 1)[1])
+            return {"ok": True, **product_ai.read_screenshot(GeminiClient(s.gemini_api_key, s.gemini_model, None), raw)}
+        except Exception as exc:                         # noqa: BLE001
+            return {"ok": False, "msg": f"Couldn't read the screenshot: {exc}"}
+
+    def x_shot_save(self, link: str, name: str, shop: str, data_url: str) -> dict:
+        import base64
+        from ..products import excel, product_book
+        key, p = product_book.key_of(excel.tidy(link))
+        if not key or not str(name).strip() or not str(shop).strip():
+            return {"ok": False, "msg": "Fill in the product and the shop name."}
+        product_book.save(key, p.get("shop", ""), name, shop, raw=base64.b64decode(str(data_url).split(",", 1)[1]))
+        return {"ok": True}
+
+    def x_same_shop(self, key: str, tag: str) -> bool:
+        from ..products import product_book
+        product_book.same_shop(str(key), str(tag))
+        return True
 
     def x_still(self, path: str) -> str:
         """A picture of a video in one of the Pages' folders."""

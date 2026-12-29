@@ -520,6 +520,8 @@ nav.side .profbtn .mini-av{width:40px!important;height:40px!important;margin:0!i
 .sprow{display:grid;grid-template-columns:28px 52px 1fr 56px;gap:8px;align-items:center;font-size:13px}
 .sprow .n{font-family:var(--mono);color:var(--muted)}.sprow .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sptag{border:0;cursor:pointer;height:26px;border-radius:8px;corner-shape:squircle;font-weight:700}
+.xcprod{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:var(--soft)}.xcprod[hidden]{display:none}
+.xcg .lk .linkish{font:550 12px var(--font);white-space:nowrap}.xcok{color:#15803D;font-size:12px;font-weight:600}html.dark .xcok{color:#86EFAC}
 .xcg{border:1px solid var(--line);border-radius:12px;margin:0 0 10px;overflow:hidden}.xcg .lk{padding:8px 12px;background:var(--soft);font:12px var(--mono);display:flex;justify-content:space-between;gap:10px}
 .xcr{display:grid;grid-template-columns:30px 44px minmax(0,1.25fr) minmax(0,1fr);gap:10px;align-items:center;padding:7px 12px;border-top:1px solid var(--line);font-size:13px}
 .xcr .im{width:44px;height:60px;border:0;padding:0;border-radius:6px;background:var(--soft2) center/cover;cursor:pointer}.xcr .n{font-family:var(--mono);color:var(--muted)}.xcr .s{font:12px var(--mono);overflow-wrap:anywhere}
@@ -770,10 +772,14 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
   <div class="box" style="width:min(980px,94vw);max-height:90vh">
     <div class="row" style="justify-content:space-between;align-items:center;gap:12px"><div><b style="font-size:16px" id="xc-title">Check</b><div class="sub" id="xc-sub"></div></div>
       <div class="row" style="gap:8px"><button class="btn" id="xc-pick">Check a saved Excel</button><button class="btn primary" id="xc-close">Close</button></div></div>
+    <div class="xcprod" id="xc-prod"><div style="min-width:0"><b id="xc-pt"></b><div class="sub" id="xc-pm"></div></div><div class="row" style="gap:8px;flex:none"><button class="btn" id="xc-stop" hidden>Stop</button><button class="btn tonal" id="xc-go">Check products</button></div></div>
+    <div class="xcprod" id="xc-shot" hidden><img id="xc-img" alt="" hidden style="width:64px;height:64px;object-fit:cover;border-radius:8px"><div style="flex:1;min-width:0"><b id="xc-st">Copy a screenshot of the product page, then press Ctrl+V here.</b><div class="sub mono" id="xc-sl"></div>
+      <div class="row" id="xc-sf" hidden style="gap:8px;margin-top:6px"><input class="t" id="xc-sn" placeholder="Product name" aria-label="Product name" style="flex:2"><input class="t" id="xc-ss" placeholder="Shop name" aria-label="Shop name" style="flex:1"></div></div>
+      <div class="row" style="gap:8px;flex:none"><button class="btn" id="xc-sc">Cancel</button><button class="btn primary" id="xc-sv" disabled>Save</button></div></div>
     <label class="chk" id="xc-onlyl"><input type="checkbox" id="xc-only"> Only show rows to fix or look at</label>
     <div id="xc-rows" style="overflow:auto;min-height:120px"></div>
     <div class="sub" id="xc-known" style="font-weight:600"></div>
-    <div class="sub">Products come from the Gemini scan, so look at the pictures too. Click one to play the video. Shopee links aren't opened, because that counts as a click.</div>
+    <div class="sub">Products come from the Gemini scan, so look at the pictures too. Click one to play the video. The app never opens links by itself. Check products opens the first page, and you go through the rest.</div>
   </div>
 </div>
 
@@ -1652,8 +1658,9 @@ function xcShow(r) {
   xc = r; const all = r.rows.length, fix = r.bad + r.look;
   $('xc-title').textContent = r.bad ? `${r.bad} to fix${r.look ? `, ${r.look} to look at` : ''}` : r.look ? `${r.look} to look at` : 'Everything connects \u2713';
   $('xc-sub').textContent = `${r.name ? r.name + ' · ' : ''}${all} rows (${Object.entries(r.pages).map(([c, n]) => `${c} ${n}`).join(', ')}) · ${r.links} links · ${r.matched} matched to a video`;
-  $('xc-known').textContent = r.known === r.links ? (r.named === r.links ? 'Every link was checked against the Shopee product it was made from.' : `Every link was checked by shop number. ${r.links - r.named} had no product name in the original link, so look at those yourself.`)
-    : `${r.known} of ${r.links} links were shortened in this app, so their Shopee product is known. For the other ${r.links - r.known}, the check can't tell what the link opens.`;
+  xcProd();
+  $('xc-known').textContent = r.real ? `${r.real} of ${r.links} links were checked on Shopee's own page. ${r.sure} of ${all} rows are fully confirmed (product and shop).` : r.known === r.links ? (r.named === r.links ? 'Compared with the product name in each link. Press Check products for the real product and shop.' : `Every link was checked by shop number. ${r.links - r.named} had no product name in the original link, so look at those yourself.`)
+    : `${r.known} of ${r.links} links say which product they are. For the other ${r.links - r.known}, the check can't tell what the link opens.`;
   $('xc-only').checked = fix > 0; $('xc-onlyl').hidden = !fix;
   $('xcmodal').hidden = false; xcDraw();
 }
@@ -1661,8 +1668,8 @@ function xcDraw() {
   const only = $('xc-only').checked, groups = [];
   xc.rows.forEach((r) => { const g = groups[groups.length - 1]; if (g && g.link === r.link) g.rows.push(r); else groups.push({ link: r.link, rows: [r] }); });
   $('xc-rows').innerHTML = xc.general.map((g) => `<div class="xcgen"><div class="xcn ${g.level}" style="margin:0">${esc(g.text)}</div></div>`).join('')
-    + groups.filter((g) => !only || g.rows.some((r) => r.level)).map((g) => `<div class="xcg"><div class="lk"><span>${esc(g.link || 'no link')}${g.rows[0].title ? `<br><b style="font-family:var(--font)">Made from: ${esc(g.rows[0].title)}</b>` : ''}</span><span>${g.rows.length} row${g.rows.length > 1 ? 's' : ''}</span></div>${g.rows.map((r) =>
-      `<div class="xcr ${r.level}"><span class="n">${r.n}</span>${r.path ? `<button class="im" data-xcp="${r.n}" title="Play ${esc(r.file)}" aria-label="Play ${esc(r.file)}"></button>` : '<span></span>'}<div><div class="s">${esc(r.sub_id || 'no sub ID')}</div>${r.notes.map((t) => `<div class="xcn ${r.level}">${esc(t)}</div>`).join('')}</div><div>${esc(r.product || '–')}<div class="sub">${esc([r.shop, r.file].filter(Boolean).join(' · '))}</div></div></div>`).join('')}</div>`).join('');
+    + groups.filter((g) => !only || g.rows.some((r) => r.level)).map((g) => `<div class="xcg"><div class="lk"><span>${esc(g.link || 'no link')}${g.rows[0].title ? `<br><b style="font-family:var(--font)">${g.rows[0].real ? 'On Shopee' : 'Link says'}: ${esc(g.rows[0].title)}</b>${g.rows[0].shopee_shop ? ` <span style="font-family:var(--font)">· ${esc(g.rows[0].shopee_shop)}</span>` : ''}` : ''}</span><span style="text-align:right">${g.rows.length} row${g.rows.length > 1 ? 's' : ''}${g.rows[0].real || !g.link ? '' : `<br><button class="linkish" data-xcs="${g.rows[0].n}">Paste screenshot</button>`}</span></div>${g.rows.map((r) =>
+      `<div class="xcr ${r.level}"><span class="n">${r.n}</span>${r.path ? `<button class="im" data-xcp="${r.n}" title="Play ${esc(r.file)}" aria-label="Play ${esc(r.file)}"></button>` : '<span></span>'}<div><div class="s">${esc(r.sub_id || 'no sub ID')}</div>${r.sure ? '<div class="xcok">\u2713 Product and shop confirmed</div>' : ''}${r.notes.map((t) => `<div class="xcn ${r.level}">${esc(t)}</div>`).join('')}${r.fix_shop ? `<button class="linkish" style="padding:0" data-xct="${r.n}">It's the same shop</button>` : ''}</div><div>${esc(r.product || '–')}<div class="sub">${esc([r.shop, r.file].filter(Boolean).join(' · '))}</div></div></div>`).join('')}</div>`).join('');
   if (xcSeen) xcSeen.disconnect();
   xcSeen = new IntersectionObserver((es) => es.forEach(async (e) => {
     if (!e.isIntersecting) return; xcSeen.unobserve(e.target);
@@ -1687,9 +1694,49 @@ $('x-check').onclick = async () => {
   await xcRun(false);
 };
 $('xc-pick').onclick = () => xcRun(true);
+/* the real products on Shopee: you open the pages, the extension reads them, Gemini compares the photos */
+let xcTimer = null, xcShotL = '', xcShotD = '';
+const xcPairs = () => xc.rows.map((r) => [r.link, r.sub_id]);
+const xcNew = () => new Set(xc.rows.filter((r) => r.key && !r.real && !r.key.startsWith('s-')).map((r) => r.key)).size;
+const xcBlind = () => new Set(xc.rows.filter((r) => r.link && !r.real && (!r.key || r.key.startsWith('s-'))).map((r) => r.link)).size;
+function xcProd() {
+  const n = xcNew(), b = xcBlind(), todo = xc.rows.filter((r) => r.real && r.path && !r.match).length;
+  $('xc-go').hidden = !n && !todo; $('xc-stop').hidden = true; $('xc-go').disabled = false;
+  $('xc-go').textContent = n ? `Check ${n} product${n > 1 ? 's' : ''}` : 'Compare videos';
+  $('xc-pt').textContent = n ? `${n} product${n > 1 ? 's' : ''} not checked on Shopee yet` : todo ? `${todo} video${todo > 1 ? 's' : ''} not compared with Shopee's photo yet` : b ? 'Every product that can be opened is checked' : 'Every product is checked on Shopee \u2713';
+  $('xc-pm').textContent = (n ? 'Opens the first page in your Chrome. Check the names, then press Save, next product.' : '') + (b ? `${n ? ' ' : ''}${b} converted link${b > 1 ? 's' : ''} can't be opened safely: ask sir for the original, or paste a screenshot.` : '');
+}
+async function xcAgain() { const r = await api.x_check('', '', false, xcPairs()); if (r.ok) { const name = xc.name, only = $('xc-only').checked; r.name = name; xcShow(r); if (!only) { $('xc-only').checked = false; xcDraw(); } } }
+async function xcPoll() {
+  clearTimeout(xcTimer); const s = await api.x_products_state();
+  if (s.phase === 'pages') { $('xc-pt').textContent = `${s.saved + s.skipped} of ${s.total} products done in Chrome`; $('xc-pm').textContent = 'Check the names in the red panel on the Shopee page, then press Save, next product. No panel? Reload the fba-dav extension at chrome://extensions, then refresh the page.'; $('xc-stop').textContent = 'Stop here'; }
+  else if (s.phase === 'ai') { $('xc-pt').textContent = 'Comparing'; $('xc-pm').textContent = s.msg; $('xc-stop').textContent = 'Stop'; }
+  if (s.phase === 'pages' || s.phase === 'ai') { $('xc-go').hidden = true; $('xc-stop').hidden = false; xcTimer = setTimeout(xcPoll, 900); return; }
+  await xcAgain(); if (s.msg) $('xc-pm').textContent = s.msg; toast('Products checked');
+}
+$('xc-go').onclick = async () => { $('xc-go').disabled = true; const r = await api.x_products(xcPairs()); if (!r.ok) { $('xc-go').disabled = false; $('xc-pm').textContent = r.msg; return; } xcPoll(); };
+$('xc-stop').onclick = () => api.x_products_stop();
+const xcShotEnd = () => { $('xc-shot').hidden = true; xcShotL = xcShotD = ''; };
+function xcShotStart(link) { xcShotL = link; xcShotD = ''; $('xc-shot').hidden = false; $('xc-img').hidden = true; $('xc-sf').hidden = true; $('xc-sv').disabled = true; $('xc-sn').value = $('xc-ss').value = ''; $('xc-sl').textContent = link; $('xc-st').textContent = 'Copy a screenshot of the product page, then press Ctrl+V here.'; $('xc-shot').scrollIntoView({ block: 'nearest' }); }
+document.addEventListener('paste', (e) => {
+  if ($('xcmodal').hidden || !xcShotL) return;
+  const f = [...((e.clipboardData || {}).files || [])].find((x) => /^image\/(png|jpeg|webp)$/.test(x.type)); if (!f) return;
+  e.preventDefault(); const link = xcShotL, rd = new FileReader();
+  rd.onload = async () => {
+    xcShotD = rd.result; $('xc-img').src = xcShotD; $('xc-img').hidden = false; $('xc-st').textContent = 'Gemini is reading the screenshot…';
+    const r = await api.x_shot(rd.result); if (link !== xcShotL) return;
+    $('xc-sf').hidden = false; $('xc-sv').disabled = false; $('xc-sn').value = r.name || ''; $('xc-ss').value = r.shop_name || '';
+    $('xc-st').textContent = !r.ok ? r.msg + ' You can type the names.' : r.name && r.shop_name ? 'Is this right? Fix it if not, then press Save.' : 'Some of it was not readable. Type what is missing.';
+  };
+  rd.readAsDataURL(f);
+});
+$('xc-sc').onclick = xcShotEnd;
+$('xc-sv').onclick = async () => { const r = await api.x_shot_save(xcShotL, $('xc-sn').value, $('xc-ss').value, xcShotD); if (!r.ok) { $('xc-st').textContent = r.msg; return; } xcShotEnd(); await xcAgain(); };
 $('xc-only').onchange = xcDraw;
-$('xc-close').onclick = () => { $('xcmodal').hidden = true; };
-$('xc-rows').addEventListener('click', (e) => { const b = e.target.closest('[data-xcp]'); if (b) api.x_play(xc.rows[b.dataset.xcp - 1].path); });
+$('xc-close').onclick = () => { $('xcmodal').hidden = true; xcShotEnd(); };
+$('xc-rows').addEventListener('click', (e) => { const b = e.target.closest('[data-xcp]'); if (b) api.x_play(xc.rows[b.dataset.xcp - 1].path);
+  const p = e.target.closest('[data-xcs]'); if (p) xcShotStart(xc.rows[p.dataset.xcs - 1].link);
+  const t = e.target.closest('[data-xct]'); if (t) { const r = xc.rows[t.dataset.xct - 1]; api.x_same_shop(r.key, r.shop).then(xcAgain); } });
 $('x-open').onclick = () => xSaved && api.open_path(xSaved);
 
 /* ---------------- post to pages */

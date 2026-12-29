@@ -26,9 +26,11 @@ class _State:
         self.lock = threading.Lock()
         self.job: dict | None = None     # {"token", "links", "taken", "done", "total", "msg", "captcha", "result"}
         self.server: ThreadingHTTPServer | None = None
+        self.pages: dict | None = None   # products to look at: {"token", "items": [{"item","shop","url"}], "saved", "skipped"}
 
 
 S = _State()
+on_product = None       # set by the app: (item, shop, name, shop name, photo address) -> None
 on_favs = None          # set by the app: list of TikTok links -> {"added", "skipped"}
 TOKEN_FILE = CONFIG_PATH.parent / "extension_token.txt"
 
@@ -75,6 +77,11 @@ class _Handler(BaseHTTPRequestHandler):
                     j["msg"] = j.get("msg") or "Chrome is shortening…"
                     return self._send(200, {"token": j["token"], "links": j["links"]})
             return self._send(204, {})
+        if self.path.startswith("/pjob"):              # a Shopee page asks: is this one of the products to look at?
+            with S.lock:
+                p = S.pages
+                return self._send(200, {"token": p["token"], "items": p["items"], "left": _left(p)}) if p and _left(p) \
+                    else self._send(204, {})
         if self.path.startswith("/ping"):
             return self._send(200, {"ok": True})
         self._send(404, {})
@@ -93,6 +100,26 @@ class _Handler(BaseHTTPRequestHandler):
                 return self._send(200, on_favs(links))
             except Exception as exc:                     # noqa: BLE001 — tell the extension instead of hanging
                 return self._send(500, {"error": str(exc)})
+        if self.path.startswith("/product"):           # you pressed Save or Skip on a product page
+            with S.lock:
+                p = S.pages
+                if not p or data.get("token") != p["token"]:
+                    return self._send(409, {})
+                it = next((x for x in p["items"] if x["item"] == str(data.get("item"))), None)
+                name, shop = str(data.get("name") or "").strip(), str(data.get("shop") or "").strip()
+                if not it or (not data.get("skip") and not (name and shop)):
+                    return self._send(400, {})
+            if data.get("skip"):
+                p["skipped"].add(it["item"])
+            else:
+                try:
+                    on_product(it["item"], it["shop"], name, shop, str(data.get("image") or ""))
+                except Exception as exc:                 # noqa: BLE001 — tell the panel instead of hanging
+                    return self._send(500, {"error": str(exc)})
+                p["saved"].add(it["item"])
+            left = _left(p)
+            return self._send(200, {"next": next(x["url"] for x in p["items"] if x["item"] == left[0]) if left else "",
+                                    "done": len(p["items"]) - len(left), "total": len(p["items"])})
         if self.path.startswith("/login"):             # Shopee sent the Custom Link page to its login page
             with S.lock:
                 waiting = bool(S.job and not S.job["taken"] and S.job.get("result") is None)
@@ -123,6 +150,24 @@ class _Handler(BaseHTTPRequestHandler):
             else:
                 return self._send(404, {})
         self._send(200, {"ok": True})
+
+
+def _left(p: dict) -> list[str]:
+    return [x["item"] for x in p["items"] if x["item"] not in p["saved"] and x["item"] not in p["skipped"]]
+
+
+def look_at(items: list[dict]) -> None:
+    """Products to open, one by one, by the user."""
+    with S.lock:
+        S.pages = {"token": secrets.token_hex(8), "items": items, "saved": set(), "skipped": set()} if items else None
+
+
+def pages_state() -> dict:
+    with S.lock:
+        p = S.pages
+        if not p:
+            return {"total": 0, "left": 0, "saved": 0, "skipped": 0}
+        return {"total": len(p["items"]), "left": len(_left(p)), "saved": len(p["saved"]), "skipped": len(p["skipped"])}
 
 
 def start() -> str:
@@ -164,20 +209,21 @@ def state() -> dict:
 MANIFEST = {
     "manifest_version": 3,
     "name": "fba-dav",
-    "version": "1.3",
-    "description": "Shortens Shopee links and sends TikTok Favorites to the fba-dav app on this PC.",
+    "version": "1.4",
+    "description": "Shortens Shopee links, reads the product pages you open for a check, and sends TikTok Favorites to the fba-dav app on this PC.",
     "host_permissions": [f"http://127.0.0.1:{PORT}/*"],
     "background": {"service_worker": "bg.js"},
     "content_scripts": [{"matches": ["https://affiliate.shopee.ph/offer/custom_link*"],
                          "js": ["content.js"], "run_at": "document_idle"},
                         {"matches": ["https://shopee.ph/buyer/login*"], "js": ["login.js"], "run_at": "document_idle"},
+                        {"matches": ["https://shopee.ph/*"], "js": ["product.js"], "run_at": "document_idle"},
                         {"matches": ["https://www.tiktok.com/*"], "js": ["fav.js"], "run_at": "document_idle"}],
 }
 
 BG_JS = """const BASE = 'http://127.0.0.1:%d';
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
-  if (m.t === 'job') {
-    fetch(BASE + '/job').then((r) => r.status === 200 ? r.json() : null).then(reply).catch(() => reply(null));
+  if (m.t === 'job' || m.t === 'pjob') {
+    fetch(BASE + '/' + m.t).then((r) => r.status === 200 ? r.json() : null).then(reply).catch(() => reply(null));
   } else {
     fetch(BASE + '/' + m.t, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(m.body) })
       .then((r) => r.json().catch(() => ({})).then((j) => { reply(r.ok ? (j || true) : false); if (m.t === 'result' && sender.tab) setTimeout(() => chrome.tabs.remove(sender.tab.id), 1500); }))
@@ -261,6 +307,53 @@ document.addEventListener('click', (e) => {
   document.body.append(layer, no); paint();
   tip('Check the numbers. Click a video to skip it, then press Send.');
 }, true);
+})();
+"""
+
+PRODUCT_JS = r"""(async () => {
+// "Check products" in fba-dav: on a product page from your list this shows the product and shop name it reads, and saves
+// them when YOU press the button. It never clicks, scrolls or opens anything by itself. On any other page it does nothing.
+const ask = (t, body) => new Promise((res) => chrome.runtime.sendMessage({ t, body }, (r) => { void chrome.runtime.lastError; res(r); }));
+const job = await ask('pjob');
+if (!job || !job.items) return;
+const here = () => { const p = decodeURIComponent(location.pathname), m = p.match(/i\.(\d+)\.(\d+)\/?$/) || p.match(/^\/[^/]+\/(\d+)\/(\d+)\/?$/); return m ? { shop: m[1], item: m[2] } : null; };
+const mine = () => { const h = here(); return h && job.items.find((x) => x.item === h.item && x.shop === h.shop); };
+const one = (s) => (s || '').replace(/\s+/g, ' ').trim();
+const meta = (p) => one((document.querySelector(`meta[property="${p}"]`) || {}).content);
+const ld = () => { for (const s of document.querySelectorAll('script[type="application/ld+json"]')) { try { const all = [].concat(JSON.parse(s.textContent)); const d = all.find((x) => x && x['@type'] === 'Product'); if (d) return d; } catch (e) { /* not ours */ } } return {}; };
+const shopOnPage = () => { const v = [...document.querySelectorAll('a,button')].find((e) => !P.contains(e) && /^view shop$/i.test(one(e.innerText))); if (!v) return '';
+  for (let el = v.parentElement, i = 0; el && i < 6; el = el.parentElement, i++) { const t = el.innerText.split('\n').map(one).filter((x) => one(x.replace(/view shop|chat now|\bactive\b.*|\b(online|offline|mall|follow|following)\b|preferred\+?|star\+?/gi, '')) && !/^(ratings?|products?|response.*|joined.*|followers?|[\d.,]+k?%?)$/i.test(x)); if (t.length) return t[0]; } return ''; };
+const read = () => { const d = ld(), id = (here() || {}).item, okLd = !d.name || !(d.productID || d.url) || String(d.productID || '').includes(id) || String(d.url || '').includes(id), o = [].concat(d.offers || [])[0] || {};
+  const h1 = one((document.querySelector('h1') || {}).innerText);
+  return { name: h1 || (okLd && one(d.name)) || meta('og:title').replace(/\s*\|\s*Shopee.*$/i, ''), shop: (okLd && one((o.seller || {}).name)) || shopOnPage(), image: (okLd && String([].concat(d.image || [])[0] || '')) || meta('og:image') }; };
+const P = document.createElement('div'); P.id = 'fba-product';
+P.style.cssText = 'position:fixed;right:16px;top:80px;z-index:2147483647;background:#fff;color:#111;border:2px solid #C8102E;border-radius:14px;padding:14px;width:330px;font:14px/1.4 system-ui;box-shadow:0 10px 34px rgba(0,0,0,.28)';
+P.innerHTML = '<b style="color:#C8102E">fba-dav: check this product</b><div id="fpN" style="font-size:12px;color:#666;margin:2px 0 8px"></div>'
+  + '<div style="font-size:12px;color:#666">Product</div><div id="fpP" style="font-weight:600"></div><div style="font-size:12px;color:#666;margin-top:6px">Shop</div><div id="fpS" style="font-weight:600"></div>'
+  + '<div id="fpM" style="font-size:12px;color:#92400E;margin-top:6px"></div>'
+  + '<button id="fpGo" style="width:100%;margin-top:10px;border:0;border-radius:10px;padding:11px;background:#C8102E;color:#fff;font:600 14px system-ui;cursor:pointer">Save, next product</button>'
+  + '<div style="display:flex;justify-content:space-between;margin-top:8px;font-size:12px"><a href="#" id="fpFP" style="color:#C8102E">Fix product</a><a href="#" id="fpFS" style="color:#C8102E">Fix shop</a><a href="#" id="fpSk" style="color:#666">Skip</a></div>';
+const $ = (id) => P.querySelector('#' + id);
+let got = { name: '', shop: '', image: '' }, fixed = {}, pick = '', busy = false, over = false, shown = '';
+const draw = () => { const it = mine(); if (over) return; if (!it) { P.remove(); return; } if (!P.isConnected) document.body.appendChild(P);
+  if (shown !== it.item) { shown = it.item; fixed = {}; got = { name: '', shop: '', image: '' }; }
+  const r = read(); got = { name: fixed.name || r.name || got.name, shop: fixed.shop || r.shop || got.shop, image: r.image || got.image };
+  $('fpN').textContent = `${job.items.length - job.left.length + 1} of ${job.items.length}`; $('fpP').textContent = got.name || 'Reading…'; $('fpS').textContent = got.shop || 'Reading…';
+  if (!pick && !busy) $('fpM').textContent = got.name && got.shop ? '' : 'If a name stays empty, press Fix and click it on the page.';
+  $('fpGo').disabled = busy || !(got.name && got.shop); $('fpGo').style.opacity = $('fpGo').disabled ? 0.45 : 1; };
+const send = async (skip) => { const it = mine(); if (!it || busy) return; busy = true; $('fpM').textContent = skip ? 'Skipping…' : 'Saving…';
+  const r = await ask('product', { token: job.token, item: it.item, name: got.name, shop: got.shop, image: got.image, skip: !!skip });
+  busy = false;
+  if (!r) { $('fpM').textContent = 'fba-dav did not answer. Keep it open, then press again.'; return; }
+  if (r.next) { location.href = r.next; return; }
+  over = true; P.innerHTML = '<b style="color:#C8102E">All products saved \u2713</b><div style="margin-top:4px">Go back to fba-dav.</div>'; };
+$('fpGo').onclick = () => send(false);
+$('fpSk').onclick = (e) => { e.preventDefault(); send(true); };
+const fix = (what) => (e) => { e.preventDefault(); pick = what; $('fpM').textContent = `Click the ${what === 'name' ? 'product' : 'shop'} name on the page.`; };
+$('fpFP').onclick = fix('name'); $('fpFS').onclick = fix('shop');
+document.addEventListener('click', (e) => { if (!pick || P.contains(e.target)) return; e.preventDefault(); e.stopPropagation();
+  const t = one(e.target.innerText).slice(0, 200); if (!t) return; fixed[pick] = t; pick = ''; draw(); }, true);
+draw(); setInterval(draw, 700);
 })();
 """
 
@@ -359,5 +452,6 @@ def install_files() -> Path:
     (EXT_DIR / "bg.js").write_text(BG_JS, encoding="utf-8")
     (EXT_DIR / "content.js").write_text(CONTENT_JS, encoding="utf-8")
     (EXT_DIR / "login.js").write_text(LOGIN_JS, encoding="utf-8")
+    (EXT_DIR / "product.js").write_text(PRODUCT_JS, encoding="utf-8")
     (EXT_DIR / "fav.js").write_text(FAV_JS.replace("__TOKEN__", _ext_token()), encoding="utf-8")
     return EXT_DIR

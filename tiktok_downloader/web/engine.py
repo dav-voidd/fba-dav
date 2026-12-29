@@ -18,7 +18,7 @@ from ..downloader import assign_numbers, Downloader
 from ..links import extract_links
 from ..models import Quality, QueueItem, Status
 from ..network import NO_INTERNET, has_internet
-from ..products import renumber, gdrive, scan_memory, photo_posts, to_mp4
+from ..products import renumber, gdrive, scan_memory, photo_posts, product_book, to_mp4
 from ..products.facebook import post_files, video_files
 from ..products.scanner import Scanner
 from ..products.shopee import search_url
@@ -163,18 +163,18 @@ class Engine:
                     if len(texts) < len(images):
                         errors.append(f"#{n}: {len(images)} photos but {len(texts)} caption(s) — "
                                       "photos without one get the normal caption")
-                groups.append((name or f"Folder {n}", posts))
+                groups.append((name or f"Folder {n}", posts, gdrive.folder_id(link)))
             except gdrive.DriveError as exc:
                 errors.append(f"#{n}: {exc}")
         if file_ids:                               # single video links, in the order pasted
             self._say(f"Reading {len(file_ids)} Drive video link(s)…")
-            groups.append(("Drive videos", [gdrive.file_info(i) for i in file_ids]))
+            groups.append(("Drive videos", [gdrive.file_info(i) for i in file_ids], ""))
         if not groups:
             self._say("Couldn't read any Drive folder. " + (errors[0] if errors else ""), True)
             return
         # always straight into the Page's videos folder, numbered with everything else (fill videos move after)
         save = self.folder
-        files = [(f, n, name) for n, (name, fs) in enumerate(groups, 1) for f in fs]
+        files = [(f, n, name) for n, (name, fs, _id) in enumerate(groups, 1) for f in fs]
         if not files:
             self._say("No videos or photos found in those Drive links.", True)
             return
@@ -197,7 +197,9 @@ class Engine:
             x = extra.get(f.id, {})
             if have and x:
                 photo_posts.remember(have, x.get("caption", ""), x.get("link", ""), x.get("group", ""))
-            rows.append({"file": f, "folder_n": n, "folder_name": name, "number": shown, "extra": x,
+            if have:
+                product_book.remember_folder(have, groups[n - 1][2], name)
+            rows.append({"file": f, "folder_n": n, "folder_name": name, "folder_id": groups[n - 1][2], "number": shown, "extra": x,
                          "state": "saved" if have else "waiting", "pct": 100 if have else 0, "error": ""})
         with self._lock:
             self.drive_files, self.drive_save = rows, save
@@ -315,6 +317,7 @@ class Engine:
                 saved = to_mp4.convert(saved)            # iPhone .mov files: the rest of the app reads .mp4
                 if saved.suffix.lower() in to_mp4.OTHER:
                     raise gdrive.DriveError(f"downloaded, but {saved.suffix} couldn't be turned into .mp4")
+                product_book.remember_folder(saved, row.get("folder_id", ""), row["folder_name"])
                 x = row.get("extra") or {}
                 if x:
                     photo_posts.remember(saved, x.get("caption", ""), x.get("link", ""), x.get("group", ""))
