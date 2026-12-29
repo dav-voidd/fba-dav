@@ -704,14 +704,67 @@ class Api:
                               "old": old, "new": new})
         return r
 
-    def _excel_warnings(self, subs: list[str]) -> list[str]:
+    def _check_pairs(self, pairs: list) -> dict:
+        """Rows (link, sub ID) against the videos in every Page's folder."""
+        import re
+        from ..products import excel_check
+        from ..products.sir_check import _parts
+        s = self.settings = Settings.load()
+        videos: dict[str, list[dict]] = {}
+        for p in _ordered(s.fb_pages):
+            code = re.sub(r"[^A-Za-z]", "", p.get("code") or "").upper()
+            if not code:
+                continue
+            days = [_parts(x)[0] for _l, x in pairs if _parts(x)[1] == code]
+            items = self._page_items(p, max(set(days), key=days.count) if days else self.engine.date)
+            videos[code] = [{"path": i.saved_path, "sub_id": i.product.display_sub_id if i.product else "",
+                             "name": i.product.name if i.product else "", "shop": i.product.shop if i.product else ""}
+                            for i in items]
+        return excel_check.check(pairs, videos, s.fb_pages)
+
+    def x_check(self, links_text: str = "", subs_text: str = "", pick: bool = False) -> dict:
+        """Check what's in the File screen, or a saved Excel (``pick``)."""
+        from itertools import zip_longest
         from ..errors import log_line
-        from ..products import sir_check
+        from ..products import excel
+        name = ""
+        if pick:
+            picked = self._pick_xlsx(False)
+            if not picked:
+                return {"ok": False, "msg": ""}
+            name = Path(picked[0]).name
+            try:
+                pairs = excel.read_rows(Path(picked[0]))
+            except Exception as exc:                     # noqa: BLE001 — not a sheet, or damaged
+                return {"ok": False, "msg": f"Couldn't read {name}: {exc}"}
+        else:
+            rows = [excel.tidy(l) for l in (links_text or "").splitlines()]     # empty rows count: links stay in place
+            while rows and not rows[-1]:
+                rows.pop()
+            pairs = list(zip_longest(rows, excel.lines(subs_text), fillvalue=""))
+        if not pairs:
+            return {"ok": False, "msg": f"No rows with links in {name}." if name else "Paste links and sub IDs first."}
         try:
-            e, other = self.engine, self.x_other()
-            videos = {e.settings.subid_code.upper(): [x for x in e.all_subids().splitlines() if x],
-                      **{str(p["code"]).upper(): p["subids"] for p in other["pages"]}}
-            return sir_check.excel_warnings(subs, videos, self.settings.fb_pages)
+            return {"ok": True, "name": name, **self._check_pairs(pairs)}
+        except Exception as exc:                         # noqa: BLE001
+            log_line("excel check", repr(exc)[:300])
+            return {"ok": False, "msg": f"The check didn't work: {exc}"}
+
+    def x_still(self, path: str) -> str:
+        """A picture of a video in one of the Pages' folders."""
+        folders = {Path(p["folder"]).resolve() for p in Settings.load().fb_pages if p.get("folder")}
+        return self.engine.still_of(path) if path and Path(path).resolve().parent in folders else ""
+
+    def x_play(self, path: str) -> bool:
+        folders = {Path(p["folder"]).resolve() for p in Settings.load().fb_pages if p.get("folder")}
+        return bool(path) and Path(path).resolve().parent in folders and self.open_path(path)
+
+    def _excel_warnings(self, links: list[str], subs: list[str]) -> list[str]:
+        from itertools import zip_longest
+        from ..errors import log_line
+        from ..products import excel_check
+        try:
+            return excel_check.summary(self._check_pairs(list(zip_longest(links, subs, fillvalue=""))))
         except Exception as exc:                     # noqa: BLE001 — a failed check must not block saving
             log_line("excel check", repr(exc)[:300])
             return []
@@ -1009,11 +1062,11 @@ class Api:
                 "links": links if any(links) else [], "msg": " ".join(o["msg"] for o in others if o["msg"]),
                 "pages": [{"code": o["code"], "subids": o["subids"]} for o in others]}
 
-    def _page_subids(self, other: dict) -> dict:
+    def _page_items(self, other: dict, prefix: str) -> list:
+        """The videos in a Page's folder with their saved scans and sub IDs."""
         folder = Path(other.get("folder") or "")
         if not other.get("folder") or not folder.is_dir():
-            return {"code": other.get("code") or other.get("name", ""), "subids": [], "links": [],
-                    "msg": f"Set {other.get('name')}'s videos folder in Settings."}
+            return []
         from ..models import QueueItem, Status
         from ..products.subid import assign_subids, clean_code
         code = clean_code(other.get("code") or "")
@@ -1026,7 +1079,14 @@ class Api:
                 item.product.custom_sub_id = re.sub(r"^([A-Za-z]{3}\d{1,2})[A-Z]+(?=[a-z0-9])", r"\1" + code,
                                                     item.product.custom_sub_id)
             items.append(item)
-        assign_subids(items, code, prefix=self.engine.date, single=bool(other.get("one_word")))     # this Page's code, today's date
+        assign_subids(items, code, prefix=prefix, single=bool(other.get("one_word")))
+        return items
+
+    def _page_subids(self, other: dict) -> dict:
+        if not other.get("folder") or not Path(other["folder"]).is_dir():
+            return {"code": other.get("code") or other.get("name", ""), "subids": [], "links": [],
+                    "msg": f"Set {other.get('name')}'s videos folder in Settings."}
+        items = self._page_items(other, self.engine.date)     # this Page's code, today's date
         subs = [i.product.display_sub_id if i.product else "" for i in items]
         missing = sum(1 for x in subs if not x)
         from ..products import photo_posts
@@ -1054,9 +1114,9 @@ class Api:
         gaps = [n for n, l in enumerate(raw, 1) if not l]
         if gaps:            # an empty row in the middle would shift every link after it onto the wrong sub ID
             return {"ok": False, "msg": f"Row {gaps[0]} has no link yet ({len(gaps)} empty). Paste links to fill them first."}
-        warn = [] if anyway else self._excel_warnings(subs)
+        warn = [] if anyway else self._excel_warnings(links, subs)
         if warn:
-            return {"ok": False, "msg": "", "ask": "Check this before you send it to sir:\n\n" + "\n".join(warn) + "\n\nSave anyway?"}
+            return {"ok": False, "msg": "", "ask": "Check this before you send it to sir:\n\n" + "\n\n".join(warn) + "\n\nSave anyway?"}
         picked = self._window.create_file_dialog(webview.SAVE_DIALOG, directory=self.engine.settings.output_dir or "",
                                                  save_filename=excel.safe_filename(name),
                                                  file_types=("Excel file (*.xlsx)",)) if self._window else None

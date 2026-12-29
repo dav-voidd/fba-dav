@@ -679,7 +679,9 @@ class Engine:
     def still(self, index: int) -> str:
         """A still frame of the video (data URI) for the preview panel."""
         item = next((i for i in self.items if i.index == int(index)), None)
-        path = item.saved_path if item else ""
+        return self.still_of(item.saved_path if item else "")
+
+    def still_of(self, path: str) -> str:
         if not path or not Path(path).is_file():
             return ""
         if path in self._still_cache:
