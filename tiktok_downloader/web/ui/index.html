@@ -776,7 +776,7 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
     <div class="xcprod" id="xc-shot" hidden><img id="xc-img" alt="" hidden style="width:64px;height:64px;object-fit:cover;border-radius:8px"><div style="flex:1;min-width:0"><b id="xc-st">Copy a screenshot of the product page, then press Ctrl+V here.</b><div class="sub mono" id="xc-sl"></div>
       <div class="row" id="xc-sf" hidden style="gap:8px;margin-top:6px"><input class="t" id="xc-sn" placeholder="Product name" aria-label="Product name" style="flex:2"><input class="t" id="xc-ss" placeholder="Shop name" aria-label="Shop name" style="flex:1"></div></div>
       <div class="row" style="gap:8px;flex:none"><button class="btn" id="xc-sc">Cancel</button><button class="btn primary" id="xc-sv" disabled>Save</button></div></div>
-    <label class="chk" id="xc-onlyl"><input type="checkbox" id="xc-only"> Only show rows to fix or look at</label>
+    <div class="row" style="justify-content:space-between;align-items:center;gap:12px"><label class="chk" id="xc-onlyl"><input type="checkbox" id="xc-only"> Only show rows to fix or look at</label><button class="btn tonal" id="xc-fixall" style="height:32px" hidden></button></div>
     <div id="xc-rows" style="overflow:auto;min-height:120px"></div>
     <div class="sub" id="xc-known" style="font-weight:600"></div>
     <div class="sub">Products come from the Gemini scan, so look at the pictures too. Click one to play the video. The app never opens links by itself. Check products opens the first page, and you go through the rest.</div>
@@ -1659,6 +1659,7 @@ function xcShow(r) {
   $('xc-title').textContent = r.bad ? `${r.bad} to fix${r.look ? `, ${r.look} to look at` : ''}` : r.look ? `${r.look} to look at` : 'Everything connects \u2713';
   $('xc-sub').textContent = `${r.name ? r.name + ' · ' : ''}${all} rows (${Object.entries(r.pages).map(([c, n]) => `${c} ${n}`).join(', ')}) · ${r.links} links · ${r.matched} matched to a video`;
   xcProd();
+  const fx = r.rows.filter((x) => x.fix).length; $('xc-fixall').hidden = fx < 2; $('xc-fixall').textContent = `Fix all ${fx} links`;
   $('xc-known').textContent = r.real ? `${r.real} of ${r.links} links were checked on Shopee's own page. ${r.sure} of ${all} rows are fully confirmed (product and shop).` : r.known === r.links ? (r.named === r.links ? 'Compared with the product name in each link. Press Check products for the real product and shop.' : `Every link was checked by shop number. ${r.links - r.named} had no product name in the original link, so look at those yourself.`)
     : `${r.known} of ${r.links} links say which product they are. For the other ${r.links - r.known}, the check can't tell what the link opens.`;
   $('xc-only').checked = fix > 0; $('xc-onlyl').hidden = !fix;
@@ -1669,7 +1670,7 @@ function xcDraw() {
   xc.rows.forEach((r) => { const g = groups[groups.length - 1]; if (g && g.link === r.link) g.rows.push(r); else groups.push({ link: r.link, rows: [r] }); });
   $('xc-rows').innerHTML = xc.general.map((g) => `<div class="xcgen"><div class="xcn ${g.level}" style="margin:0">${esc(g.text)}</div></div>`).join('')
     + groups.filter((g) => !only || g.rows.some((r) => r.level)).map((g) => `<div class="xcg"><div class="lk"><span>${esc(g.link || 'no link')}${g.rows[0].title ? `<br><b style="font-family:var(--font)">${g.rows[0].real ? 'On Shopee' : 'Link says'}: ${esc(g.rows[0].title)}</b>${g.rows[0].shopee_shop ? ` <span style="font-family:var(--font)">· ${esc(g.rows[0].shopee_shop)}</span>` : ''}` : ''}</span><span style="text-align:right">${g.rows.length} row${g.rows.length > 1 ? 's' : ''}${g.rows[0].real || !g.link ? '' : `<br><button class="linkish" data-xcs="${g.rows[0].n}">Paste screenshot</button>`}</span></div>${g.rows.map((r) =>
-      `<div class="xcr ${r.level}"><span class="n">${r.n}</span>${r.path ? `<button class="im" data-xcp="${r.n}" title="Play ${esc(r.file)}" aria-label="Play ${esc(r.file)}"></button>` : '<span></span>'}<div><div class="s">${esc(r.sub_id || 'no sub ID')}</div>${r.sure ? '<div class="xcok">\u2713 Product and shop confirmed</div>' : ''}${r.notes.map((t) => `<div class="xcn ${r.level}">${esc(t)}</div>`).join('')}${r.fix_shop ? `<button class="linkish" style="padding:0" data-xct="${r.n}">It's the same shop</button>` : ''}</div><div>${esc(r.product || '–')}<div class="sub">${esc([r.shop, r.file].filter(Boolean).join(' · '))}</div></div></div>`).join('')}</div>`).join('');
+      `<div class="xcr ${r.level}"><span class="n">${r.n}</span>${r.path ? `<button class="im" data-xcp="${r.n}" title="Play ${esc(r.file)}" aria-label="Play ${esc(r.file)}"></button>` : '<span></span>'}<div><div class="s">${esc(r.sub_id || 'no sub ID')}</div>${r.sure ? '<div class="xcok">\u2713 Product and shop confirmed</div>' : ''}${r.notes.map((t) => `<div class="xcn ${r.level}">${esc(t)}</div>`).join('')}${r.fix ? `<button class="btn tonal" style="height:30px;margin-top:6px" data-xcf="${r.n}">Fix it: use ${esc(r.fix.link.replace(/^https:\/\//, ''))}${r.fix.sub_id !== r.sub_id ? ` and ${esc(r.fix.shop)}` : ''}</button>` : ''}${r.fix_shop ? `<button class="linkish" style="padding:0" data-xct="${r.n}">It's the same shop</button>` : ''}</div><div>${esc(r.product || '–')}<div class="sub">${esc([r.shop, r.file].filter(Boolean).join(' · '))}</div></div></div>`).join('')}</div>`).join('');
   if (xcSeen) xcSeen.disconnect();
   xcSeen = new IntersectionObserver((es) => es.forEach(async (e) => {
     if (!e.isIntersecting) return; xcSeen.unobserve(e.target);
@@ -1682,7 +1683,7 @@ async function xcRun(pick) {
   const b = $(pick ? 'xc-pick' : 'x-check'), was = b.textContent; b.disabled = true; b.textContent = 'Checking…';
   try {
     const r = await api.x_check($('x-links').value, $('x-subs').value, pick);
-    if (r.ok) xcShow(r); else if (r.msg) { toast(r.msg); }
+    if (r.ok) { xcLoaded = false; xcShow(r); } else if (r.msg) { toast(r.msg); }
     return r;
   } finally { b.disabled = false; b.textContent = was; }
 }
@@ -1695,7 +1696,7 @@ $('x-check').onclick = async () => {
 };
 $('xc-pick').onclick = () => xcRun(true);
 /* the real products on Shopee: you open the pages, the extension reads them, Gemini compares the photos */
-let xcTimer = null, xcShotL = '', xcShotD = '';
+let xcLoaded = false, xcTimer = null, xcShotL = '', xcShotD = '';
 const xcPairs = () => xc.rows.map((r) => [r.link, r.sub_id]);
 const xcNew = () => new Set(xc.rows.filter((r) => r.key && !r.real && !r.key.startsWith('s-')).map((r) => r.key)).size;
 const xcBlind = () => new Set(xc.rows.filter((r) => r.link && !r.real && (!r.key || r.key.startsWith('s-'))).map((r) => r.link)).size;
@@ -1716,6 +1717,15 @@ async function xcPoll() {
 }
 $('xc-go').onclick = async () => { $('xc-go').disabled = true; const r = await api.x_products(xcPairs()); if (!r.ok) { $('xc-go').disabled = false; $('xc-pm').textContent = r.msg; return; } xcPoll(); };
 $('xc-stop').onclick = () => api.x_products_stop();
+async function xcFix(ns) {
+  const mine = [$('x-links').value, $('x-subs').value];
+  if (xc.name && !xcLoaded && (mine[0].trim() || mine[1].trim()) && !confirm(`Put the rows of ${xc.name} in File and fix them there?\n\nThe links and sub IDs in File now will be replaced.`)) return;
+  const r = await api.x_fix(xcPairs(), ns); if (!r.ok) { toast(r.msg); return; }
+  $('x-links').value = r.rows.map((x) => x[0]).join('\n') + '\n'; $('x-subs').value = r.rows.map((x) => x[1]).join('\n') + '\n'; xRefresh(); xcLoaded = true;
+  const name = xc.name; xc.rows.forEach((x, i) => { [x.link, x.sub_id] = r.rows[i]; }); await xcAgain(); xc.name = name;
+  toast(`Fixed ${r.changed} row${r.changed > 1 ? 's' : ''}. Press Create Excel file to save it.`);
+}
+$('xc-fixall').onclick = () => { const f = xc.rows.filter((r) => r.fix); if (confirm(`Change the link on ${f.length} rows?\n\n` + f.slice(0, 12).map((r) => `Row ${r.n}: ${r.fix.sub_id}\n   ${r.fix.link}`).join('\n') + (f.length > 12 ? `\nand ${f.length - 12} more` : ''))) xcFix(f.map((r) => r.n)); };
 const xcShotEnd = () => { $('xc-shot').hidden = true; xcShotL = xcShotD = ''; };
 function xcShotStart(link) { xcShotL = link; xcShotD = ''; $('xc-shot').hidden = false; $('xc-img').hidden = true; $('xc-sf').hidden = true; $('xc-sv').disabled = true; $('xc-sn').value = $('xc-ss').value = ''; $('xc-sl').textContent = link; $('xc-st').textContent = 'Copy a screenshot of the product page, then press Ctrl+V here.'; $('xc-shot').scrollIntoView({ block: 'nearest' }); }
 document.addEventListener('paste', (e) => {
@@ -1735,6 +1745,7 @@ $('xc-sv').onclick = async () => { const r = await api.x_shot_save(xcShotL, $('x
 $('xc-only').onchange = xcDraw;
 $('xc-close').onclick = () => { $('xcmodal').hidden = true; xcShotEnd(); };
 $('xc-rows').addEventListener('click', (e) => { const b = e.target.closest('[data-xcp]'); if (b) api.x_play(xc.rows[b.dataset.xcp - 1].path);
+  const f = e.target.closest('[data-xcf]'); if (f) { f.disabled = true; xcFix([+f.dataset.xcf]).finally(() => { f.disabled = false; }); }
   const p = e.target.closest('[data-xcs]'); if (p) xcShotStart(xc.rows[p.dataset.xcs - 1].link);
   const t = e.target.closest('[data-xct]'); if (t) { const r = xc.rows[t.dataset.xct - 1]; api.x_same_shop(r.key, r.shop).then(xcAgain); } });
 $('x-open').onclick = () => xSaved && api.open_path(xSaved);

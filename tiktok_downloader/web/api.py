@@ -862,6 +862,44 @@ class Api:
         product_book.save(key, p.get("shop", ""), name, shop, raw=base64.b64decode(str(data_url).split(",", 1)[1]))
         return {"ok": True}
 
+    def x_fix(self, rows: list, numbers: list) -> dict:
+        """Use the link the check suggested on these rows (and the shop that link belongs to). Returns the new rows."""
+        pairs = [(str(l), str(x)) for l, x in rows]
+        try:
+            found = {r["n"]: r for r in self._check_pairs(pairs)["rows"]}
+        except Exception as exc:                         # noqa: BLE001
+            return {"ok": False, "msg": f"Couldn't change it: {exc}"}
+        old, said = list(pairs), []
+        for n in (int(x) for x in numbers):
+            r = found.get(n)
+            if not r or not r["fix"]:
+                continue
+            fix = r["fix"]
+            if fix["sub_id"] != r["sub_id"] and r["path"] and not self._set_video_shop(r["code"], r["path"], fix["shop"]):
+                continue
+            pairs[n - 1] = (fix["link"], fix["sub_id"])
+            said.append(f"{r['sub_id']} \u2192 {fix['sub_id']}" if fix["sub_id"] != r["sub_id"] else r["sub_id"])
+        if not said:
+            return {"ok": False, "msg": "Nothing was changed."}
+        self.history.add(f"Fixed the link on {len(said)} row{'s' if len(said) > 1 else ''}", "; ".join(said[:3]),
+                         [["Old links", "\n".join(l for l, _x in old)], ["Old sub IDs", "\n".join(x for _l, x in old)]],
+                         again={"screen": "file", "links": "\n".join(l for l, _x in old), "subs": "\n".join(x for _l, x in old)})
+        return {"ok": True, "rows": [list(p) for p in pairs], "changed": len(said)}
+
+    def _set_video_shop(self, code: str, path: str, shop: str) -> bool:
+        """The video keeps the shop its sub ID says, in the list and in the saved scans."""
+        import re
+        page = next((p for p in self.settings.fb_pages if re.sub(r"[^A-Za-z]", "", p.get("code") or "").upper() == code), None)
+        item = next((i for i in self._page_items(page, self.engine.date) if i.saved_path == path and i.product), None) if page else None
+        if not item:
+            return False
+        item.product.shop = shop
+        scan_memory.remember([item])
+        for i in self.engine.items:
+            if i.product and i.saved_path and os.path.normcase(i.saved_path) == os.path.normcase(path):
+                i.product.shop = shop
+        return True
+
     def x_same_shop(self, key: str, tag: str) -> bool:
         from ..products import product_book
         product_book.same_shop(str(key), str(tag))

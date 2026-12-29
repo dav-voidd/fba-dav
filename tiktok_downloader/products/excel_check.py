@@ -99,7 +99,7 @@ def check(pairs: list[tuple[str, str]], videos: dict[str, list[dict]], pages: li
         rows.append({"n": n, "link": link, "sub_id": sub, "shop": shop_from_subid(sub), "code": _parts(sub)[1],
                      "product": v["name"] if v else "", "title": book.get(link, {}).get("name", ""), "real": bool(book.get(link, {}).get("real")),
                      "shopee_shop": book.get(link, {}).get("shop_name", ""), "key": book.get(link, {}).get("item", ""), "fix_shop": False,
-                     "match": "", "saw": "", "path": v["path"] if v else "",
+                     "match": "", "saw": "", "fix": None, "path": v["path"] if v else "",
                      "file": Path(v["path"]).name if v else "", "level": "", "notes": [],
                      "words": _content(v["name"]) if v else set()})
     general: list[dict] = []
@@ -191,6 +191,7 @@ def check(pairs: list[tuple[str, str]], videos: dict[str, list[dict]], pages: li
                     same_words = bool(r["product"] and _shared(r["product"], title))
                     wrong = _wrong_link(r["product"], link, links, book) if r["product"] else None
                     better = f" It fits {wrong[1]} better." if wrong and wrong[1] else ""
+                    r["fix"] = wrong[1] if wrong and wrong[1] else None
                     if r["match"] == "no":
                         note(r, "look" if same_words and not better else "bad",
                              f"Wrong product? The link is \u201c{title}\u201d, but the video shows \u201c{r['saw'] or r['product']}\u201d.{better}")
@@ -202,6 +203,7 @@ def check(pairs: list[tuple[str, str]], videos: dict[str, list[dict]], pages: li
                 if not wrong:
                     continue
                 level, better = wrong
+                r["fix"] = better or None
                 note(r, level, f"This video is \u201c{r['product']}\u201d, but its link is \u201c{title}\u201d."
                      + (f" It fits {better} better." if better else ""))
                 odd.append(r)
@@ -218,6 +220,7 @@ def check(pairs: list[tuple[str, str]], videos: dict[str, list[dict]], pages: li
             best = next((l for l, c in uses.most_common() if l != link and c > uses[link]), "")
             if best:
                 text += f" The other {product_word(r['sub_id'])} rows use {best}"
+                r["fix"] = best
             note(r, "bad" if best else "look", text)
         if len(group) == 1 and group[0] not in odd:  # one video of a product with a link of its own
             r = group[0]
@@ -273,6 +276,18 @@ def check(pairs: list[tuple[str, str]], videos: dict[str, list[dict]], pages: li
         for r in same:
             note(r, "look", "Exact same video as row " + ", ".join(str(o["n"]) for o in same if o is not r) + ".")
 
+    # what the Fix button would change: the link, and the shop that goes with that link
+    taken = {r["sub_id"] for r in rows}
+    for r in rows:
+        if not r["fix"]:
+            continue
+        shops = {o["shop"] for o in rows if o["link"] == r["fix"] and o["shop"]}
+        shop = next(iter(shops)) if len(shops) == 1 else r["shop"]
+        sub = r["sub_id"][:-len(r["shop"])] + shop if r["shop"] else r["sub_id"]
+        if sub != r["sub_id"] and sub in taken:
+            r["fix"] = None                      # that sub ID is already on another row
+            continue
+        r["fix"] = {"link": r["fix"], "sub_id": sub, "shop": shop if r["shop"] else ""}
     for r in rows:
         del r["words"]
         r["sure"] = not r["level"] and r["match"] == "yes" and bool(r.pop("shop_ok", False) or not has_shops)
