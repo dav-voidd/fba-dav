@@ -442,6 +442,12 @@ class Api:
     def s_code(self, code: str) -> dict:
         return self.engine.set_code(code)
 
+    def s_one_word(self, on: bool) -> dict:
+        r = self.engine.set_one_word(bool(on))
+        self.history.add("One-word sub IDs turned " + ("on" if on else "off"), self.engine.folder.name,
+                         [["Sub IDs", self.engine.all_subids()]])
+        return r
+
     def s_shop(self, indexes: list, shop: str) -> dict:
         self.history.subid_step(lambda: self.engine.set_shop(indexes, shop), f"Set the shop on {len(indexes)} sub IDs")
         return self.engine.state()
@@ -1020,7 +1026,7 @@ class Api:
                 item.product.custom_sub_id = re.sub(r"^([A-Za-z]{3}\d{1,2})[A-Z]+(?=[a-z0-9])", r"\1" + code,
                                                     item.product.custom_sub_id)
             items.append(item)
-        assign_subids(items, code, prefix=self.engine.date)     # this Page's code, today's date
+        assign_subids(items, code, prefix=self.engine.date, single=bool(other.get("one_word")))     # this Page's code, today's date
         subs = [i.product.display_sub_id if i.product else "" for i in items]
         missing = sum(1 for x in subs if not x)
         from ..products import photo_posts

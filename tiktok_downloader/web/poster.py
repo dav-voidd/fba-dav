@@ -165,7 +165,8 @@ class Poster:
             s.fb_pages.append({"id": page_id, "name": name, "token": page_token, "code": old.get("code", ""),
                                "folder": old.get("folder", ""),
                                # a Page added later may have other people posting on it: only count your own posts
-                               "shared": old.get("shared", bool(saved))})
+                               "shared": old.get("shared", bool(saved)),
+                               "one_word": bool(old.get("one_word"))})
         ids = {p[0] for p in usable}
         keep = s.fb_page_id if s.fb_page_id in {p["id"] for p in s.fb_pages} else usable[0][0]
         page = next(p for p in s.fb_pages if p["id"] == keep)

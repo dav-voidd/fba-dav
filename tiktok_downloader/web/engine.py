@@ -446,9 +446,15 @@ class Engine:
                       bool(failed and not scanned))
         self.scan_status = ""
 
+    @property
+    def one_word(self) -> bool:
+        """This Page's sub IDs use one word for the product (DEC29LGcollagen1 instead of DEC29LGavocadocollagen1)."""
+        s = self.settings
+        return any(p.get("one_word") for p in s.fb_pages if p.get("id") == s.fb_page_id)
+
     def refresh_subids(self) -> None:
         if not self.scanner.is_running:
-            assign_subids(self.items, self.settings.subid_code, prefix=self.date)
+            assign_subids(self.items, self.settings.subid_code, prefix=self.date, single=self.one_word)
 
     def remember(self) -> None:
         scan_memory.remember(self.items)
@@ -599,6 +605,24 @@ class Engine:
         self.refresh_subids()
         return self.state()
 
+    def set_one_word(self, on: bool) -> dict:
+        if self.scanner.is_running:
+            self._say("Wait for the scan to finish first.", True)
+            return self.state()
+        s = self.settings = Settings.load()
+        page = next((p for p in s.fb_pages if p.get("id") == s.fb_page_id), None)
+        if not page:
+            self._say("Pick a Page first.", True)
+            return self.state()
+        page["one_word"] = on
+        s.save()
+        self.refresh_subids()
+        self.remember()
+        edited = sum(1 for i in self.items if i.product and i.product.custom_sub_id)
+        self._say(f"{page.get('code') or page['name']}: " + ("one-word" if on else "normal") + " sub IDs."
+                  + (f" {edited} you typed yourself stayed the same." if edited else ""))
+        return self.state()
+
     def _by_index(self, indexes: list[int]) -> list[QueueItem]:
         wanted = set(int(i) for i in indexes)
         return [i for i in self.items if i.index in wanted]
@@ -742,6 +766,6 @@ class Engine:
                 + sum(1 for r in self.drive_files if r["state"] in ("waiting", "failed")),
                 "failed": sum(1 for i in self.items if i.status is Status.FAILED),
                 "scan_failed": sum(1 for i in self.items if i.status is Status.DONE and not i.product and i.scan_error),
-                "date": self.date, "code": self.settings.subid_code, "folder": str(self.folder),
+                "date": self.date, "code": self.settings.subid_code, "one_word": self.one_word, "folder": str(self.folder),
                 "quality": self.settings.quality, "auto_scan": self.settings.auto_scan,
                 "gemini": bool(self.settings.gemini_api_key)}

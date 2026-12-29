@@ -72,10 +72,23 @@ def make_subid(short_name: str, when: date | None = None, code: str = "IC",
     return start + clean_code(code) + product_slug(short_name) + (str(number) if number else "")
 
 
+def one_word(product, taken: set[str]) -> str:
+    """One word for the product: the last word of its short name ("avocado collagen" -> "collagen"). When another
+    product already has that word, the next best one ("oatmeal cereal" -> "oatmeal"), so two products never share a
+    sub ID. "" when every word is taken."""
+    def words(text: str) -> list[str]:
+        return [w for w in re.findall(r"[a-z0-9]+", (text or "").lower()) if len(w) > 2 and w[0].isalpha()]
+    short = words(" ".join((product.short_name or "").split()[:2]))
+    for word in short[::-1] + [w for w in words(product.name) if w not in _FILLER]:
+        if _singular(word) not in taken:
+            return word
+    return ""
+
+
 def assign_subids(items: Iterable[QueueItem], code: str = "IC", when: date | None = None,
-                  prefix: str | None = None) -> None:
+                  prefix: str | None = None, single: bool = False) -> None:
     """Give every recognised item its sub ID. Videos of the same product share one name
-    (taken from the first of them) and are numbered 1, 2, 3… in queue order."""
+    (taken from the first of them) and are numbered 1, 2, 3… in queue order. ``single``: one-word product names."""
     scanned = [item for item in items if item.product]
     groups: list[list] = []  # each: [representative product, items...]
     for item in scanned:
@@ -85,9 +98,14 @@ def assign_subids(items: Iterable[QueueItem], code: str = "IC", when: date | Non
                 break
         else:
             groups.append([item.product, item])
+    taken: set[str] = set()
     for representative, *members in groups:
+        name = representative.short_name
+        if single:
+            name = one_word(representative, taken) or product_slug(name)
+            taken.add(_singular(name))
         for number, item in enumerate(members, 1):
-            item.product.sub_id = make_subid(representative.short_name, when, code,
+            item.product.sub_id = make_subid(name, when, code,
                                              number if len(members) > 1 else None, prefix)
 
 

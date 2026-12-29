@@ -698,6 +698,7 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
   <section class="card opts">
     <div class="grp"><span class="lbl">Date</span><input class="t" id="s2-date" style="width:90px;font-family:var(--mono)"><button class="linkish" id="s2-today">Today</button><button class="linkish" id="s2-tom">Tomorrow</button></div>
     <div class="grp"><span class="lbl">Code</span><input class="t" id="s2-code" style="width:70px;font-family:var(--mono)"></div>
+    <button class="btn" id="s2-one" style="height:34px" title="Only for the Page you're on. DEC29LGavocadocollagen1 becomes DEC29LGcollagen1">One word: off</button>
     <div class="grp"><span class="lbl">Shop</span><input class="t" id="s2-shop" placeholder="FOODCART" style="width:170px;font-family:var(--mono)">
       <button class="btn tonal" id="s2-addshop" style="height:34px">Add to selected</button><button class="linkish" id="s2-rmshop">Remove</button></div>
     <button class="btn" id="s2-list" style="height:34px">Shops from list</button>
@@ -1365,7 +1366,9 @@ function renderList(force) {
   $('s2-copy').disabled = !s.ready;
   if (document.activeElement !== $('s2-date')) $('s2-date').value = s.date;
   if (document.activeElement !== $('s2-code')) $('s2-code').value = s.code;
-  $('s2-example').textContent = `e.g. ${s.date}${s.code}ledflashlight · repeats get 1, 2…`;
+  $('s2-one').textContent = s.one_word ? 'One word: on' : 'One word: off'; $('s2-one').classList.toggle('tonal', !!s.one_word);
+  $('s2-one').disabled = s.scanning;
+  $('s2-example').textContent = `e.g. ${s.date}${s.code}${s.one_word ? 'flashlight' : 'ledflashlight'} · repeats get 1, 2…`;
 
   const key = JSON.stringify([s.rows.map((r) => ({ ...r, pct: 0, status: r.cls === 'run' && /^Downloading/.test(r.status) ? 'Downloading' : r.status })), s.drive, [...selected], pvIndex]);
   const editing = document.activeElement && document.activeElement.classList.contains('sub');
@@ -1457,6 +1460,11 @@ $('s2-date').onchange = async (e) => { cs = await api.s_date(e.target.value, nul
 $('s2-today').onclick = async () => { cs = await api.s_date('', 0); lastRows = ''; renderList(true); };
 $('s2-tom').onclick = async () => { cs = await api.s_date('', 1); lastRows = ''; renderList(true); };
 $('s2-code').onchange = async (e) => { cs = await api.s_code(e.target.value); lastRows = ''; renderList(true); refreshInfo(); };
+$('s2-one').onclick = async () => {
+  const on = !cs.one_word;
+  cs = await api.s_one_word(on); lastRows = ''; renderList(true);
+  if (!!cs.one_word === on) toast('Sub IDs changed. Copy them again.');
+};
 $('s2-addshop').onclick = async () => {
   if (!selected.size) { toast('Click the rows you want first (Shift+click for a range)'); return; }
   if (!$('s2-shop').value.trim()) { toast('Type the shop name first'); return; }

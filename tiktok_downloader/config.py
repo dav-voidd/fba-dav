@@ -54,7 +54,8 @@ class Settings:
             settings.fb_token = unprotect(str(settings.fb_token or ""))
             settings.fb_pages = [{"id": str(p.get("id", "")), "name": str(p.get("name", "")),
                                   "token": unprotect(str(p.get("token", ""))),
-                                  "code": str(p.get("code", "")), "folder": str(p.get("folder", "")), "shared": bool(p.get("shared"))}
+                                  "code": str(p.get("code", "")), "folder": str(p.get("folder", "")), "shared": bool(p.get("shared")),
+                                  "one_word": bool(p.get("one_word"))}
                                  for p in (settings.fb_pages or []) if isinstance(p, dict) and p.get("id")]
             settings.gemini_model = ""  # always start on the newest Flash; old fallbacks were slow
             return settings
