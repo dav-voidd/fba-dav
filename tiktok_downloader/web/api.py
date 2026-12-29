@@ -738,6 +738,12 @@ class Api:
         except facebook.FacebookError as exc:
             return {"ok": False, "msg": f"Couldn't get the posts: {exc}"}
         posts.sort(key=lambda p: p["created"])
+        shared = {p["id"] for p in s.fb_pages if p.get("shared")}
+        hidden = 0
+        if shared and not sheet:                      # other people's posts must not end up in your ads rows
+            mine = {facebook.split_id(e.get("post_id", ""))[1] for _p, e in facebook.all_posts()} - {""}
+            keep = [p for p in posts if facebook.split_id(p["id"])[0] not in shared or facebook.split_id(p["id"])[1] in mine]
+            hidden, posts = len(posts) - len(keep), keep
 
         def key(url: str) -> str:
             return url.strip().rstrip("/").split("?")[0].lower().replace("http://", "https://")
@@ -770,7 +776,7 @@ class Api:
                              "has_link": "http" in p.get("message", "").lower(),
                              "url": (p.get("link") or facebook.post_url(pid, post)) if p.get("id") else "",
                              "shop_link": shop.group(0) if shop else ""})
-        return {"ok": True, "posts": rows_out, "excel": bool(sheet)}
+        return {"ok": True, "posts": rows_out, "excel": bool(sheet), "hidden": hidden}
 
     # ---------------------------------------------------------------- fill the day (IC)
 
@@ -1134,7 +1140,7 @@ class Api:
         s = self.settings = Settings.load()
         key = s.gemini_api_key or ""
         return {"pages": [{"id": p["id"], "name": p["name"], "code": p.get("code", ""), "folder": p.get("folder", ""),
-                           "connected": bool(p.get("token"))} for p in _ordered(s.fb_pages)],
+                           "connected": bool(p.get("token")), "shared": bool(p.get("shared"))} for p in _ordered(s.fb_pages)],
                 "active": s.fb_page_id,
                 "gemini": bool(key), "gemini_hint": (key[:4] + "…" + key[-4:]) if len(key) > 10 else "",
                 "quality": s.quality, "numbered": s.numbered_filenames, "auto_scan": s.auto_scan,
@@ -1173,6 +1179,8 @@ class Api:
             if not page:
                 continue
             others = [p for p in s.fb_pages if p is not page]
+            if "shared" in edit:
+                page["shared"] = bool(edit["shared"])
             if "code" in edit:                        # letters only: sub IDs are read as date + CODE + product
                 code = re.sub(r"[^A-Za-z]", "", str(edit["code"])).upper()
                 twin = next((p for p in others if code and (p.get("code") or "").upper() == code), None)

@@ -956,6 +956,7 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
       <button class="btn primary" id="s-connect" style="height:36px">Connect</button>
       <button class="linkish" id="s-guide">How to get it</button>
     </div>
+    <div id="s-connmsg" role="status" style="line-height:1.5" hidden></div>
   </section>
 
   <section class="card set">
@@ -2000,7 +2001,7 @@ $('d-get').onclick = async () => {
   $('d-get').disabled = false;
   if (!r.ok) { $('d-status').textContent = r.msg; $('d-statusline').classList.add('err'); dRender(); return; }
   $('d-statusline').classList.remove('err');
-  dPosts = r.posts; dRender(); handoff($('d-rows'));
+  dPosts = r.posts; dRender(); handoff($('d-rows')); if (r.hidden) toast(`${r.hidden} posts by other people are hidden`);
 };
 ['d-only', 'd-shops'].forEach((id) => $(id).addEventListener('change', dRender));
 $('d-search').addEventListener('input', dRender);
@@ -2228,7 +2229,7 @@ async function loadSettings() {
   const st = await api.get_settings();
   $('s-pages').innerHTML = st.pages.map((p) => `
     <div class="prow" data-id="${esc(p.id)}">
-      <div><span class="nm">${esc(p.name)}</span>${p.id === st.active ? '<span class="act">ACTIVE</span>' : ''}<div class="${p.connected ? 'ok' : 'bad'}">${p.connected ? '✓ connected' : '✕ no token'}</div></div>
+      <div><span class="nm">${esc(p.name)}</span>${p.id === st.active ? '<span class="act">ACTIVE</span>' : ''}<div class="${p.connected ? 'ok' : 'bad'}">${p.connected ? '✓ connected' : '✕ no token'}</div><label class="chk" style="font-size:12px;margin-top:4px" title="Pay and Posts by date only use the posts you made with this app"><input type="checkbox" class="shared" ${p.shared ? 'checked' : ''}> Others post here too</label></div>
       <input class="t code" value="${esc(p.code)}" maxlength="6" aria-label="Sub ID code for ${esc(p.name)}">
       <div class="fold"><span class="p" title="${esc(p.folder)}">${esc(p.folder || 'no folder yet')}</span></div>
       <div class="fold"><button class="btn pick">Change…</button><button class="btn open" ${p.folder ? '' : 'disabled'}>Open</button><button class="btn rm" title="Remove this Page">✕</button></div>
@@ -2236,6 +2237,7 @@ async function loadSettings() {
   $('s-pages').querySelectorAll('.prow').forEach((row) => {
     const id = row.dataset.id;
     row.querySelector('.code').oninput = (e) => saveSoon({ pages: [{ id, code: e.target.value }] });
+    row.querySelector('.shared').onchange = async (e) => { await save({ pages: [{ id, shared: e.target.checked }] }); week = null; };
     row.querySelector('.pick').onclick = async () => {
       const cur = row.querySelector('.p').title;
       const picked = await api.pick_folder(cur);
@@ -2268,11 +2270,12 @@ async function loadSettings() {
 }
 $('s-connect').onclick = async () => {
   const t = $('s-token').value.trim(); if (!t) return;
-  $('s-connect').disabled = true;
+  $('s-connect').disabled = true; $('s-connmsg').hidden = false; $('s-connmsg').className = ''; $('s-connmsg').textContent = 'Asking Facebook…';
   const r = await api.p_connect(t); $('s-connect').disabled = false; $('s-token').value = '';
-  toast(r.status); loadSettings(); refreshInfo();
+  $('s-connmsg').hidden = false; $('s-connmsg').className = r.cls === 'ok' ? 'ok' : r.cls === 'bad' ? 'bad' : 'warn'; $('s-connmsg').textContent = r.status;
+  loadSettings(); refreshInfo();
 };
-$('s-guide').onclick = () => { api.open_url('https://developers.facebook.com/tools/explorer/'); alert('Tokens that don\'t expire, for all your Pages at once:\n1) Graph API Explorer → pick your app → User Token with pages_show_list, pages_read_engagement, pages_manage_posts, pages_manage_engagement, read_insights → Generate Access Token. When Facebook asks which Pages, tick ALL of them, also the ones you already use.\n2) Click the blue (i) → Open in Access Token Tool → Extend Access Token → copy the long token.\n3) Paste it here and click Connect.'); };
+$('s-guide').onclick = () => { api.open_url('https://developers.facebook.com/tools/explorer/'); alert('One token for all your Pages:\n\n1) In Graph API Explorer, pick your app. Under "User or Page" pick User Token, NOT a Page name.\n2) Permissions: pages_show_list, pages_read_engagement, pages_manage_posts, pages_manage_engagement, read_insights, business_management (needed for Pages shared through a Business account).\n3) Generate Access Token. When Facebook asks which Pages, tick ALL of them, old and new.\n4) Press the blue (i) → Open in Access Token Tool → Extend Access Token. Copy the long token.\n5) Paste it here and press Connect.'); };
 $('s-openold').onclick = async () => { if (!(await api.open_old())) toast('Nothing moved yet'); };
 $('s-shortcut').onclick = async () => { const r = await api.make_shortcut(); toast(r.msg); };
 $('s-keysave').onclick = async () => {

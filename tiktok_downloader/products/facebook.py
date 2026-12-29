@@ -254,6 +254,27 @@ class FacebookClient:
         return [(str(p["id"]), str(p.get("name") or p["id"]), str(p["access_token"]))
                 for p in data.get("data", []) if p.get("id") and p.get("access_token")]
 
+    def token_pages(self) -> tuple[str, list[tuple[str, str, str]]]:
+        """What a pasted token is: ("user", its Pages as (id, name, Page token; "" = no posting access)) or
+        ("page", []) when it belongs to one Page only. Real errors (expired, no internet) are raised."""
+        try:
+            data = self._call("GET", f"{GRAPH}/me/accounts", {"fields": "id,name,access_token", "limit": "100"})
+        except FacebookError as exc:
+            if "accounts" in str(exc) and "nonexisting field" in str(exc):
+                return "page", []
+            raise
+        return "user", [(str(p["id"]), str(p.get("name") or p["id"]), str(p.get("access_token") or ""))
+                        for p in data.get("data", []) if p.get("id")]
+
+    def hours_left(self) -> float | None:
+        """Hours until this token stops working. None = never, or Facebook doesn't say."""
+        try:
+            data = self._call("GET", f"{GRAPH}/debug_token", {"input_token": self._token}).get("data") or {}
+        except FacebookError:
+            return None
+        end = int(data.get("expires_at") or 0)
+        return (end - time.time()) / 3600 if end else None
+
     def post_reel(self, video: Path, text: str, comment: str,
                   on_stage: Callable[[str], None] = lambda _s: None) -> Posted:
         if not self.page_id:

@@ -33,9 +33,19 @@ def count_posts(pages: list[dict], days: list[dt.date],
     counts: dict[str, dict[str, int]] = {}
     source = "Facebook (every post on the Page, by hand or by the app)"
     today = dt.date.today()
+    own: dict[tuple, int] = {}
+    shared = [p.get("code") or p["name"] for p in pages if p.get("shared")]
+    if shared:
+        source += f". {', '.join(shared)}: only the posts you made with this app"
+        for _path, entry in facebook.all_posts():
+            k = (entry.get("page_id", ""), entry.get("posted_at", "")[:10])
+            own[k] = own.get(k, 0) + 1
+
     def one(page: dict, day: dt.date) -> int:
         if day > today:
             return 0
+        if page.get("shared"):                     # others post there too: only what this app posted is yours
+            return own.get((page["id"], str(day)), 0)
         key = (page["id"], str(day))
         if day < today and key in _PAST_DAYS:      # a past day doesn't change: ask Facebook once per session
             return _PAST_DAYS[key]

@@ -131,26 +131,57 @@ class Poster:
         if not token:
             self._say("Paste a token first.", "bad")
             return self.state()
+        s = self.settings = Settings.load()
+        saved = {p["id"]: p for p in s.fb_pages}
         try:
             client = facebook.FacebookClient(token)
-            found = client.pages()
-            pages = found or [(lambda p: (p.id, p.name, token))(client.connect())]
+            kind, pages = client.token_pages()
+            if kind == "page":
+                one = client.connect()
+                if s.fb_pages:                        # keep what works: this can't add another Page anyway
+                    self._say(f"That token is only for {one.name}, so nothing changed. In Graph API Explorer, under "
+                              "“User or Page”, pick User Token (not a Page name), then generate it again.", "bad")
+                    return self.state()
+                pages = [(one.id, one.name, token)]
+            left = client.hours_left()
         except Exception as exc:
             message = str(exc) or "Couldn't connect."
             log_line("facebook connect failed", message[:300])
             self._say(message, "bad")
             return self.state()
-        s = self.settings = Settings.load()
-        for page_id, name, page_token in pages:
-            old = next((p for p in s.fb_pages if p.get("id") == page_id), {})
+        usable = [p for p in pages if p[2]]
+        blocked = [p[1] for p in pages if not p[2]]
+        if left is not None and left < 48:            # its Page tokens would die with it and replace good ones
+            self._say(f"This token stops working in about {max(1, round(left))} hour(s), so nothing changed. Press the blue (i) → "
+                      "Open in Access Token Tool → Extend Access Token, then paste the long one.", "bad")
+            return self.state()
+        if not usable:
+            self._say((f"You can't post on {', '.join(blocked)} yet. Ask for content access on it." if blocked else
+                       "This token has no Pages in it. Generate it again: add business_management and tick your Pages when Facebook asks."), "bad")
+            return self.state()
+        for page_id, name, page_token in usable:
+            old = saved.get(page_id, {})
             s.fb_pages = [p for p in s.fb_pages if p.get("id") != page_id]
             s.fb_pages.append({"id": page_id, "name": name, "token": page_token, "code": old.get("code", ""),
-                               "folder": old.get("folder", "")})
-        keep = s.fb_page_id if any(p[0] == s.fb_page_id for p in pages) else pages[0][0]
+                               "folder": old.get("folder", ""),
+                               # a Page added later may have other people posting on it: only count your own posts
+                               "shared": old.get("shared", bool(saved))})
+        ids = {p[0] for p in usable}
+        keep = s.fb_page_id if s.fb_page_id in {p["id"] for p in s.fb_pages} else usable[0][0]
         page = next(p for p in s.fb_pages if p["id"] == keep)
         s.fb_token, s.fb_page_id, s.fb_page_name = page["token"], page["id"], page["name"]
         s.save()
-        self._say(f"Connected: saved {len(pages)} Page(s) ✓", "ok")
+        new = [n for i, n, _t in usable if i not in saved]
+        missing = [p["name"] for i, p in saved.items() if i not in ids]
+        note = f"Connected: {', '.join(n for _i, n, _t in usable)}."
+        if saved:
+            note += f" New: {', '.join(new)}. Set its code and folder above." if new else \
+                " These were already connected. If you expected a new Page, generate the token again: add business_management and tick that Page when Facebook asks."
+        if blocked:
+            note += f" You can't post on {', '.join(blocked)} yet: ask for content access."
+        if missing:
+            note += f" Not in this token: {', '.join(missing)}. Next time tick all your Pages."
+        self._say(note, "warn" if (saved and not new) or blocked or missing else "ok")
         return self.state()
 
     def remove_page(self, page_id: str) -> dict:
