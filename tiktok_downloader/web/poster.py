@@ -342,7 +342,8 @@ class Poster:
                 continue
             name, scan_slug = cols[1], slug_from_subid(cols[5])
             words = [w for w in re.findall(r"[a-z]+", f"{name} {cols[2]}".lower()) if len(w) >= 4]
-            fits = (name_fits(slug, name) or name_fits(slug, scan_slug) or name_fits(scan_slug, slug)
+            fits = (slug == scan_slug or slug in re.findall(r"[a-z0-9]+", f"{name} {cols[2]}".lower())   # "oil", "set"
+                    or name_fits(slug, name) or name_fits(slug, scan_slug) or name_fits(scan_slug, slug)
                     or any(w in slug for w in words))
             info.append((slug, name, "ok" if fits else "no"))
         matched = wrong = unknown = 0
@@ -356,8 +357,8 @@ class Poster:
                 matched += 1
                 job.match, job.match_cls = f"{where}✓ {job.sub_id}", "ok"
             else:
-                mine = [j for j, x in enumerate(self.jobs) if x.page_id == job.page_id]   # rows alternate IC/DT:
-                at = mine.index(i)                                                      # compare within the Page
+                mine = [j for j, x in enumerate(self.jobs) if x.page_id == job.page_id]   # compare within the Page
+                at = mine.index(i)
                 near = mine[max(0, at - 1):at] + mine[at + 1:at + 2]
                 same = [info[j][2] for j in near if info[j][0] == slug and info[j][2] != "?"]
                 if same and all(v == "ok" for v in same):
