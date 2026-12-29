@@ -90,9 +90,21 @@ def _records(pages: list[dict]) -> list[dict]:
     return out
 
 
+def _newer(record: dict) -> bool:
+    """The same video was scanned again for a new post: its new sub ID isn't the one the old post had."""
+    try:
+        posted = dt.datetime.fromisoformat(record["posted_at"][:10]).date()
+        day = _parts(record["sub_id"])[0]
+        made = min((dt.datetime.strptime(f"{day} {y}", "%b%d %Y").date() for y in range(posted.year - 1, posted.year + 2)),
+                   key=lambda d: abs((d - posted).days))
+    except (ValueError, KeyError, TypeError):
+        return False
+    return (made - posted).days > 3              # tomorrow's videos posted tonight still count
+
+
 def used_before(subs: list[str], pages: list[dict]) -> list[str]:
     """Sub IDs from ``subs`` that already belong to a post."""
-    done = {_same(r["sub_id"]) + _parts(r["sub_id"])[1] for r in _records(pages) if r["sub_id"]}
+    done = {_same(r["sub_id"]) + _parts(r["sub_id"])[1] for r in _records(pages) if r["sub_id"] and not _newer(r)}
     return [s for s in dict.fromkeys(subs) if _same(s) + _parts(s)[1] in done]
 
 
