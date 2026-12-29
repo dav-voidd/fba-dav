@@ -8,12 +8,42 @@ import hashlib
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from . import link_book
 from .sir_check import _parts, product_word, used_before
 from .subid import _FILLER, _words, shop_from_subid
 
 
 def _content(name: str) -> set[str]:
     return {w for w in _words(name) if len(w) > 2 and w not in _FILLER}
+
+
+def _shared(name: str, title: str) -> set[str]:
+    """The video's product words that are in the Shopee title ("eyeshadow" is in "eye shadow", and the other way)."""
+    other, flat = _content(title), "".join(_words(title))
+    return {w for w in _content(name) if w in other or (len(w) > 3 and w in flat) or any(len(o) > 3 and o in w for o in other)}
+
+
+def _wrong_link(product: str, link: str, links, book: dict) -> tuple[str, str] | None:
+    """(level, link that fits better) when the product doesn't fit the Shopee title of its link. Never says "bad"
+    without a clearly better link in the same Excel."""
+    own_title = book[link]["name"]
+    own = _shared(product, own_title)
+    best, better = set(), ""
+    for other in links:
+        b = book.get(other, {})
+        if not b.get("name") or b["item"] == book[link]["item"]:
+            continue
+        x, y = _content(b["name"]), _content(own_title)
+        if x and y and len(x & y) / len(x | y) >= 0.5:      # the same kind of product from another shop
+            continue
+        hit = _shared(product, b["name"])
+        if len(hit) > len(best):
+            best, better = hit, other
+    if not own:
+        return ("bad", better) if len(best) > 1 else ("look", "")
+    if own < best and len(best) - len(own) >= 2:            # only brand words fit its own link, the rest fits another
+        return "bad", better
+    return None
 
 
 def _fingerprint(path: str) -> str:
@@ -57,11 +87,12 @@ def _odd_ones(rows: list[dict]) -> list[dict]:
 def check(pairs: list[tuple[str, str]], videos: dict[str, list[dict]], pages: list[dict]) -> dict:
     """``pairs`` = (link, sub ID) per row. ``videos`` = {Page code: [{path, sub_id, name, shop}]}, in folder order."""
     rows = []
+    book = link_book.load()                      # short link -> the Shopee product it was made from
     by_sub = {v["sub_id"]: v for vs in videos.values() for v in vs if v["sub_id"]}
     for n, (link, sub) in enumerate(pairs, 1):
         v = by_sub.get(sub)
         rows.append({"n": n, "link": link, "sub_id": sub, "shop": shop_from_subid(sub), "code": _parts(sub)[1],
-                     "product": v["name"] if v else "", "path": v["path"] if v else "",
+                     "product": v["name"] if v else "", "title": book.get(link, {}).get("name", ""), "path": v["path"] if v else "",
                      "file": Path(v["path"]).name if v else "", "level": "", "notes": [],
                      "words": _content(v["name"]) if v else set()})
     general: list[dict] = []
@@ -137,8 +168,24 @@ def check(pairs: list[tuple[str, str]], videos: dict[str, list[dict]], pages: li
             for r in group:
                 if r["shop"] and (tie or r["shop"] != usual):
                     note(r, "bad", "One link, two shops: " + " and ".join(shops) + ".")
-        odd = _odd_ones(group)
-        for r in odd:
+        title = book.get(link, {}).get("name", "")
+        if title:                                # the link's own product name is known: compare with that instead
+            odd = []
+            for r in group:
+                wrong = _wrong_link(r["product"], link, links, book) if r["product"] else None
+                if not wrong:
+                    continue
+                level, better = wrong
+                note(r, level, f"This video is \u201c{r['product']}\u201d, but its link was made from \u201c{title}\u201d."
+                     + (f" It fits {better} better." if better else ""))
+                odd.append(r)
+        else:
+            odd = _odd_ones(group)
+        clash = book.get(link, {}).get("clash")
+        if clash:
+            for r in group:
+                note(r, "bad", "Shopee gave this same short link for two different products. Shorten it again.")
+        for r in odd if not title else []:
             others = [o for o in group if o is not r]
             text = f"This video is \u201c{r['product']}\u201d, but its link is also on \u201c{others[0]['product'] or others[0]['sub_id']}\u201d."
             uses = of_product[(r["code"], product_word(r["sub_id"]))]
@@ -152,6 +199,23 @@ def check(pairs: list[tuple[str, str]], videos: dict[str, list[dict]], pages: li
             if count >= 3 and best != link:
                 note(r, "look", f"The other {count} {product_word(r['sub_id'])} rows use a different link: {best}")
 
+    # shop numbers: the same shop can't have two names in the Excel
+    names_of, numbers_of = defaultdict(set), defaultdict(set)
+    for r in rows:
+        number = book.get(r["link"], {}).get("shop")
+        if number and r["shop"]:
+            names_of[number].add(r["shop"])
+            numbers_of[r["shop"]].add(number)
+    for r in rows:
+        number = book.get(r["link"], {}).get("shop")
+        if number and r["shop"] and len(names_of[number]) > 1:
+            note(r, "bad", "These links are from one Shopee shop, but the sub IDs say " + " and ".join(sorted(names_of[number])) + ".")
+        elif number and r["shop"] and len(numbers_of[r["shop"]]) > 1:
+            usual, count = Counter(book[o["link"]]["shop"] for o in rows if o["shop"] == r["shop"]
+                                   and book.get(o["link"], {}).get("shop")).most_common(1)[0]
+            if number != usual or count * 2 <= sum(o["shop"] == r["shop"] and o["link"] in book for o in rows):
+                note(r, "look", f"{r['shop']} rows here have links from {len(numbers_of[r['shop']])} different Shopee shops.")
+
     row_of = {r["path"]: r for r in rows if r["path"]}
     for group in _same_files([v for vs in videos.values() for v in vs if v["path"] in row_of]):
         same = [row_of[v["path"]] for v in group]
@@ -162,7 +226,8 @@ def check(pairs: list[tuple[str, str]], videos: dict[str, list[dict]], pages: li
         del r["words"]
     bad = sum(r["level"] == "bad" for r in rows) + sum(g["level"] == "bad" for g in general)
     look = sum(r["level"] == "look" for r in rows) + sum(g["level"] == "look" for g in general)
-    return {"rows": rows, "general": general, "bad": bad, "look": look, "links": len(links),
+    return {"rows": rows, "general": general, "bad": bad, "look": look, "links": len(links), "known": sum(l in book for l in links),
+            "named": sum(bool(book.get(l, {}).get("name")) for l in links),
             "matched": sum(bool(r["path"]) for r in rows),
             "pages": dict(Counter(r["code"] or "?" for r in rows))}
 

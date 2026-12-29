@@ -772,6 +772,7 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
       <div class="row" style="gap:8px"><button class="btn" id="xc-pick">Check a saved Excel</button><button class="btn primary" id="xc-close">Close</button></div></div>
     <label class="chk" id="xc-onlyl"><input type="checkbox" id="xc-only"> Only show rows to fix or look at</label>
     <div id="xc-rows" style="overflow:auto;min-height:120px"></div>
+    <div class="sub" id="xc-known" style="font-weight:600"></div>
     <div class="sub">Products come from the Gemini scan, so look at the pictures too. Click one to play the video. Shopee links aren't opened, because that counts as a click.</div>
   </div>
 </div>
@@ -1647,6 +1648,8 @@ function xcShow(r) {
   xc = r; const all = r.rows.length, fix = r.bad + r.look;
   $('xc-title').textContent = r.bad ? `${r.bad} to fix${r.look ? `, ${r.look} to look at` : ''}` : r.look ? `${r.look} to look at` : 'Everything connects \u2713';
   $('xc-sub').textContent = `${r.name ? r.name + ' · ' : ''}${all} rows (${Object.entries(r.pages).map(([c, n]) => `${c} ${n}`).join(', ')}) · ${r.links} links · ${r.matched} matched to a video`;
+  $('xc-known').textContent = r.known === r.links ? (r.named === r.links ? 'Every link was checked against the Shopee product it was made from.' : `Every link was checked by shop number. ${r.links - r.named} had no product name in the original link, so look at those yourself.`)
+    : `${r.known} of ${r.links} links were shortened in this app, so their Shopee product is known. For the other ${r.links - r.known}, the check can't tell what the link opens.`;
   $('xc-only').checked = fix > 0; $('xc-onlyl').hidden = !fix;
   $('xcmodal').hidden = false; xcDraw();
 }
@@ -1654,7 +1657,7 @@ function xcDraw() {
   const only = $('xc-only').checked, groups = [];
   xc.rows.forEach((r) => { const g = groups[groups.length - 1]; if (g && g.link === r.link) g.rows.push(r); else groups.push({ link: r.link, rows: [r] }); });
   $('xc-rows').innerHTML = xc.general.map((g) => `<div class="xcgen"><div class="xcn ${g.level}" style="margin:0">${esc(g.text)}</div></div>`).join('')
-    + groups.filter((g) => !only || g.rows.some((r) => r.level)).map((g) => `<div class="xcg"><div class="lk"><span>${esc(g.link || 'no link')}</span><span>${g.rows.length} row${g.rows.length > 1 ? 's' : ''}</span></div>${g.rows.map((r) =>
+    + groups.filter((g) => !only || g.rows.some((r) => r.level)).map((g) => `<div class="xcg"><div class="lk"><span>${esc(g.link || 'no link')}${g.rows[0].title ? `<br><b style="font-family:var(--font)">Made from: ${esc(g.rows[0].title)}</b>` : ''}</span><span>${g.rows.length} row${g.rows.length > 1 ? 's' : ''}</span></div>${g.rows.map((r) =>
       `<div class="xcr ${r.level}"><span class="n">${r.n}</span>${r.path ? `<button class="im" data-xcp="${r.n}" title="Play ${esc(r.file)}" aria-label="Play ${esc(r.file)}"></button>` : '<span></span>'}<div><div class="s">${esc(r.sub_id || 'no sub ID')}</div>${r.notes.map((t) => `<div class="xcn ${r.level}">${esc(t)}</div>`).join('')}</div><div>${esc(r.product || '–')}<div class="sub">${esc([r.shop, r.file].filter(Boolean).join(' · '))}</div></div></div>`).join('')}</div>`).join('');
   if (xcSeen) xcSeen.disconnect();
   xcSeen = new IntersectionObserver((es) => es.forEach(async (e) => {

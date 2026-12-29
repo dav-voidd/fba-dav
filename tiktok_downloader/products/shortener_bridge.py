@@ -108,8 +108,18 @@ class _Handler(BaseHTTPRequestHandler):
                          msg=str(data.get("msg") or ""), captcha=bool(data.get("captcha")))
             elif self.path.startswith("/result"):
                 links = [str(x) for x in (data.get("links") or [])]
+                mixed: list[str] = []
+                try:
+                    from . import link_book
+                    mixed = link_book.record(j["links"], links)      # which product each short link came from
+                except Exception as exc:                             # noqa: BLE001 — never lose the short links
+                    from ..errors import log_line
+                    log_line("link book", repr(exc)[:300])
+                if mixed:                # one short link for two products: leave those rows as they were
+                    links = [f"FAILED {raw}" if s in mixed else s for raw, s in zip(j["links"], links)]
                 j.update(result=links, done=len(links), captcha=False,
-                         msg=f"Shortened {sum(1 for x in links if not x.startswith('FAILED'))} of {len(links)}.")
+                         msg=f"Shortened {sum(1 for x in links if not x.startswith('FAILED'))} of {len(links)}."
+                         + (" Shopee gave the same short link for different products, so those weren't used." if mixed else ""))
             else:
                 return self._send(404, {})
         self._send(200, {"ok": True})
