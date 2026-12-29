@@ -18,7 +18,7 @@ from ..downloader import assign_numbers, Downloader
 from ..links import extract_links
 from ..models import Quality, QueueItem, Status
 from ..network import NO_INTERNET, has_internet
-from ..products import renumber, gdrive, scan_memory, photo_posts
+from ..products import renumber, gdrive, scan_memory, photo_posts, to_mp4
 from ..products.facebook import post_files, video_files
 from ..products.scanner import Scanner
 from ..products.shopee import search_url
@@ -188,6 +188,9 @@ class Engine:
         rows = []
         for f, n, name in files:
             have = gdrive.already_have(save, f)
+            if have:                                   # an iPhone .mov saved by an older version
+                have = to_mp4.convert(have)
+                have = have if have.suffix.lower() not in to_mp4.OTHER else None
             shown = int(have.name.split("_", 1)[0]) if have and have.name.split("_", 1)[0].isdigit() else number
             if not have:
                 number += 1
@@ -233,6 +236,8 @@ class Engine:
         their 001_ number order, with their saved scans; links still to download come after them. Returns the
         folder videos that still need a Gemini scan."""
         folder = folder or self.folder
+        if not self.drive_running:
+            to_mp4.convert_folder(folder)
         self._repair_numbers(folder)
         videos = post_files(folder) if folder.is_dir() else []
         with self._lock:
@@ -307,6 +312,9 @@ class Engine:
             try:
                 saved = gdrive.download(row["file"], folder / gdrive.numbered_name(row["number"], row["file"].name),
                                         lambda f, r=row: r.__setitem__("pct", int(f * 100)))
+                saved = to_mp4.convert(saved)            # iPhone .mov files: the rest of the app reads .mp4
+                if saved.suffix.lower() in to_mp4.OTHER:
+                    raise gdrive.DriveError(f"downloaded, but {saved.suffix} couldn't be turned into .mp4")
                 x = row.get("extra") or {}
                 if x:
                     photo_posts.remember(saved, x.get("caption", ""), x.get("link", ""), x.get("group", ""))
@@ -547,6 +555,7 @@ class Engine:
             self._say("Wait for the current download/scan to finish first.", True)
             return self.state()
         path = Path(folder or self.settings.output_dir)
+        to_mp4.convert_folder(path)
         self._repair_numbers(path)
         videos = post_files(path) if path.is_dir() else []
         if not videos:
