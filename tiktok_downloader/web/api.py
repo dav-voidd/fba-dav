@@ -1148,7 +1148,8 @@ class Api:
     def x_shorten(self, links: list) -> dict:
         """Send raw links to the fba-dav shortener extension in your logged-in Chrome (Custom Link page)."""
         from ..products import chrome_profile, shortener_bridge as bridge
-        links = [str(l).strip() for l in links if str(l).strip()]
+        from ..products import excel
+        links = [excel.tidy(str(l)) for l in links if str(l).strip()]
         if not links:
             return {"ok": False, "msg": "No links to shorten (they're all s.shopee.ph already)."}
         err = bridge.start()

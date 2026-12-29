@@ -24,9 +24,13 @@ SMALL, LARGE, LINK = 0, 1, 2
 _INVISIBLE = dict.fromkeys(map(ord, "\ufeff\u200b\u200c\u200d\u2060\u00ad"), None)
 
 
+_SHOPEE = re.compile(r"^(?:http://)?(?=(?:[\w-]+\.)*shopee\.ph/)", re.IGNORECASE)
+
+
 def tidy(text: str) -> str:
-    """Trim, and drop invisible characters that copy-paste leaves behind (they break the IC/DT code)."""
-    return (text or "").translate(_INVISIBLE).strip()
+    """Trim, and drop invisible characters that copy-paste leaves behind (they break the IC/DT code).
+    Shopee links always start with https:// (http:// or a link with nothing in front is fixed)."""
+    return _SHOPEE.sub("https://", (text or "").translate(_INVISIBLE).strip(), count=1)
 
 
 def lines(text: str) -> list[str]:

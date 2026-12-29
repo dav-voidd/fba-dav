@@ -1522,6 +1522,8 @@ $('sm-apply').onclick = async () => {
 /* ---------------- boss file */
 let xSaved = '';
 const lines = (t) => t.split('\n').map((l) => l.trim()).filter(Boolean);
+const httpsFix = (t) => t.replace(/^([ \t]*)(?:http:\/\/)?(?=(?:[\w-]+\.)*shopee\.ph\/)/gim, '$1https://');   // http://shopee.ph or shopee.ph -> https://
+function fixLinks() { const el = $('x-links'), was = el.value.split('\n'), now = httpsFix(el.value).split('\n'), n = now.filter((l, i) => l !== was[i]).length; if (n) { el.value = now.join('\n'); toast(`Added https:// to ${n} link${n > 1 ? 's' : ''}`); } }
 const rowsOf = (t) => { const r = t.split('\n').map((l) => l.trim()); while (r.length && !r[r.length - 1]) r.pop(); return r; };   // keeps empty rows, so links stay next to their sub IDs
 const codeOf = (sub) => { const m = sub.match(/^[A-Za-z]{3}\d{1,2}([A-Z]+)(?=[a-z0-9])/); return m ? m[1] : ''; };
 function xRefresh() {
@@ -1577,6 +1579,7 @@ $('x-psubs').onclick = async () => { $('x-subs').value = (await api.read_clipboa
 let xTimer = null;
 const isRaw = (l) => /^https?:\/\//i.test(l) && !/^https?:\/\/s\.shopee\.ph\//i.test(l);
 $('x-shorten').onclick = async () => {
+  fixLinks();
   const L = lines($('x-links').value);
   const raw = [...new Set(L.filter(isRaw))];
   if (!raw.length) { toast('Every link is already short'); return; }
@@ -1638,6 +1641,7 @@ $('x-mine').onclick = async () => {
   xRefresh();
 };
 $('x-create').onclick = async () => {
+  fixLinks();
   let r = await api.x_create($('x-links').value, $('x-subs').value, $('x-name').value);
   if (r.ask) { if (!confirm(r.ask)) return; r = await api.x_create($('x-links').value, $('x-subs').value, $('x-name').value, true); }
   if (r.msg) { $('x-status').textContent = r.msg; $('x-statusline').classList.toggle('err', !r.ok); }
@@ -1676,6 +1680,7 @@ async function xcRun(pick) {
   } finally { b.disabled = false; b.textContent = was; }
 }
 $('x-check').onclick = async () => {
+  fixLinks();
   if (!lines($('x-links').value).length && !lines($('x-subs').value).length) {   // nothing pasted: open the saved file instead
     await xcRun(true); return;
   }
