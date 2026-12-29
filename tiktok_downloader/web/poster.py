@@ -53,6 +53,7 @@ class Job:
     text: str = "Waiting"
     text_cls: str = "wait"
     url: str = ""
+    row: int = 0             # its place in the Excel (shown and posted in this order)
     extra: dict = field(default_factory=dict)
 
 
@@ -256,8 +257,10 @@ class Poster:
             active["folder"] = str(folder_p)
             s.save()
         groups: dict[str, list[tuple[str, str]]] = {}
-        for link, sub_id in pairs:
+        places: dict[str, list[int]] = {}
+        for place, (link, sub_id) in enumerate(pairs, 1):
             groups.setdefault(excel.code_of(sub_id), []).append((link, sub_id))
+            places.setdefault(excel.code_of(sub_id), []).append(place)
         own = (active.get("code") or "").upper()
         auto = len([c for c in groups if c]) > 1 or any(c and c != own for c in groups)
         plan: list[tuple[dict, Path, list[tuple[str, str]]]] = []
@@ -292,19 +295,12 @@ class Poster:
                 link, sub_id = rows[i] if i < len(rows) else ("", "")
                 slug = slug_from_subid(sub_id)
                 name = by_slug.get(slug) or (by_file.get(video.name.lower(), "") if not sub_id else "")
+                place = (places.get(excel.code_of(sub_id), []) if auto else range(1, len(rows) + 1)) if i < len(rows) else []
                 self.jobs.append(Job(video, link, sub_id, caption_name(sub_id, name), page_id=page["id"],
+                                     row=place[i] if i < len(place) else len(pairs) + 1 + i,
                                      token=page.get("token", ""), page_name=page.get("name", "")))
         self.routing = "  ·  ".join(counts) if auto else ""
-        if auto and len(plan) > 1:              # post the Pages in turns: IC, DT, IC, DT… (same as the split)
-            by_page: dict[str, list[Job]] = {}
-            for job in self.jobs:
-                by_page.setdefault(job.page_id, []).append(job)
-            queues, mixed = list(by_page.values()), []
-            while any(queues):
-                for q in queues:
-                    if q:
-                        mixed.append(q.pop(0))
-            self.jobs = mixed
+        self.jobs.sort(key=lambda job: job.row)          # shown and posted in the Excel's order
         s.fb_template = self.template
         s.save()
         from ..products import photo_posts
@@ -617,8 +613,11 @@ class Poster:
 
     # ------------------------------------------------------------------ copying
 
+    def _excel_order(self) -> list[Job]:
+        return sorted(self.jobs, key=lambda j: j.row)
+
     def ads_rows(self, account: str) -> dict:
-        posted = [j for j in self.jobs if j.state == "done"]
+        posted = [j for j in self._excel_order() if j.state == "done"]
         if not posted:
             self._say("Nothing posted in this list yet. Load the videos + links you posted first.", "bad")
             return {"text": "", "count": 0}
@@ -640,7 +639,7 @@ class Poster:
 
     def post_ids(self) -> dict:
         ids = []
-        for job in self.jobs:
+        for job in self._excel_order():
             if not job.post_id:
                 ids.append("")
                 continue
@@ -809,15 +808,17 @@ class Poster:
         failed = sum(1 for j in self.jobs if j.state == "failed")
         ready = sum(1 for j in self.jobs if j.state == "waiting" and self._ready(j))
         groups = []
-        last = None
+        seen: set[str] = set()
         rows = []
-        for i, j in enumerate(self.jobs):
-            if self.routing and j.page_id != last:
-                last = j.page_id
+        place = {id(j): i for i, j in enumerate(self.jobs)}
+        for j in self._excel_order():            # shown like the Excel; "i" stays the job's own number
+            i = place[id(j)]
+            if self.routing and j.page_id not in seen:       # once per Page
+                seen.add(j.page_id)
                 code = excel.code_of(j.sub_id) or "?"
                 count = sum(1 for x in self.jobs if x.page_id == j.page_id)
-                groups.append({"at": i, "text": f"{code} rows → {j.page_name} ({count} videos from {j.video.parent.name})"})
-            rows.append({"i": i, "video": j.video.name, "code": excel.code_of(j.sub_id), "sub_id": j.sub_id,
+                groups.append({"at": i, "text": f"{code} rows \u2192 {j.page_name} ({count} videos from {j.video.parent.name})"})
+            rows.append({"i": i, "row": j.row, "video": j.video.name, "code": excel.code_of(j.sub_id), "sub_id": j.sub_id,
                          "link": j.link, "caption": j.caption, "match": j.match, "match_cls": j.match_cls,
                          "text": j.text, "cls": j.text_cls, "url": j.url, "state": j.state, "page": j.page_name})
         return {"rows": rows, "groups": groups, "status": self.status, "cls": self.status_cls,
