@@ -664,7 +664,7 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
           <button class="btn" id="c-stop" hidden>Stop</button>
           <button class="btn" id="c-retry" hidden>Retry failed</button>
           <button class="btn primary" id="f-redo" title="Swap today's fill videos for your best TikTok videos from last month" hidden>Redo fill</button>
-        <button class="btn" id="c-split">Split to IC / DT</button>
+        <button class="btn" id="c-split">Split to Pages</button>
           <button class="btn" id="c-load">Load saved</button>
           <button class="btn" id="c-folder">Scan a folder</button>
           <button class="btn" id="c-clear">Clear list</button>
@@ -751,8 +751,9 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
 
 <div class="modal" id="splitmodal" hidden>
   <div class="box" style="width:560px">
-    <div class="row" style="justify-content:space-between;align-items:center"><b style="font-size:16px">Split to IC / DT</b><span class="sub" id="sp-count"></span></div>
-    <div class="sub">Alternates Page by Page. Click a tag to move that post to the other Page. Nothing moves until you press Apply.</div>
+    <div class="row" style="justify-content:space-between;align-items:center"><b style="font-size:16px">Split to Pages</b><span class="sub" id="sp-count"></span></div>
+    <div class="row" id="sp-pages" style="gap:14px;flex-wrap:wrap"></div>
+    <div class="sub">Takes turns between the ticked Pages. Click a tag to change one post. Nothing moves until you press Apply.</div>
     <div class="splist" id="sp-rows"></div>
     <div class="row" style="justify-content:space-between;align-items:center"><button class="linkish" id="sp-alt">Reset to alternate</button>
       <div class="row" style="gap:8px"><button class="btn" id="sp-cancel">Cancel</button><button class="btn primary" id="sp-apply">Apply</button></div></div>
@@ -945,7 +946,7 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
   <header class="top"><div><div class="sub">Saved right away</div><h1>Settings</h1></div><button class="btn" id="s-wizard">Run setup</button></header>
 
   <section class="card set">
-    <div><h2>Facebook Pages</h2><div class="hint">Each Page keeps its own sub ID code and videos folder. Picking IC / DT in the sidebar switches all of it.</div></div>
+    <div><h2>Facebook Pages</h2><div class="hint">Each Page keeps its own sub ID code and videos folder. Picking a Page in the sidebar switches all of it.</div></div>
     <div>
       <div class="prow head"><span>Page</span><span>CODE</span><span>VIDEOS FOLDER</span><span></span></div>
       <div id="s-pages"></div>
@@ -1118,9 +1119,9 @@ function renderPages() {
   });
   if (info.pages.length > 1) {
     const b = document.createElement('button');
-    b.textContent = 'Both'; b.title = 'See both Pages together';
+    const all = info.pages.length > 2 ? 'All' : 'Both'; b.textContent = all; b.title = 'See every Page together';
     b.className = both ? 'on' : '';
-    b.onclick = () => { setBoth(true); renderPages(); if (view === 'collect') fPoll(true); toast('Showing both Pages'); };
+    b.onclick = () => { setBoth(true); renderPages(); if (view === 'collect') fPoll(true); toast(`Showing ${all === 'All' ? 'all' : 'both'} Pages`); };
     box.appendChild(b);
   }
 
@@ -1508,8 +1509,8 @@ function xRefresh() {
   $('x-statusline').classList.toggle('err', !!bad);
 }
 async function loadExcel() {
-  const other = (info.pages || []).find((p) => p.id !== info.active);
-  $('x-other').hidden = !other; if (other) $('x-other').innerHTML = `Add ${esc(other.code || other.name)} sub IDs<small>The other Page's videos, at the end</small>`;
+  const others = (info.pages || []).filter((p) => p.id !== info.active), other = others.length;
+  $('x-other').hidden = !other; if (other) $('x-other').innerHTML = `Add ${esc(others.map((p) => p.code || p.name).join(' + '))} sub IDs<small>Your other Page${other > 1 ? 's' : ''}, at the end</small>`;
   const x = await api.x_info();
   if (!$('x-name').value.trim()) $('x-name').value = x.name;
   if (!$('x-links').value.trim() && !$('x-subs').value.trim()) await xAutoFill();   // fills itself: no Add clicks
@@ -1537,7 +1538,7 @@ $('x-plinks').onclick = async () => {        // pasted links fill the empty rows
 };
 $('x-other').onclick = async () => {
   const r = await api.x_other();
-  if (!r.subids.length) { $('x-status').textContent = r.msg || 'No sub IDs on the other Page yet.'; $('x-statusline').classList.add('err'); return; }
+  if (!r.subids.length) { $('x-status').textContent = r.msg || 'No sub IDs on your other Pages yet.'; $('x-statusline').classList.add('err'); return; }
   const S = lines($('x-subs').value).filter((x) => !r.subids.includes(x));
   if (r.links && r.links.length) {                       // keep links next to their sub IDs
     const L = rowsOf($('x-links').value); while (L.length < S.length) L.push('');
@@ -1982,7 +1983,7 @@ function dSetup() {
   if (!$('d-date').value) $('d-date').value = new Date().toISOString().slice(0, 10);
   if (!dPage) dPage = info.active;
   $('d-pages').innerHTML = info.pages.map((p) => `<button data-p="${esc(p.id)}" class="${p.id === dPage ? 'on' : ''}">${esc(p.code || p.name)}</button>`).join('')
-    + (info.pages.length > 1 ? `<button data-p="both" class="${dPage === 'both' ? 'on' : ''}">Both</button>` : '');
+    + (info.pages.length > 1 ? `<button data-p="both" class="${dPage === 'both' ? 'on' : ''}">${info.pages.length > 2 ? 'All' : 'Both'}</button>` : '');
   dRender();
 }
 $('d-mode').addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (b && b.dataset.m !== dMode) { dMode = b.dataset.m; dSetup(); } });
@@ -2105,8 +2106,8 @@ async function wDraw() {
     <span class="sub p" title="${esc(p.folder)}">${esc(p.folder || 'no folder yet')}</span><button class="btn pick" style="height:34px">Choose…</button></div>`).join('');
   $('w-folders').querySelectorAll('.wrow').forEach((row) => {
     const id = row.dataset.id;
-    row.querySelector('.code').onchange = async (e) => { await api.save_settings({ pages: [{ id, code: e.target.value.trim().toUpperCase() }] }); wDraw(); };
-    row.querySelector('.pick').onclick = async () => { const f = await api.pick_folder(row.querySelector('.p').title); if (f) { await api.save_settings({ pages: [{ id, folder: f }] }); wDraw(); } };
+    row.querySelector('.code').onchange = async (e) => { const r = await api.save_settings({ pages: [{ id, code: e.target.value.trim().toUpperCase() }] }); if (r && r.warn) toast(r.warn); wDraw(); };
+    row.querySelector('.pick').onclick = async () => { const f = await api.pick_folder(row.querySelector('.p').title); if (f) { const r = await api.save_settings({ pages: [{ id, folder: f }] }); if (r && r.warn) toast(r.warn); wDraw(); } };
   });
   $('w-gem').textContent = wSt.gemini ? `✓ Saved (key ${wSt.gemini_hint})` : '';
   const mails = [...new Set([...(wSt.chrome_profiles || []), wSt.shopee_email].filter(Boolean))];
@@ -2142,18 +2143,26 @@ function spDraw() {
     <span class="kind ${r.kind}">${r.kind === 'photo' ? 'Photo' : 'Video'}</span><span class="nm" title="${esc(r.name)}">${esc(r.name)}</span>
     <button class="tag sptag" data-i="${i}" style="background:${colorOf(code(r.page), p.pages.findIndex((x) => x.id === r.page))};color:#fff">${esc(code(r.page))}</button></div>`).join('')
     || '<div class="sub" style="padding:12px 0">Nothing to split: this Page\'s folder has no posts that aren\'t posted yet.</div>';
+  $('sp-pages').innerHTML = p.pages.map((pg) => `<label class="chk" style="white-space:nowrap"><input type="checkbox" data-sp="${esc(pg.id)}" ${p.use.includes(pg.id) ? 'checked' : ''}> ${esc(pg.code)}</label>`).join('');
   $('sp-count').textContent = p.pages.map((pg) => `${pg.code} ${p.rows.filter((r) => r.page === pg.id).length}`).join(' · ');
   $('sp-apply').disabled = !p.rows.length;
 }
 $('c-split').onclick = async () => {
   spPlan = await api.s_split_plan();
-  if (!spPlan.pages || spPlan.pages.length < 2) { toast('Connect both Pages and set their folders in Settings first'); return; }
-  $('splitmodal').hidden = false; spDraw();
+  if (!spPlan.pages || spPlan.pages.length < 2) { toast('Connect at least 2 Pages and set their folders in Settings first'); return; }
+  let off = []; try { off = JSON.parse(localStorage.getItem('fba-split-off') || '[]'); } catch (e) { /* all Pages */ }
+  spPlan.use = spPlan.pages.filter((p) => !off.includes(p.id)).map((p) => p.id); if (spPlan.use.length < 2) spPlan.use = spPlan.pages.map((p) => p.id);
+  $('splitmodal').hidden = false; spDeal();
 };
 $('sp-rows').addEventListener('click', (e) => { const b = e.target.closest('.sptag'); if (!b) return;
   const r = spPlan.rows[+b.dataset.i], k = spPlan.pages.findIndex((x) => x.id === r.page);
   r.page = spPlan.pages[(k + 1) % spPlan.pages.length].id; spDraw(); });
-$('sp-alt').onclick = () => { spPlan.rows.forEach((r, i) => { r.page = spPlan.pages[i % spPlan.pages.length].id; }); spDraw(); };
+function spDeal() { spPlan.rows.forEach((r, i) => { r.page = spPlan.use[i % spPlan.use.length]; }); spDraw(); }
+$('sp-alt').onclick = spDeal;
+$('sp-pages').addEventListener('change', (e) => { const id = e.target.dataset.sp, on = spPlan.pages.filter((p) => (p.id === id ? e.target.checked : spPlan.use.includes(p.id))).map((p) => p.id);
+  if (!on.length) { e.target.checked = true; toast('Keep at least one Page'); return; }
+  spPlan.use = on; try { localStorage.setItem('fba-split-off', JSON.stringify(spPlan.pages.filter((p) => !on.includes(p.id)).map((p) => p.id))); } catch (x) { /* not saved, fine */ }
+  spDeal(); });
 $('sp-cancel').onclick = () => { $('splitmodal').hidden = true; };
 $('sp-apply').onclick = async () => {
   $('sp-apply').disabled = true;
@@ -2212,7 +2221,7 @@ $('v-all').onclick = () => vData && runCover(vData.videos.map((v) => v.path));
 
 /* ---------------- settings */
 let saveTimer = null;
-async function save(data) { await api.save_settings(data); toast('Saved'); }
+async function save(data) { const r = await api.save_settings(data); toast((r && r.warn) || 'Saved'); if (r && r.warn && view === 'settings') loadSettings(); }
 function saveSoon(data) { clearTimeout(saveTimer); saveTimer = setTimeout(() => save(data), 500); }
 
 async function loadSettings() {
@@ -2263,7 +2272,7 @@ $('s-connect').onclick = async () => {
   const r = await api.p_connect(t); $('s-connect').disabled = false; $('s-token').value = '';
   toast(r.status); loadSettings(); refreshInfo();
 };
-$('s-guide').onclick = () => { api.open_url('https://developers.facebook.com/tools/explorer/'); alert('Tokens that don\'t expire, for all your Pages at once:\n1) Graph API Explorer → pick your app → User Token with pages_show_list, pages_read_engagement, pages_manage_posts, pages_manage_engagement → Generate Access Token.\n2) Click the blue (i) → Open in Access Token Tool → Extend Access Token → copy the long token.\n3) Paste it here and click Connect.'); };
+$('s-guide').onclick = () => { api.open_url('https://developers.facebook.com/tools/explorer/'); alert('Tokens that don\'t expire, for all your Pages at once:\n1) Graph API Explorer → pick your app → User Token with pages_show_list, pages_read_engagement, pages_manage_posts, pages_manage_engagement, read_insights → Generate Access Token. When Facebook asks which Pages, tick ALL of them, also the ones you already use.\n2) Click the blue (i) → Open in Access Token Tool → Extend Access Token → copy the long token.\n3) Paste it here and click Connect.'); };
 $('s-openold').onclick = async () => { if (!(await api.open_old())) toast('Nothing moved yet'); };
 $('s-shortcut').onclick = async () => { const r = await api.make_shortcut(); toast(r.msg); };
 $('s-keysave').onclick = async () => {

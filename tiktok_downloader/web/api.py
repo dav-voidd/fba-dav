@@ -456,7 +456,7 @@ class Api:
     def s_split_apply(self, plan: list) -> dict:
         def title(moves: list) -> str:
             n = sum(1 for _c, a, b in moves if a and b and Path(a).parent != Path(b).parent)
-            return f"Split: moved {n} video{'' if n == 1 else 's'} to the other Page"
+            return f"Split: moved {n} video{'' if n == 1 else 's'} to another Page"
         return self.history.files_step(title, lambda: self.engine.split_apply(plan))
 
     def s_delete(self, indexes: list) -> dict:
@@ -704,7 +704,7 @@ class Api:
         try:
             e, other = self.engine, self.x_other()
             videos = {e.settings.subid_code.upper(): [x for x in e.all_subids().splitlines() if x],
-                      str(other.get("code", "")).upper(): other.get("subids") or []}
+                      **{str(p["code"]).upper(): p["subids"] for p in other["pages"]}}
             return sir_check.excel_warnings(subs, videos, self.settings.fb_pages)
         except Exception as exc:                     # noqa: BLE001 — a failed check must not block saving
             log_line("excel check", repr(exc)[:300])
@@ -986,14 +986,22 @@ class Api:
                 "links": "\n".join(links) if any(links) else ""}
 
     def x_other(self) -> dict:
-        """The other Page's sub IDs (e.g. DT while IC is picked), from its videos folder in video order."""
+        """The other Pages' sub IDs (all of them, IC and DT first), each from its videos folder in video order."""
         s = self.settings = Settings.load()
-        other = next((p for p in _ordered(s.fb_pages) if p.get("id") != s.fb_page_id), None)
-        if not other:
-            return {"code": "", "subids": [], "msg": "Only one Page is connected."}
+        others = [self._page_subids(p) for p in _ordered(s.fb_pages) if p.get("id") != s.fb_page_id]
+        if not others:
+            return {"code": "", "subids": [], "msg": "Only one Page is connected.", "pages": []}
+        full = [o for o in others if o["subids"]]
+        links = [l for o in full for l in (o["links"] or [""] * len(o["subids"]))]
+        return {"code": " + ".join(o["code"] for o in full or others), "subids": [x for o in full for x in o["subids"]],
+                "links": links if any(links) else [], "msg": " ".join(o["msg"] for o in others if o["msg"]),
+                "pages": [{"code": o["code"], "subids": o["subids"]} for o in others]}
+
+    def _page_subids(self, other: dict) -> dict:
         folder = Path(other.get("folder") or "")
         if not other.get("folder") or not folder.is_dir():
-            return {"code": other.get("code", ""), "subids": [], "msg": f"Set {other.get('name')}'s videos folder first."}
+            return {"code": other.get("code") or other.get("name", ""), "subids": [], "links": [],
+                    "msg": f"Set {other.get('name')}'s videos folder in Settings."}
         from ..models import QueueItem, Status
         from ..products.subid import assign_subids, clean_code
         code = clean_code(other.get("code") or "")
@@ -1159,19 +1167,31 @@ class Api:
             s.fb_template = str(data["template"])
         if "shopee_email" in data:
             s.shopee_chrome_email = str(data["shopee_email"]).strip().lower()
+        warn = ""
         for edit in data.get("pages", []):
             page = next((p for p in s.fb_pages if p["id"] == edit.get("id")), None)
             if not page:
                 continue
-            if "code" in edit:
-                page["code"] = "".join(ch for ch in str(edit["code"]) if ch.isalnum()).upper()
+            others = [p for p in s.fb_pages if p is not page]
+            if "code" in edit:                        # letters only: sub IDs are read as date + CODE + product
+                code = re.sub(r"[^A-Za-z]", "", str(edit["code"])).upper()
+                twin = next((p for p in others if code and (p.get("code") or "").upper() == code), None)
+                if twin:
+                    warn = f"{twin['name']} already uses {code}. Pick a different code."
+                else:
+                    page["code"] = code
             if "folder" in edit:
-                page["folder"] = str(edit["folder"])
+                same = lambda a, b: os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))
+                twin = next((p for p in others if edit["folder"] and p.get("folder") and same(p["folder"], str(edit["folder"]))), None)
+                if twin:                              # one folder for two Pages would post every video twice
+                    warn = f"{twin['name']} already uses that folder. Each Page needs its own."
+                else:
+                    page["folder"] = str(edit["folder"])
             if page["id"] == s.fb_page_id:
                 s.subid_code = page.get("code") or s.subid_code
                 s.output_dir = page.get("folder") or s.output_dir
         s.save()
-        return self.get_settings()
+        return {**self.get_settings(), "warn": warn}
 
     def set_gemini_key(self, key: str) -> dict:
         key = str(key or "").strip()
