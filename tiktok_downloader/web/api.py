@@ -38,6 +38,11 @@ def _data_uri(path: Path) -> str:
         return ""
 
 
+def _gap(seconds) -> int:
+    from .poster import gap_of
+    return gap_of(seconds)
+
+
 def _ordered(pages: list[dict]) -> list[dict]:
     """IC first, DT second, others after (same order as the draft)."""
     rank = {"IC": 0, "DT": 1}
@@ -1369,7 +1374,7 @@ class Api:
                 "output_dir": s.output_dir, "rate": int(s.pay_rate or 30), "ad_account": s.ad_account,
                 "rate_other": int(s.pay_rate_other if s.pay_rate_other is not None else 20),
                 "rate_photo": int(getattr(s, "pay_rate_photo", 10) if getattr(s, "pay_rate_photo", None) is not None else 10),
-                "template": s.fb_template, "delay": int(s.fb_delay or 30), "shopee_email": s.shopee_chrome_email,
+                "template": s.fb_template, "delay": _gap(s.fb_delay), "shopee_email": s.shopee_chrome_email,
                 "chrome_profiles": [p["email"] for p in __import__("tiktok_downloader.products.chrome_profile",
                                     fromlist=["profiles"]).profiles() if p["email"]]}
 
@@ -1388,7 +1393,7 @@ class Api:
         if "rate_photo" in data and str(data["rate_photo"]).strip() != "":
             s.pay_rate_photo = max(0, int(data["rate_photo"] or 0))
         if "delay" in data:
-            s.fb_delay = max(1, int(data["delay"] or 30))
+            s.fb_delay = _gap(data["delay"])
         if "ad_account" in data:
             s.ad_account = str(data["ad_account"]).strip()
         if "template" in data:

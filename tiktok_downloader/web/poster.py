@@ -32,7 +32,9 @@ GUIDE = ("Tokens that don't expire, for all your Pages at once: 1) Graph API Exp
          "Extend Access Token → copy the new long token. 3) Paste it here and click Connect.")
 
 
-MIN_GAP = 60   # seconds between Reels at the least: about the pace the Pages have always posted at
+MIN_GAP = 15   # seconds from one Reel to the next on ONE Page: never faster than this
+DEFAULT_GAP = 30  # used until you set another number (about the pace of posting by hand)
+START_GAP = 4  # seconds between the first Reels of different Pages
 
 
 @dataclass
@@ -55,6 +57,16 @@ class Job:
     url: str = ""
     row: int = 0             # its place in the Excel (shown and posted in this order)
     extra: dict = field(default_factory=dict)
+
+
+def gap_of(seconds) -> int:
+    """Seconds between two Reels on one Page. Small numbers saved by older versions meant something else (an extra
+    wait on top of the fixed minute), so they become the default."""
+    try:
+        n = int(seconds or 0)
+    except (TypeError, ValueError):
+        n = 0
+    return min(n, 3600) if n >= MIN_GAP else DEFAULT_GAP
 
 
 class Poster:
@@ -459,7 +471,7 @@ class Poster:
             return self.state()
         if self.running or not self.jobs:
             return self.state()
-        delay = max(0, min(int(delay or 0), 3600))
+        delay = gap_of(delay)
         s.fb_delay = delay
         s.save()
         if "{product}" in self.template:
@@ -494,85 +506,108 @@ class Poster:
             if result.note:
                 job.text, job.text_cls = f"{job.text} · ⚠ {result.note}", "warn"
 
-        def work() -> None:
-            clients: dict[str, facebook.FacebookClient] = {}
-            posting_page = None
-            after = ThreadPoolExecutor(max_workers=3)
-            followups = []
+        # One line of Reels per Page: each Page keeps its own order and its own pace, no Page waits for another.
+        lines: dict[str, list[int]] = {}
+        for i in todo:
+            lines.setdefault(self.jobs[i].page_id or s.fb_page_id, []).append(i)
+        left = {page: len(line) for page, line in lines.items()}
+        after = ThreadPoolExecutor(max_workers=min(8, 1 + 2 * max(1, len(lines))))
+        followups: list = []
+        clients: dict[str, facebook.FacebookClient] = {}
+        trouble: list[str] = []
 
-            def client_for(job: Job) -> facebook.FacebookClient:
-                page_id = job.page_id or s.fb_page_id
-                if page_id not in clients:
-                    clients[page_id] = facebook.FacebookClient(job.token or token, page_id)
-                return clients[page_id]
+        def progress() -> None:
+            done = sum(1 for j in self.jobs if j.state == "done")
+            text = f"Posted {done} of {len(self.jobs)}."
+            longest = max(left.values(), default=0)
+            if longest and not self._stop.is_set():
+                pages = [f"{excel.code_of(self.jobs[line[0]].sub_id) or self.jobs[line[0]].page_name}: {left[page]} left"
+                         for page, line in lines.items() if left[page]]
+                minutes = max(1, round(longest * delay / 60))
+                text += ("  " + " \u00b7 ".join(pages) if len(lines) > 1 else "") + f"  About {minutes} min left."
+            if trouble:
+                text += "  \u26a0 " + " ".join(trouble)
+            self._say(text, "bad" if trouble else "run")
 
-            for n, i in enumerate(todo):
+        def post_page(page: str, line: list[int], after_s: float) -> None:
+            if after_s and self._stop.wait(after_s):       # don't start every Page in the same second
+                return
+            for n, i in enumerate(line):
                 if self._stop.is_set():
-                    break
+                    return
                 job = self.jobs[i]
-                if job.page_id and job.page_id != posting_page:
-                    posting_page = job.page_id
-                    self._say(f"Now posting {excel.code_of(job.sub_id) or ''} rows to {job.page_name}…", "run")
                 began = time.monotonic()
-                job.state, job.text, job.text_cls = "working", "Starting…", "run"
+                job.state, job.text, job.text_cls = "working", "Starting\u2026", "run"
                 stage = (lambda st, j=job: (setattr(j, "text", st), setattr(j, "text_cls", "run")))
                 try:
-                    client = client_for(job)
+                    client = clients.get(page) or clients.setdefault(page, facebook.FacebookClient(job.token or token, page))
                     if photo_posts.is_image(job.video):            # a photo post: published at once, no processing
-                        stage("Posting the photo…")
+                        stage("Posting the photo\u2026")
                         photo_id, post_id = client.publish_photo(job.video, captions[i])
-                        page_id = job.page_id or s.fb_page_id
                         job.state, job.video_id, job.post_id = "done", photo_id, post_id
-                        facebook.save_to_log(job.video, photo_id, post_id, page_id)
+                        facebook.save_to_log(job.video, photo_id, post_id, page)
                         number = facebook.split_id(post_id)[1] if post_id else photo_id
-                        job.url = facebook.post_url(page_id, number) if page_id else f"https://www.facebook.com/{number}"
-                        job.text, job.text_cls = f"✓ Posted photo · {number}", "ok"
+                        job.url = facebook.post_url(page, number) if page else f"https://www.facebook.com/{number}"
+                        job.text, job.text_cls = f"\u2713 Posted photo \u00b7 {number}", "ok"
                     else:
                         video_id = client.publish_reel(job.video, captions[i], on_stage=stage)
                         # Published: log it NOW so it can never be posted twice, even if the app closes.
-                        page_id = job.page_id or s.fb_page_id
                         job.state, job.video_id = "done", video_id
-                        facebook.save_to_log(job.video, video_id, "", page_id)
+                        facebook.save_to_log(job.video, video_id, "", page)
                         job.url = f"https://www.facebook.com/reel/{video_id}"
-                        job.text, job.text_cls = "✓ Published · Facebook is processing it…", "ok"
+                        job.text, job.text_cls = "\u2713 Published \u00b7 Facebook is processing it\u2026", "ok"
                         # Processing + post ID + link comment run in the background; the next Reel doesn't wait.
-                        followups.append(after.submit(finish, client, job, video_id, page_id,
-                                                      captions[i] if comment else ""))
+                        followups.append(after.submit(finish, client, job, video_id, page, captions[i] if comment else ""))
                 except facebook.FacebookError as exc:
-                    job.state, job.text, job.text_cls = "failed", f"✕ {exc}", "bad"
+                    if job.state != "done":
+                        job.state, job.text, job.text_cls = "failed", f"\u2715 {exc}", "bad"
                     if "token" in str(exc).lower() or "permission" in str(exc).lower():
-                        break      # every next post would fail the same way
+                        trouble.append(f"{job.page_name or 'Page'} stopped: {exc}")
+                        left[page] = 0
+                        return     # every next post on this Page would fail the same way; the other Pages go on
                 except Exception as exc:
-                    job.state, job.text, job.text_cls = "failed", f"✕ {exc or 'unexpected error'}", "bad"
-                done = sum(1 for j in self.jobs if j.state == "done")
-                self._say(f"Posted {done} of {len(self.jobs)}.")
-                if n < len(todo) - 1 and not self._stop.is_set():
-                    # Never faster than the Pages' usual pace: at least MIN_GAP from one Reel's start to the next.
-                    wait = max(delay, MIN_GAP - (time.monotonic() - began))
-                    self._say(f"Posted {done} of {len(self.jobs)}. Next Reel in {int(wait)}s "
-                              "(keeps your Page safe from spam limits)…")
-                    self._stop.wait(wait)
-            self._say("Waiting for Facebook to finish the last Reel(s) and comment the links…", "run")
-            for future in followups:
-                future.exception()
-            after.shutdown(wait=True)
-            for client in clients.values():
-                self._fix_missing_ids(client)
-            self.running = False
+                    if job.state != "done":
+                        job.state, job.text, job.text_cls = "failed", f"\u2715 {exc or 'unexpected error'}", "bad"
+                    else:
+                        log_line("after posting", f"{job.video.name}: {exc}")
+                left[page] -= 1
+                progress()
+                if n < len(line) - 1:
+                    # ``delay`` counts from the start of this Reel, so uploading and publishing are part of it.
+                    if self._stop.wait(max(1, delay - (time.monotonic() - began))):
+                        return
+
+        def work() -> None:
+            try:
+                progress()
+                workers = [threading.Thread(target=post_page, args=(page, line, n * START_GAP), daemon=True)
+                           for n, (page, line) in enumerate(lines.items())]
+                for w in workers:
+                    w.start()
+                for w in workers:
+                    w.join()
+                self._say("Waiting for Facebook to finish the last Reel(s) and comment the links\u2026", "run")
+                for future in followups:
+                    future.exception()
+                after.shutdown(wait=True)
+                for client in list(clients.values()):
+                    self._fix_missing_ids(client)
+            finally:
+                self.running = False
             posted = [self.jobs[i] for i in todo if self.jobs[i].state == "done"]
             if posted:
                 self.log_run(posted)
             done = sum(1 for j in self.jobs if j.state == "done")
             failed = sum(1 for j in self.jobs if j.state == "failed")
             self._say(f"Done: {done} posted" + (f", {failed} failed (press Start posting to retry them)" if failed else "")
-                      + ".", "bad" if failed else "ok")
+                      + "." + ("  \u26a0 " + " ".join(trouble) if trouble else ""), "bad" if failed else "ok")
 
         threading.Thread(target=work, daemon=True).start()
         return self.state()
 
     def stop(self) -> dict:
         self._stop.set()
-        self._say("Stopping after the current video…")
+        self._say("Stopping after the video(s) being posted now…")
         return self.state()
 
     def _fix_missing_ids(self, client: "facebook.FacebookClient") -> int:
@@ -825,5 +860,5 @@ class Poster:
         return {"rows": rows, "groups": groups, "status": self.status, "cls": self.status_cls,
                 "running": self.running, "total": total, "done": done, "failed": failed, "ready": ready,
                 "folder": self.folder, "sheet": self.sheet, "template": self.template,
-                "delay": int(self.settings.fb_delay or 0), "ad_account": self.settings.ad_account,
+                "delay": gap_of(self.settings.fb_delay), "ad_account": self.settings.ad_account,
                 "connected": bool(self.settings.fb_token), "page": self.settings.fb_page_name}

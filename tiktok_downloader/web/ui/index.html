@@ -847,7 +847,7 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
     <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap">
       <button class="btn tonal" id="p-load" style="height:38px">Load videos + links</button>
       <label class="chk"><input type="checkbox" id="p-comment" checked> Comment the caption on each post</label>
-      <span class="chk">Wait between posts <input class="t" id="p-delay" type="number" min="0" style="width:70px;height:32px"> s</span>
+      <span class="chk"><span title="Counted from the start of one Reel to the start of the next, on each Page. 15 is the least.">On each Page, post every</span> <input class="t" id="p-delay" type="number" min="15" aria-label="Seconds between Reels on each Page" style="width:70px;height:32px"> s</span>
       <span class="sub">{link} and {product} get filled in</span>
     </div>
   </section>
@@ -1037,7 +1037,7 @@ html.dark .themesw{background:#3A3236}html.dark .themesw i{transform:translateX(
   <section class="card set">
     <h2>Posting &amp; pay</h2>
     <div class="field"><label for="s-template">Reel caption</label><textarea class="t" id="s-template" placeholder="Dito mabibili: {link}"></textarea></div>
-    <div class="field"><label for="s-delay">Seconds between posts</label><input class="t" id="s-delay" type="number" min="1" style="width:120px"></div>
+    <div class="field"><label for="s-delay">Seconds between posts on each Page (15 or more)</label><input class="t" id="s-delay" type="number" min="15" style="width:120px"></div>
     <div class="field"><label for="s-ad">Ad account label</label><input class="t" id="s-ad" style="width:240px"></div>
     <div class="field"><label for="s-rate">₱ per TikTok-downloaded post</label><input class="t" id="s-rate" type="number" min="0" style="width:120px"></div>
     <div class="field"><label for="s-rate2">₱ per preloaded / GDrive post</label><input class="t" id="s-rate2" type="number" min="0" style="width:120px"></div>
